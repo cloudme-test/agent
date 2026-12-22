@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/dns-result",
+  "$defs": {
+    "DNSRecord": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "ttl": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "ttl",
+        "data"
+      ]
+    },
+    "DNSTraceStep": {
+      "properties": {
+        "server": {
+          "type": "string"
+        },
+        "zone": {
+          "type": "string"
+        },
+        "time_ms": {
+          "type": "number"
+        },
+        "rcode": {
+          "type": "string"
+        },
+        "answers": {
+          "items": {
+            "$ref": "#/$defs/DNSRecord"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "server",
+        "zone",
+        "time_ms",
+        "rcode"
+      ]
+    }
+  },
+  "properties": {
+    "resolver": {
+      "type": "string"
+    },
+    "transport": {
+      "type": "string"
+    },
+    "rcode": {
+      "type": "string"
+    },
+    "time_ms": {
+      "type": "number"
+    },
+    "answers": {
+      "items": {
+        "$ref": "#/$defs/DNSRecord"
+      },
+      "type": "array"
+    },
+    "trace": {
+      "items": {
+        "$ref": "#/$defs/DNSTraceStep"
+      },
+      "type": "array"
+    },
+    "answers_blocked": {
+      "type": "boolean"
+    },
+    "blocked_reason": {
+      "type": "string"
+    },
+    "rx_clock": {
+      "type": "string"
+    },
+    "synthetic": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "resolver",
+    "transport",
+    "rcode",
+    "time_ms"
+  ]
+}

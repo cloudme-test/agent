@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/tc-ping-stream-params",
+  "properties": {
+    "host": {
+      "type": "string"
+    },
+    "port": {
+      "type": "integer"
+    },
+    "duration_sec": {
+      "type": "integer"
+    },
+    "timeout_ms": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "host",
+    "port",
+    "duration_sec",
+    "timeout_ms"
+  ]
+}

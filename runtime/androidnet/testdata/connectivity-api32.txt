@@ -1,0 +1,14 @@
+NetworkProviders for:
+  1: TelephonyNetworkProvider
+  2: WifiNetworkFactory
+
+Active default network: none
+
+Current network preferences: 
+
+Current Networks:
+  NetworkAgentInfo{network{112}  handle{481066000398}  ni{MOBILE_IMS[LTE] CONNECTED extra: ims} Score(Policies : EVER_EVALUATED ; KeepConnected : 0)  lp{{InterfaceName: rmnet_data1 LinkAddresses: [ 2001:db8:32:1:5:6:7:8/64 ] DnsAddresses: [ ] PcscfAddresses: [ /2001:db8:32::1:1 ] Domains: null MTU: 1430 Routes: [ ::/0 -> :: rmnet_data1 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: IMS&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED Specifier: <TelephonyNetworkSpecifier [mSubId = 1]> UnderlyingNetworks: Null]}}
+    Nat464Xlat:
+      mBaseIface: null, mIface: null, mState: IDLE
+    Requests: REQUEST:1 LISTEN:0 BACKGROUND_REQUEST:0 total:1
+    Inactivity Timers:

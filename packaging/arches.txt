@@ -1,0 +1,14 @@
+# Test copy of the release build matrix (server/internal/release/targets.go):
+# same canonical arches, GOARCH and pinned variables. Keep both in sync;
+# `make check-arches` compares the arches, flavors and tiers with `cmt-release targets`.
+# canonical arch   GOARCH    pinned env           main server
+amd64              amd64     GOAMD64=v1           1    1
+arm64              arm64     GOARM64=v8.0         1    1
+armv7              arm       GOARM=7              1    1
+mips_softfloat     mips      GOMIPS=softfloat     1    0
+mipsle_softfloat   mipsle    GOMIPS=softfloat     1    0
+armv6              arm       GOARM=6              0    1
+mips64             mips64    GOMIPS64=hardfloat   0    0
+mips64le           mips64le  GOMIPS64=hardfloat   0    0
+riscv64            riscv64   GORISCV64=rva20u64   0    1
+386                386       GO386=sse2           0    1

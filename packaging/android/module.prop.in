@@ -1,0 +1,7 @@
+id=cloudme-test
+name=Cloud.me Test node
+version=@VERSION@
+versionCode=@VERSIONCODE@
+author=Cloud.me
+description=Cloud.me Test measurement node for rooted phones (mobile data). Settings: /data/adb/cloudme-test/module.conf
+updateJson=https://www.cloud.me/dl/android/update.json

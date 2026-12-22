@@ -1,0 +1,94 @@
+//go:build http3
+
+package httpprobe
+
+import (
+	"context"
+	"crypto/tls"
+	"io"
+	"net/http"
+	"net/netip"
+	"sync"
+
+	"github.com/quic-go/quic-go"
+	"github.com/quic-go/quic-go/http3"
+
+	"go.cloud.me/test-agent/probe/core"
+	"go.cloud.me/test-agent/probe/quicx"
+)
+
+func init() { fetchH3 = doH3 }
+
+// h3Body closes the HTTP/3 transport and the UDP socket together with the
+// body, once (the QUIC connection must live until the body has been read by
+// finish).
+type h3Body struct {
+	io.ReadCloser
+	once    sync.Once
+	cleanup func()
+}
+
+func (b *h3Body) Close() error {
+	var err error
+	b.once.Do(func() {
+		err = b.ReadCloser.Close()
+		b.cleanup()
+	})
+	return err
+}
+
+// doH3 sends req over HTTP/3 to h.ip:h.port. The QUIC handshake (transport
+// and TLS together) is timed as the TLS phase; ConnectMs stays 0. A failure
+// before any datagram came back from the server (UDP blocked, port closed,
+// host silent) is marked as the connect phase, one after it as the TLS phase
+// (core.InPhase via h.m). quicx.Listen asks the guard about h.ip once more
+// before the socket is opened. On success the transport and socket are closed when
+// the body is closed; on error at once. It starts no goroutine of its own;
+// the ones inside quic-go belong to the library.
+func doH3(ctx context.Context, env Env, h *hop, req *http.Request, tlsCfg *tls.Config) (*http.Response, error) {
+	pc, err := quicx.Listen(env.Guard, netip.AddrPortFrom(h.ip, uint16(h.port)))
+	if err != nil {
+		return nil, err
+	}
+	// The QUIC handshake is the connect and the TLS handshake in one: it is
+	// the connect until the server answers (see below).
+	h.m.enter(core.PhaseConnect)
+	tr := &http3.Transport{
+		TLSClientConfig:        tlsCfg,
+		MaxResponseHeaderBytes: MaxHeaderBytes,
+		DisableCompression:     true,
+		Dial: func(ctx context.Context, _ string, tc *tls.Config, qc *quic.Config) (*quic.Conn, error) {
+			h.m.set(&h.m.tlsStart)
+			conn, err := pc.Dial(ctx, tc, qc)
+			h.m.set(&h.m.tlsDone)
+			if err == nil {
+				h.m.enter(core.PhaseHTTP)
+			}
+			return conn, err
+		},
+	}
+	cleanup := func() {
+		tr.Close()
+		pc.Close()
+	}
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		cleanup()
+		if refusal := pc.Refusal(); refusal != nil {
+			return nil, refusal
+		}
+		// RoundTrip may return (the task's deadline) while quic.Dial still
+		// runs, so the phase is settled here: once the server has answered,
+		// a handshake that did not finish failed in TLS.
+		if pc.Answered() {
+			h.m.advance(core.PhaseConnect, core.PhaseTLS)
+		}
+		return nil, err
+	}
+	h.m.set(&h.m.firstByte)
+	if resp.TLS != nil {
+		h.setTLS(*resp.TLS, nil)
+	}
+	resp.Body = &h3Body{ReadCloser: resp.Body, cleanup: cleanup}
+	return resp, nil
+}

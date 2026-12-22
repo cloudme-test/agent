@@ -1,0 +1,8 @@
+#!/bin/sh
+# opkg post-install; apk post-install and post-upgrade: make LuCI pick up the
+# new menu entry, and rpcd the access rights and the plugin luci.cloudme-test. Always
+# exits 0 (also in containers without rpcd).
+[ -n "${IPKG_INSTROOT:-}" ] && exit 0
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
+/etc/init.d/rpcd reload 2>/dev/null
+exit 0

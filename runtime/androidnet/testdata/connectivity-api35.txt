@@ -1,0 +1,20 @@
+NetworkProviders for:
+  1: TelephonyNetworkProvider
+  2: WifiNetworkFactory
+  3: EthernetNetworkFactory
+
+Active default network: 152
+
+Current network preferences: 
+
+Current Networks:
+  NetworkAgentInfo{network{151}  handle{652864695310}  ni{MOBILE[NR] CONNECTED extra: 3gnet} created=2026-12-02T01:00:00Z Score(Policies : IS_VALIDATED&EVER_EVALUATED ; KeepConnected : 1)  firstValidated 2026-12-02T01:00:01Z lastValidated 2026-12-02T01:00:01Z  lp{{InterfaceName: rmnet_data0 LinkAddresses: [ 10.66.0.9/30,2001:db8:35:1:1:2:3:4/64 ] DnsAddresses: [ /2001:db8:35::53,/10.66.0.53 ] Domains: null MTU: 1500 Routes: [ 0.0.0.0/0 -> 10.66.0.10 rmnet_data0 mtu 0,::/0 -> :: rmnet_data0 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: SUPL&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED Specifier: <TelephonyNetworkSpecifier [mSubId = 1]> UnderlyingNetworks: Null]}  factorySerialNumber=1}
+    Nat464Xlat:
+      mBaseIface: null, mIface: null, mState: IDLE
+    Requests: REQUEST:0 LISTEN:12 BACKGROUND_REQUEST:1 total:13
+    Inactivity Timers:
+  NetworkAgentInfo{network{152}  handle{657159662606}  ni{WIFI CONNECTED} created=2026-12-02T01:05:00Z Score(Policies : IS_VALIDATED&EVER_EVALUATED&IS_UNMETERED&IS_DEFAULT ; KeepConnected : 0)  firstValidated 2026-12-02T01:05:01Z lastValidated 2026-12-02T01:05:01Z  lp{{InterfaceName: wlan0 LinkAddresses: [ fe80::aa:bbff:fecc:ddee/64,192.168.0.42/24 ] DnsAddresses: [ /192.168.0.1 ] Domains: null MTU: 1500 ServerAddress: /192.168.0.1 Routes: [ 192.168.0.0/24 -> 0.0.0.0 wlan0 mtu 0,0.0.0.0/0 -> 192.168.0.1 wlan0 mtu 0 ]}}  nc{[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED LinkUpBandwidth>=500000Kbps LinkDnBandwidth>=500000Kbps SignalStrength: -55 SSID: "HomeNet" UnderlyingNetworks: Null]}  factorySerialNumber=2}
+    Nat464Xlat:
+      mBaseIface: null, mIface: null, mState: IDLE
+    Requests: REQUEST:1 LISTEN:12 BACKGROUND_REQUEST:0 total:13
+    Inactivity Timers:

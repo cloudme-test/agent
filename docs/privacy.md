@@ -1,0 +1,141 @@
+# Privacy and data retention
+
+A short summary of how Cloud.me Test handles data; the formal privacy policy and terms of service are linked in the
+website footer and take precedence.
+
+- **Who we are**: Cloud.me Test is run by the Cloud.me Test Operations Team, which is responsible for your personal
+  information (the "controller" in GDPR terms).
+- **Guest IPs**: rate limiting uses salted hashes only; raw IPs stay in the abuse log for 7 days.
+- **Node IPs**: stored in the node table, in the node's history of location changes and in our verification records,
+  which keep the address a node shows when it reaches our verification servers (for how long: the table under
+  "Hosted nodes: what the agent reports" below); a node's addresses are visible to its owner and the administrators only.
+  Test results never store a node's IP, only its id, location and ISP and its load when it ran the task.
+- **Encrypted DNS tests**: the resolver and the query name are stored as test parameters, like the name of a DNS test,
+  and kept as long as the test. In full recursion mode our authoritative DNS server sees the address of the resolver
+  that asks for each node's one-time name and holds it in memory for at most 48 hours; with the results we store only
+  its network (ASN) and place (country, region, city), never the address or an EDNS Client Subnet, and only a "hidden"
+  mark when it is in the node's own network. When the TLS connection to the resolver does not verify (a device in the
+  node's network may have answered it), only the certificates' validity is kept, never their subject, issuer or names;
+  of a verified certificate we drop the addresses and names that only exist in a local network.
+- **Deleting an account**: email and other personal data are removed, past tests become anonymous, and results are kept
+  until their normal expiry.
+- **Where data lives**: on our servers in several regions (Asia, North America, later Europe), replicated between them.
+- **Age**: you must be at least 16 to create an account; testing as a guest, without an account, is not affected. We may
+  delete accounts created by people under 16.
+- **Cookies**: the site itself sets only five cookies: the sign-in cookie `__Host-cmt_session` (valid for up to 30
+  days, ended when you sign out), `__Host-cmt_fresh`, set with it when you sign in, which holds only its expiry time
+  and the signature for this sign-in and lets our servers in another region recognise you right after you sign in (valid for 60 seconds,
+  removed when you sign out), `__Host-cmt_oauth` for the Google sign-in flow (valid for 10 minutes), the language
+  cookie `cmt_lang`, which holds the language you chose with the main site's language menu or, while you are signed in,
+  the language saved in your account (valid for one year, readable by scripts on the page, not used for anything else),
+  and the theme cookie `cmt_theme`, which holds the site theme saved in your account (Dark, Light or Match
+  system), so that the site opens in that theme. It is set when you sign in, and when you open the site or change the
+  theme while signed in; it is removed when your account has no theme saved and when you delete your account, and not
+  when you sign out (valid for one year, readable by scripts on the page, not used for anything else).
+  Cloudflare and its Turnstile human verification may set cookies for security, as described in Cloudflare's own
+  documentation. None of them are used for advertising or cross-site tracking. The docs site sets no cookies; it only
+  remembers your light or dark mode and search settings in your browser. To open the docs in your language, our server
+  reads the `cmt_lang` cookie and the languages your browser asks for (the `Accept-Language` header).
+
+| Data | Kept for |
+|---|---|
+| Guest tests | the period set for guests, at most 180 days |
+| Member tests | by membership tier, at most 180 days |
+| Raw monitor results | 30 days |
+| Monitor 5-minute and 1-hour summaries | 13 months |
+| Node health and verification results | 90 days |
+| Cheating cases and node review reports | 2 years after the case is closed (appeals, repeated cheating) |
+| Node online and earnings statistics | 40 days |
+| Node-to-gateway latency | 30 days |
+| Point deductions | 1 year |
+| Test credit ledger | 2 years (balances are not affected) |
+| Credit lots and opening totals needed for a balance | while the account exists; voided when it is deleted, erased 2 years later |
+| Reward records | 2 years (financial records, like the credit ledger) |
+| Referral relationships | while the account exists and 2 years after it is deleted |
+| Demand statistics (a salted IP hash for guests, the account ID for members) | 35 days |
+| ID of an unlinked Google account (so it is not linked back automatically) | until you link it again or delete your account |
+| Server logs (with account IDs and masked email addresses) | rolling, usually a few days |
+| Database backups | about 5–6 weeks |
+
+## Hosted nodes: what the agent reports
+
+The agent reports only what measuring and scheduling need (the fields are defined in the [agent protocol](./protocol)):
+
+- **First registration**: the one-time install token, the public key the node generated itself, the agent version, the
+  platform (Linux, Docker, OpenWrt, Merlin), the operating system and the CPU architecture. From then on the node
+  authenticates with its own key; the token is not used again.
+- **Every connection to a gateway and every latency probe**: the node id, agent version, platform, operating system,
+  architecture, release channel, CPU or board model (from `/proc/cpuinfo`; ARM boards usually report the board), total
+  memory and the tests it can run; a connection also lists the results not yet confirmed as delivered and the most recent
+  failed upgrade (versions and reason). From 1.5 on the agent also lists the fingerprints of the release keys it accepts
+  (to check the signature of an upgrade; public information), and a node installed from an OpenWrt package the version
+  of that package.
+- **A heartbeat every 25 seconds**: the 1-minute load average, memory in use, tasks running, size of the results waiting
+  to be sent, how long the agent has been running, traffic used today and this month, and which limit currently keeps it
+  from taking tasks. Load and memory are those of the whole machine, in a Docker container usually those of the host.
+  At start and about every hour after that, the agent (1.2 and later) measures itself: a few hundred milliseconds,
+  preferably while it is idle, the CPU part at low priority, sent with the next heartbeat. It reports the number of CPUs;
+  the CPU time of the client side of a TLS 1.3 handshake (X25519MLKEM768 key exchange, one ECDSA P-256 signature check,
+  and checking a chain of two RSA-2048 certificates) and of parsing an HTTP response header; how late a waiting task notices that data has arrived (the
+  scheduling delay, median and 90th percentile); how much a 1 ms sleep overshoots; and the load during the test.
+- **Every test result**: the measurement itself and the 1-minute load average at the end of the task.
+- **What the gateways see themselves**: the node's public IP address when it connects, and the round-trip time to it (about
+  every 6 hours the node opens a short signed latency probe to every gateway; a probe carries no measurement data).
+
+The agent does not report the machine's host name or the MAC addresses of its network interfaces; it uses the local
+network's addresses only on the node, to refuse testing its own local network. Before a result is stored or forwarded,
+the servers also remove what it reveals about the node's own network: the node's public IPv4 address and its IPv6 /64
+become `[node]`; the first traceroute hop (the owner's own router) and hops with non-public addresses lose their
+address; a DNS test sent to the system resolver shows `system` instead of the resolver's address; and the resolver
+egress of a full recursion test is hidden when it is in the node's public IPv4 address or its IPv6 /64.
+
+Like any server the node contacts, the target of a test sees the node's public IP address. For an encrypted DNS test that
+is the resolver's operator, who also sees the query name, as with any DNS client. The node never sends credentials to a
+resolver: resolver addresses that carry an account ID or a token (in a DoH URL's path or query, or in a DoH or DoT host
+name) run on official nodes only.
+
+**What is public**: anyone with the link to a test result sees, for each node that ran it, its id, country or region and
+city, ISP, ASN, network type (data center, home broadband, mobile network), the tests it can run, the 1-minute load at the end of the task
+(`load1`), and, for a node that has measured itself, how much the node's own processing may have added to each result,
+estimated from the node's self-test and that load (`overhead`: the total, and its parts: the CPU time of the TLS
+handshake, the CPU time of parsing the response and the scheduling delay). Two marks are derived from them: `weak_cpu`
+when the estimate is at least 5 ms and at least 10% of the result's main time (traceroute and MTR, which have no main
+time: at least 5 ms), and `high_load` when the load is at least the node's number of CPUs (a node that has not measured
+itself: 2 or more on routers, 8 or more on other nodes). The node list and the node distribution page show the same
+location, ISP and online information. The number of CPUs is not shown as such, but `high_load` and the estimate can give
+it away, and while the node is not busy the parts of the estimate are the times its self-test measured (to 0.1 ms). CPU
+and board models, memory, traffic, running times and node IP addresses are never shown.
+
+| Node data | Kept for |
+|---|---|
+| The node's addresses (public IPv4 and IPv6) | while the node exists; cleared when the node or the account is deleted |
+| The node's device information: platform, operating system, architecture, CPU or board model, total memory, agent version, package version, release channel, capabilities, the release keys it accepts, the most recent failed upgrade, the latest self-test (only the latest is kept; the queue between the gateways and our database also holds each one for up to 24 hours) and its time, and the limits you set | while the node exists; cleared when the node or the account is deleted |
+| The node's history of location changes: the new and the previous public IP address, the location derived from it | 90 days, the latest entry of each node stays with the node; deleting the node or the account erases the addresses in it |
+| The address a node showed when it reached our verification servers, in the verification records | 90 days; erased when the node or the account is deleted |
+| What stays after a node is deleted: its id, owner, public key, location and ISP, creation and deletion times and the like | with the node's record, for financial records, appeals and preventing abuse |
+| Status, recorded every minute: online or not, 1-minute load, memory in use, tasks running, latency to the gateway, and the node program's running time since its last start (used to detect restart loops after an update) | 90 days |
+| The other heartbeat values: size of waiting results, traffic counters, limit in effect | not stored; only the latest is held in memory and is gone about 90 seconds after the node goes offline |
+| The load in test results, and (from version 1.2) the estimate of the node's own share made when the result is stored, with its marks | with the test result (at most 180 days; raw monitor results 30 days); not cleared when the node is deleted |
+| Node-to-gateway latency (the shortest round trip of each day) | 30 days |
+
+## Users in the European Economic Area (GDPR)
+
+The service is open to users in the EEA, and the GDPR applies to how we process their personal information:
+
+- The purpose and legal basis of each kind of processing (performing our agreement with you, our legitimate interests,
+  your consent, a legal obligation) and how long data is kept are set out in the privacy policy.
+- You can access, correct and erase your personal information, restrict or object to its processing, get a copy of
+  your data and withdraw your consent at any time; write to privacy@cloud.me to do so, and we answer within one month.
+  You can also complain to your local data protection supervisory authority.
+- Cloudflare, Google (Google Workspace) and Resend process data for us under their data processing agreements and
+  transfer it out of the EEA under the EU standard contractual clauses.
+- We have not appointed an EU representative (Article 27(2) GDPR: occasional, small-scale processing with no special
+  categories of data and low risk); we will review this if the number of users in Europe grows significantly or once our
+  European data center is in service.
+
+## Governing law
+
+The terms of service are governed by the laws of the Hong Kong Special Administrative Region, and the courts of Hong Kong
+have jurisdiction; this does not affect the rights the law where you live gives you as a consumer.
+
+Requests to see, correct or delete personal data, and any other privacy requests, go to privacy@cloud.me.

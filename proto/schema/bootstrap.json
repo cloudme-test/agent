@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/bootstrap",
+  "$defs": {
+    "GatewayInfo": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "addrs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cert_pin": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "url",
+        "region"
+      ]
+    },
+    "Upgrade": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "channel": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "rollback": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "channel",
+        "url",
+        "sha256",
+        "signature",
+        "size"
+      ]
+    }
+  },
+  "properties": {
+    "gateways": {
+      "items": {
+        "$ref": "#/$defs/GatewayInfo"
+      },
+      "type": "array"
+    },
+    "fallback_url": {
+      "type": "string"
+    },
+    "min_agent_version": {
+      "type": "string"
+    },
+    "upgrade": {
+      "$ref": "#/$defs/Upgrade"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "gateways",
+    "fallback_url"
+  ]
+}

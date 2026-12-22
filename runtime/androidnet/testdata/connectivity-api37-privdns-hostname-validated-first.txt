@@ -1,0 +1,22 @@
+NetworkProviders for:
+  2: WIFI_AWARE_FACTORY
+  7: WifiNetworkFactory
+  8: UntrustedWifiNetworkFactory
+  3: VcnNetworkProvider
+  1: EthernetNetworkFactory
+  6: TelephonyNetworkProvider
+  4: L2capNetworkProvider
+  10: OemPaidWifiNetworkFactory
+  11: MultiInternetWifiNetworkFactory
+  9: RestrictedWifiNetworkFactory
+  5: VpnNetworkProvider:0
+
+Active default network: 305
+
+Current Networks:
+  NetworkAgentInfo{network{305}  handle{450082295821}  ni{WIFI CONNECTED extra: } created=2026-12-16T15:05:53.981Z Score(Policies : TRANSPORT_PRIMARY&EVER_EVALUATED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 782739 firstValidated 783504 lastValidated 783504  lp{{InterfaceName: wlan0 LinkAddresses: [ fe80::1:2ff:fe03:405/64,2001:db8:37:5::77/64,203.0.113.77/24 ] UsePrivateDns: true PrivateDnsServerName: dns.example.net ValidatedPrivateDnsAddresses: [198.51.100.153,2001:db8:53::153] DnsAddresses: [ /fe80::1%wlan0,/203.0.113.1 ] Domains: lan MTU: 0 Routes: [ fe80::/64 -> :: wlan0 mtu 0,::/0 -> fe80::1 wlan0 mtu 0,2001:db8:37:5::/64 -> :: wlan0 mtu 0,203.0.113.0/24 -> 0.0.0.0 wlan0 mtu 0,0.0.0.0/0 -> 203.0.113.1 wlan0 mtu 0 ]}}  nc{[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12746Kbps LinkDnBandwidth>=12746Kbps SignalStrength: -51 UnderlyingNetworks: Null]}  factorySerialNumber=6}
+    Nat464Xlat:
+      <not started>
+    Requests: REQUEST:73 LISTEN:67 BACKGROUND_REQUEST:1 total:141
+    Inactivity Timers:
+

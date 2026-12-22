@@ -1,0 +1,18 @@
+{
+  "name": "cloudme-test-docs",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "gen": "node scripts/gen-api.mjs && node scripts/gen-site.ts && node scripts/zhtw.ts",
+    "check": "node scripts/gen-api.mjs --check && node scripts/gen-site.ts --check && node scripts/zhtw.ts --check && node scripts/check-security-txt.mjs && node scripts/check-open-source.ts && node scripts/check-internal-refs.mjs && node scripts/check-ru-yo.mjs && node scripts/check-ja-phrases.ts && node scripts/check-overflow-wrap.ts && node scripts/check-home-plain.ts && node scripts/check-copy-methods.ts && node scripts/check-install-code.ts",
+    "check:dist": "node scripts/check-open-source.ts --dist .vitepress/dist && node scripts/check-i18n-dist.ts .vitepress/dist"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.3",
+    "vue": "3.5.13",
+    "yaml": "2.6.1"
+  }
+}

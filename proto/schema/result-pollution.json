@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/pollution-result",
+  "$defs": {
+    "DNSRecord": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "ttl": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "ttl",
+        "data"
+      ]
+    }
+  },
+  "properties": {
+    "probe_ip": {
+      "type": "string"
+    },
+    "got_answer": {
+      "type": "boolean"
+    },
+    "answers": {
+      "items": {
+        "$ref": "#/$defs/DNSRecord"
+      },
+      "type": "array"
+    },
+    "time_ms": {
+      "type": "number"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "probe_ip",
+    "got_answer",
+    "time_ms"
+  ]
+}

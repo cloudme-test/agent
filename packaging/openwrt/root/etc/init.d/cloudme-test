@@ -1,0 +1,380 @@
+#!/bin/sh /etc/rc.common
+# Cloud.me Test agent as a procd service in a ujail that keeps CAP_NET_RAW and
+# nothing else. Settings come from /etc/config/cloudme-test (the LuCI page or
+# uci) and reach the agent as environment variables (CMT_TOKEN, CMT_CENTER, ...),
+# and with the ujail of OpenWrt 21.02 also as a file in RAM (see SETTINGS).
+# Identity and state live in /etc/cloudme-test, logs and runtime files in
+# /tmp/cloudme-test (RAM).
+# The same script ships in cloudme-test-agent (binary on flash) and in
+# cloudme-test-agent-tmp (binary fetched into RAM by fetch.sh at boot, into
+# /tmp/cloudme-test-pkg: a directory of root's, not one the agent owns).
+# shellcheck disable=SC2034 # START, STOP and USE_PROCD are read by rc.common
+
+START=99
+STOP=10
+USE_PROCD=1
+
+UJAIL=/sbin/ujail
+PROG=/usr/bin/cloudme-test-agent
+TMPBIN=/tmp/cloudme-test-pkg/cloudme-test-agent
+FETCH=/usr/libexec/cloudme-test/fetch.sh
+RUN=/tmp/cloudme-test
+CONF=/etc/cloudme-test
+# The package's own version (one line, written when the package was built): the jail mounts
+# it read-only and the agent reports it in its hello (v1.5; key rotation needs to know how many
+# routers still run an old package).
+VERSION_FILE=/usr/share/cloudme-test/package-version
+AGENT_USER=cloudme-test
+AGENT_UID=""
+# The ujail of procd before 2021-11 (OpenWrt 21.02) starts the program with an environment of
+# its own: none of the variables procd sets reach the agent. With such a ujail the settings
+# also go into this file (KEY='VALUE' lines, read by the agent's run --config), of root's and
+# readable by the agent's group, which the jail mounts read-only. In RAM, like the environment
+# it stands in for (written at every start, gone at the next boot), in root's /var/run, where
+# nobody else can put anything in its place (see write_settings).
+RUNDIR=/var/run
+SETTINGS=$RUNDIR/cloudme-test-jail.conf
+SETTINGS_TEXT=""
+SINK="env"
+TZ_OFFSET=""
+NL='
+'
+
+# setting NAME VALUE: hand one setting to the agent: an environment variable of its instance
+# (SINK=env), or a line of SETTINGS_TEXT (SINK=text). A value of more than one line, or a very
+# long one, can not be such a line: it only goes to the environment, and that is logged.
+setting() {
+	if [ "$SINK" = env ]; then
+		procd_append_param env "$1=$2"
+		return 0
+	fi
+	case "$2" in
+	*"$NL"*) logger -t cloudme-test "$1 has more than one line: left out of $SETTINGS" ;;
+	*) if [ "${#2}" -gt 8192 ]; then
+		logger -t cloudme-test "$1 is longer than 8192 characters: left out of $SETTINGS"
+	else
+		SETTINGS_TEXT="$SETTINGS_TEXT$1='$2'$NL"
+	fi ;;
+	esac
+}
+
+# env_opt UCI-OPTION ENV-NAME: pass a non-empty option on as the setting of that name.
+env_opt() {
+	local v
+	config_get v main "$1"
+	[ -n "$v" ] && setting "$2" "$v"
+	return 0
+}
+
+# agent_settings hands the settings of /etc/config/cloudme-test (and the UTC offset) to the
+# agent, through SINK.
+agent_settings() {
+	local kinds
+	[ -n "$TZ_OFFSET" ] && setting CMT_TZ_OFFSET "$TZ_OFFSET"
+	env_opt token CMT_TOKEN
+	env_opt center CMT_CENTER
+	env_opt fallback_url CMT_FALLBACK_URL
+	env_opt extra_ca CMT_EXTRA_CA
+	env_opt channel CMT_CHANNEL
+	env_opt max_concurrency CMT_MAX_CONCURRENCY
+	env_opt traffic_day_mb CMT_TRAFFIC_DAY_MB
+	env_opt traffic_month_mb CMT_TRAFFIC_MONTH_MB
+	env_opt active_hours CMT_ACTIVE_HOURS
+	env_opt mem_limit_mb CMT_MEM_LIMIT_MB
+	env_opt clock_wait_sec CMT_CLOCK_WAIT_SEC
+	env_opt upgrade_health_sec CMT_UPGRADE_HEALTH_SEC
+	env_opt log_level CMT_LOG_LEVEL
+	# allowed_kinds is a list option: its words become a comma separated list.
+	config_get kinds main allowed_kinds
+	[ -n "$kinds" ] && setting CMT_ALLOWED_KINDS "$(echo "$kinds" | tr ' ' ',')"
+	return 0
+}
+
+# ujail_drops_env: this ujail has no -e ("import environment variable"), which procd uses
+# since 2021-11 to hand a jailed program the environment of its instance.
+ujail_drops_env() {
+	! grep -q 'import environment variable' "$UJAIL" 2>/dev/null
+}
+
+# write_settings puts SETTINGS_TEXT into SETTINGS unless it is there already: a new file of
+# root's, group of the agent's user, mode 0640, renamed into place. Only into a RUNDIR that is a
+# directory of root's that nobody else can write (it is /tmp/run behind the /var link; /tmp is
+# sticky, so nobody else can rename root's entry away).
+write_settings() {
+	roots_only "$RUNDIR" || return 1
+	if [ -f "$SETTINGS" ] && [ ! -L "$SETTINGS" ] && printf '%s' "$SETTINGS_TEXT" | cmp -s - "$SETTINGS"; then
+		return 0
+	fi
+	rm -f "$SETTINGS.new"
+	if (umask 077 && printf '%s' "$SETTINGS_TEXT" >"$SETTINGS.new") && chgrp "$AGENT_USER" "$SETTINGS.new" &&
+		chmod 0640 "$SETTINGS.new" && mv -f "$SETTINGS.new" "$SETTINGS"; then
+		return 0
+	fi
+	rm -f "$SETTINGS.new"
+	return 1
+}
+
+# Root never works inside a directory the agent (or anybody but root) can write: it does not
+# create, remove or rename anything in /etc/cloudme-test or /tmp/cloudme-test, and it does not
+# walk them. What it may do there: look at one entry (ls -ld, nothing followed), list one
+# directory (ls -l, not recursive), and rename the whole of /tmp/cloudme-test, an entry of
+# /tmp, which is root's and sticky (rename(2) moves the entry itself, never what a link
+# points to, and nobody else can rename or remove root's entries there).
+
+# owner_of PATH prints the uid that owns PATH itself (one lstat, nothing followed).
+owner_of() {
+	local l
+	l=$(ls -ldn -- "$1" 2>/dev/null) || return 1
+	set -f
+	# shellcheck disable=SC2086 # the words of one line of ls: mode, links, uid, gid, ...
+	set -- $l
+	set +f
+	echo "${3:-}"
+}
+
+# roots_only DIR: DIR is a directory, not a link, of root's that neither its group nor others
+# can write.
+roots_only() {
+	local l
+	l=$(ls -ldn -- "$1" 2>/dev/null) || return 1
+	set -f
+	# shellcheck disable=SC2086 # the words of one line of ls: mode, links, uid, gid, ...
+	set -- $l
+	set +f
+	case "${1:-}" in d????-??-*) ;; *) return 1 ;; esac
+	[ "${3:-}" = 0 ]
+}
+
+# conf_ok: /etc/cloudme-test is an entry of root's /etc. It may be a link the owner of the
+# router made to a disk, which root follows when it gives the directory to the agent (chown,
+# chmod): then every directory above the one it points to, up to /, must be root's and
+# writable by nobody else, or somebody else could put something else in its place first.
+conf_ok() {
+	local t p
+	[ -L "$CONF" ] || return 0
+	t=$(readlink -f -- "$CONF") || return 1
+	case "$t" in /?*) ;; *) return 1 ;; esac
+	p=${t%/*}
+	while :; do
+		[ -n "$p" ] || p=/
+		roots_only "$p" || return 1
+		[ "$p" = / ] && return 0
+		p=${p%/*}
+	done
+}
+
+# dir_ok DIR: DIR is a directory, not a link, that belongs to root or to the service
+# user and that neither its group nor others can write. One lstat (ls -ldn), nothing
+# followed.
+dir_ok() {
+	local l
+	l=$(ls -ldn -- "$1" 2>/dev/null) || return 1
+	set -f
+	# shellcheck disable=SC2086 # the words of one line of ls: mode, links, uid, gid, ...
+	set -- $l
+	set +f
+	case "${1:-}" in d????-??-*) ;; *) return 1 ;; esac
+	[ "${3:-}" = 0 ] || [ "${3:-x}" = "$AGENT_UID" ]
+}
+
+# entries_ok DIR: every entry directly in DIR that is not a link belongs to root or to the
+# service user and neither its group nor others can write it. One listing (ls -ln: lstat of
+# each entry, nothing followed, not recursive); it fails when ls fails. A name with a line
+# break can only add lines, which makes it fail, never pass.
+entries_ok() {
+	local l
+	l=$(ls -ln -- "$1" 2>/dev/null) || return 1
+	printf '%s\n' "$l" | awk -v a="$AGENT_UID" '
+		NR == 1 && $1 == "total" && NF == 2 { next }
+		substr($1, 1, 1) == "l" { next }
+		substr($1, 6, 1) != "-" || substr($1, 9, 1) != "-" || ($3 != "0" && $3 != a) { bad = 1 }
+		END { exit bad }'
+}
+
+# set_aside_run renames the whole of $RUN into a new directory that only root can enter, made
+# in /tmp: out of everybody else's reach. Nothing in it is entered or deleted (removing a tree
+# that somebody else can still change is a race); /tmp is RAM, so it is gone at the next boot.
+# /tmp is one file system: mv is one rename.
+set_aside_run() {
+	local q
+	q=$(mktemp -d "$RUN.untrusted.XXXXXX") || return 1
+	mv -- "$RUN" "$q/" || return 1
+	logger -t cloudme-test "$RUN, or its bin/, did not belong to root or $AGENT_USER only: moved to $q" 2>/dev/null
+	return 0
+}
+
+# prep_run makes $RUN (/tmp/cloudme-test) a directory of the service user that only it and
+# root can write, with a bin/ (the programs the agent upgraded itself to, which it starts)
+# that is the same, if there is one. Any user can make /tmp/cloudme-test first (the service
+# starts late in the boot), and the agent can change it at any moment, also while this runs
+# (it runs again on every reload, with the agent running). So whatever is not right, at
+# the top or in bin/, is set aside as a whole and $RUN made again. A link or a file in the
+# place of $RUN is an entry of /tmp and is unlinked (rm does not follow it); mkdir fails on
+# anything that is there again by then; chown -h changes a link itself, never what it points
+# to; there is no chmod (it has no -h: the umask gives the new directory its mode). It fails
+# when $RUN is not such a directory in the end.
+prep_run() {
+	if [ -L "$RUN" ] || { [ -e "$RUN" ] && [ ! -d "$RUN" ]; }; then rm -f "$RUN"; fi
+	if [ -d "$RUN" ]; then
+		if ! dir_ok "$RUN" ||
+			{ { [ -e "$RUN/bin" ] || [ -L "$RUN/bin" ]; } && ! { dir_ok "$RUN/bin" && entries_ok "$RUN/bin"; }; }; then
+			set_aside_run || return 1
+		fi
+	fi
+	[ -d "$RUN" ] || (umask 022 && mkdir -- "$RUN") || return 1
+	dir_ok "$RUN" || return 1
+	# A directory of the agent's stays as it is; only one root has just made is handed over.
+	[ "$(owner_of "$RUN")" = 0 ] || return 0
+	chown -h "$AGENT_USER:$AGENT_USER" "$RUN"
+}
+
+# state_ok: /etc/cloudme-test/state is the agent's own; root does not change anything in
+# /etc/cloudme-test while the agent may run. It is fine when it is missing (the agent makes
+# it) or a directory of the service user (or root) that others can not write. Anything else
+# means a broken or a compromised agent: the service does not start.
+state_ok() {
+	{ [ -e "$CONF/state" ] || [ -L "$CONF/state" ]; } || return 0
+	dir_ok "$CONF/state"
+}
+
+start_service() {
+	local enabled tmp_mode prog extra_ca p settings
+	config_load cloudme-test
+	config_get_bool enabled main enabled 1
+	if [ "$enabled" != 1 ]; then
+		rm -f "$SETTINGS"
+		return 0
+	fi
+
+	if ! id "$AGENT_USER" >/dev/null 2>&1; then
+		logger -t cloudme-test "user $AGENT_USER does not exist: reinstall the package"
+		rm -f "$SETTINGS"
+		return 1
+	fi
+	AGENT_UID=$(id -u "$AGENT_USER")
+	# The agent runs only in a jail: in its own mount and process namespaces it can not
+	# reach the processes root starts (it could trace a reader running as its user) nor
+	# anything of /tmp but its own directory. Without ujail it does not start.
+	if [ ! -x "$UJAIL" ]; then
+		logger -t cloudme-test "$UJAIL is missing (package procd-ujail): the agent runs only in a jail; not starting"
+		rm -f "$SETTINGS"
+		return 1
+	fi
+	# /etc/cloudme-test itself is an entry of root's /etc, which the agent can not
+	# write, so the agent can not replace it. It may be a link the owner of the router
+	# made to a disk; that link is followed on purpose, here and nowhere else, and only
+	# when nobody but root can change the directories above what it points to.
+	if ! conf_ok; then
+		logger -t cloudme-test "$CONF is a link to $(readlink -- "$CONF"), below a directory that is not root's or that others can write; not starting"
+		rm -f "$SETTINGS"
+		return 1
+	fi
+	mkdir -p "$CONF" && chown "$AGENT_USER:$AGENT_USER" "$CONF" && chmod 0700 "$CONF"
+	if ! state_ok; then
+		logger -t cloudme-test "$CONF/state is not a directory that only $AGENT_USER can write (a broken or compromised agent?); not starting. Look at it, remove it by hand and start again"
+		rm -f "$SETTINGS"
+		return 1
+	fi
+	if ! prep_run; then
+		logger -t cloudme-test "cannot prepare $RUN (see the lines above); not starting"
+		rm -f "$SETTINGS"
+		return 1
+	fi
+
+	prog=$PROG
+	tmp_mode=0
+	if [ -x "$FETCH" ]; then
+		# cloudme-test-agent-tmp: the binary lives in RAM and is fetched at boot.
+		tmp_mode=1
+		prog=$TMPBIN
+		if ! "$FETCH" fetch; then
+			# No network yet, or no build to fetch: retry in the background and
+			# start the agent as soon as the binary is there.
+			procd_open_instance fetcher
+			procd_set_param command "$FETCH" loop
+			procd_set_param respawn 3600 30 0
+			procd_set_param stderr 1
+			procd_close_instance
+			return 0
+		fi
+	fi
+
+	config_get extra_ca main extra_ca
+	# The jail has no zone database: hand over the UTC offset, so that the active
+	# hours follow local time. A value the agent cannot parse would make it exit
+	# with a configuration error and procd would restart it forever.
+	TZ_OFFSET=$(date +%z)
+	case "$TZ_OFFSET" in
+	[+-][0-9][0-9][0-9][0-9]) ;;
+	*) TZ_OFFSET="" ;;
+	esac
+	# A ujail that drops the environment gets the settings as a file (SETTINGS), written
+	# before any instance is opened: one that can not be written stops the start here.
+	settings=0
+	if [ -x "$UJAIL" ] && ujail_drops_env; then
+		SINK="text"
+		SETTINGS_TEXT=""
+		agent_settings
+		SINK="env"
+		if ! write_settings; then
+			# nothing of an earlier start is left behind either
+			rm -f "$SETTINGS"
+			logger -t cloudme-test "cannot write $SETTINGS (this ujail does not pass the environment on to the agent); not starting"
+			return 1
+		fi
+		settings=1
+	else
+		rm -f "$SETTINGS"
+	fi
+
+	procd_open_instance agent
+	procd_set_param command "$prog" run --platform openwrt --log-file "$RUN/agent.log"
+	# After a confirmed upgrade the agent records the version in this file, and
+	# fetch.sh fetches that one at the next boot.
+	[ "$tmp_mode" = 1 ] && procd_append_param command --pin-file "$CONF/pin"
+	[ "$settings" = 1 ] && procd_append_param command --config "$SETTINGS"
+	procd_set_param env CMT_PLATFORM=openwrt
+	agent_settings
+	procd_set_param user "$AGENT_USER"
+	procd_set_param group "$AGENT_USER"
+	procd_set_param capabilities /etc/capabilities/cloudme-test.json
+	procd_set_param no_new_privs 1
+	# The agent exits on purpose (75) after an upgrade or a rollback: restart it
+	# every time, 5 seconds later, without a retry limit.
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param file /etc/config/cloudme-test
+	if [ -x "$UJAIL" ]; then
+		# requirejail: procd does not start the agent at all when it can not jail it.
+		procd_add_jail cloudme-test log procfs requirejail
+		for p in /etc/ssl/certs /etc/TZ /etc/hosts /etc/resolv.conf /tmp/resolv.conf /tmp/resolv.conf.d \
+			/tmp/resolv.conf.auto /etc/passwd /etc/group "$VERSION_FILE"; do
+			[ -e "$p" ] && procd_add_jail_mount "$p"
+		done
+		# These two are the only read-write mounts. /tmp/cloudme-test must stay a file
+		# system that allows exec: the agent starts the binaries it upgraded itself to
+		# from /tmp/cloudme-test/bin. The program itself (/usr/bin, or /tmp/cloudme-test-pkg
+		# in the RAM variant) is not among them: ujail mounts it read-only, as the
+		# command it runs, and the agent can not change it.
+		procd_add_jail_mount_rw "$CONF" "$RUN"
+		[ "$settings" = 1 ] && procd_add_jail_mount "$SETTINGS"
+		case "$extra_ca" in
+		"" | "$CONF"/* | "$RUN"/*) ;;
+		*) [ -e "$extra_ca" ] && procd_add_jail_mount "$extra_ca" ;;
+		esac
+	fi
+	procd_close_instance
+}
+
+# stop_service: the settings copy for a ujail that drops the environment (SETTINGS) is only
+# there while the service runs; start_service writes it again. Not when only another instance
+# (the RAM variant's downloader) is stopped: the agent may still run and be restarted by procd.
+stop_service() {
+	[ -z "${1:-}" ] || [ "$1" = agent ] || return 0
+	rm -f "$SETTINGS"
+}
+
+service_triggers() {
+	procd_add_reload_trigger cloudme-test
+}

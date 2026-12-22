@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/result",
+  "properties": {
+    "task_id": {
+      "type": "string"
+    },
+    "test_id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "ref": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "code": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "started_unix_ms": {
+      "type": "integer"
+    },
+    "finished_unix_ms": {
+      "type": "integer"
+    },
+    "load1": {
+      "type": "number"
+    },
+    "data": true
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "task_id",
+    "test_id",
+    "kind",
+    "status",
+    "started_unix_ms",
+    "finished_unix_ms",
+    "load1"
+  ]
+}

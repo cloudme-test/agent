@@ -1,0 +1,17 @@
+x86_64                      amd64
+i386_pentium4               386
+aarch64_cortex-a53          arm64
+aarch64_generic             arm64
+arm_cortex-a7_neon-vfpv4    armv7
+arm_cortex-a9_vfpv3-d16     armv7
+arm_cortex-a15_neon-vfpv4   armv7
+arm_arm1176jzf-s_vfp        armv6
+mipsel_24kc                 mipsle_softfloat
+mips_24kc                   mips_softfloat
+mips64_octeonplus           mips64
+mips64el_mips64r2           mips64le
+riscv64_riscv64             riscv64
+i386_pentium-mmx            -
+i486_generic                -
+i686_generic                -
+arm_xscale                  -

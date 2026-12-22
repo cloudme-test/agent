@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/enc-dns-result",
+  "$defs": {
+    "CertInfo": {
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "not_before": {
+          "type": "integer"
+        },
+        "not_after": {
+          "type": "integer"
+        },
+        "sans": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "subject",
+        "issuer",
+        "not_before",
+        "not_after"
+      ]
+    },
+    "DNSRecord": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "ttl": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "ttl",
+        "data"
+      ]
+    },
+    "EDE": {
+      "properties": {
+        "code": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "code"
+      ]
+    },
+    "EncDNSAnswer": {
+      "properties": {
+        "rcode": {
+          "type": "string"
+        },
+        "flags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "answers": {
+          "items": {
+            "$ref": "#/$defs/DNSRecord"
+          },
+          "type": "array"
+        },
+        "ede": {
+          "items": {
+            "$ref": "#/$defs/EDE"
+          },
+          "type": "array"
+        },
+        "nsid": {
+          "type": "string"
+        },
+        "padded": {
+          "type": "boolean"
+        },
+        "bytes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "rcode",
+        "flags",
+        "answers",
+        "bytes"
+      ]
+    },
+    "EncDNSHTTP": {
+      "properties": {
+        "status": {
+          "type": "integer"
+        },
+        "proto": {
+          "type": "string"
+        },
+        "content_type": {
+          "type": "string"
+        },
+        "alt_svc_h3": {
+          "type": "boolean"
+        },
+        "body_bytes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "status",
+        "proto",
+        "body_bytes"
+      ]
+    },
+    "EncDNSQuery": {
+      "properties": {
+        "ms": {
+          "type": "number"
+        },
+        "reused": {
+          "type": "boolean"
+        },
+        "rcode": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ms",
+        "reused"
+      ]
+    },
+    "EncDNSServer": {
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "sni": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "host",
+        "port"
+      ]
+    },
+    "EncDNSTLS": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "cipher": {
+          "type": "string"
+        },
+        "alpn": {
+          "type": "string"
+        },
+        "certs": {
+          "items": {
+            "$ref": "#/$defs/CertInfo"
+          },
+          "type": "array"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "leaf_spki": {
+          "type": "string"
+        },
+        "verify_error": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "cipher",
+        "certs",
+        "verified"
+      ]
+    },
+    "EncDNSTiming": {
+      "properties": {
+        "dns_ms": {
+          "type": "number"
+        },
+        "connect_ms": {
+          "type": "number"
+        },
+        "tls_ms": {
+          "type": "number"
+        },
+        "first_query_ms": {
+          "type": "number"
+        },
+        "cold_ms": {
+          "type": "number"
+        },
+        "total_ms": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "dns_ms",
+        "connect_ms",
+        "tls_ms",
+        "first_query_ms",
+        "cold_ms",
+        "total_ms"
+      ]
+    }
+  },
+  "properties": {
+    "server": {
+      "$ref": "#/$defs/EncDNSServer"
+    },
+    "timing": {
+      "$ref": "#/$defs/EncDNSTiming"
+    },
+    "queries": {
+      "items": {
+        "$ref": "#/$defs/EncDNSQuery"
+      },
+      "type": "array"
+    },
+    "http": {
+      "$ref": "#/$defs/EncDNSHTTP"
+    },
+    "tls": {
+      "$ref": "#/$defs/EncDNSTLS"
+    },
+    "dns": {
+      "$ref": "#/$defs/EncDNSAnswer"
+    },
+    "bootstrap_class": {
+      "type": "string"
+    },
+    "bootstrap_ips": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "server",
+    "timing",
+    "queries"
+  ]
+}

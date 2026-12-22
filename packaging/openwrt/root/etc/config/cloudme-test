@@ -1,0 +1,14 @@
+# Cloud.me Test agent. Edit here, in LuCI (Services > Cloud.me Test) or with uci,
+# then run: /etc/init.d/cloudme-test restart
+# Every option that is not empty becomes the CMT_* variable of the same name in the
+# agent's environment. More options (all optional):
+#   center fallback_url extra_ca channel mem_limit_mb clock_wait_sec
+#   upgrade_health_sec  list allowed_kinds  and, for the RAM variant, dl_base
+config agent 'main'
+	option enabled '1'
+	option token ''
+	option max_concurrency '0'
+	option traffic_day_mb '0'
+	option traffic_month_mb '0'
+	option active_hours ''
+	option log_level 'info'

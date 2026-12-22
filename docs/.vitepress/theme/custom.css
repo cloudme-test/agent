@@ -1,0 +1,198 @@
+/* Japanese: an eighth of a character between Japanese and Latin letters or digits (text-autospace: normal; Chrome 140+,
+   Firefox 145+, Safari 18.4+; older browsers ignore it). Set explicitly because the engines shipped no-autospace as the
+   initial value. Only Japanese, like the main site. */
+:lang(ja) { text-autospace: normal; }
+
+/* The docs on the site's type scale. Headings 32/40 (24/32 on a phone), 24/32, 20/28
+   and 16/24 at 600 (no 700); running text 16/26, the site's long-form line; figures tabular. */
+:root { font-variant-numeric: tabular-nums; }
+.vp-doc h1 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; }
+@media (min-width: 768px) { .vp-doc h1 { font-size: 32px; line-height: 40px; } }
+.vp-doc h2 { font-size: 24px; line-height: 32px; font-weight: 600; }
+.vp-doc h3 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.vp-doc h4 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.vp-doc p, .vp-doc li { line-height: 26px; }
+
+/* The type scale has no 700: VitePress's own bold (700, `bold` in the skip link) and
+   its 600 below 16 px go by the computed size of the text, as the headings above: 14 px (and 12 px) at 500, 16 px and up at 600. The sidebar's
+   group titles (14 px), the language menus' title (14 px), the skip link (12 px), the 404 page's title (20 px, 600), and the 600 at 14 px that a
+   rule writes without looking at the size: the outline's title ("On this page"), the table headers, the hero's buttons (14/500).
+   VitePress sets them in scoped styles, whose [data-v] attribute counts as a class: the selectors here are one class longer.
+   The private repository's audit of the built pages (docs-audit.spec.ts) looks for any text in 700 and any text under 16 px in 600. */
+.VPSidebar .VPSidebarItem.level-0 .item .text { font-weight: 500; }
+.VPNavBarTranslations .items .title, .VPNavBarExtra .group .trans-title { font-weight: 500; }
+a.VPSkipLink.visually-hidden { font-weight: 500; }
+.NotFound h1.title { font-weight: 600; line-height: 28px; letter-spacing: 0; }
+/* The 404 page's text is a paragraph (14/22 at 400; VitePress's 14/24 at 500) and its link back a control as the hero's buttons: 40 high, corners of 8, 14/20 at
+   500 (VitePress's: a pill of 32 with a line of 24). */
+.NotFound .quote { line-height: 22px; font-weight: 400; }
+/* The kit's button (ui/kit CmtButton): a minimum height of 40 (the control's), 2 px of padding above and below, the lines of 20 centred in it, the border of 1: 40 for one line, 46 for two. With a fixed
+   padding of 9 the link was 60 high when its text wrapped (es, ru at 320 px). */
+.NotFound .action .link { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 40px; line-height: 20px; padding: 2px 12px; border-radius: 8px; text-align: center; }
+.VPDocAsideOutline .content .outline-title { font-weight: 500; }
+
+/* The site's chrome on the type scale (12/16 at 500, 13/20 at 400, 14/20 at 400 or 500, 16/24): VitePress sets its rows by a
+   line height that is the row's height (32, 64, 24, 28 px) and the text on it; here the text is on the scale and the row keeps its height by padding (6 + 20 + 6 = 32),
+   or, for the header's items, which are flex boxes that centre their text, by the bar. The selectors are one class longer than VitePress's scoped ones. */
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink, .VPNavBar .VPFlyout .button .text { line-height: 20px; }
+.VPMenu .VPMenuLink .link { line-height: 20px; padding: 6px 12px; }
+.VPNavBarTranslations .items .title, .VPNavBarExtra .group .trans-title { line-height: 20px; padding: 6px 24px 6px 12px; }
+.VPMenu .group .item .label, .VPMenu .items .item .label { line-height: 16px; padding: 6px 0; }
+/* The search button: its words 13/20 at 400 (VitePress 13/24 at 500: 13 px has 400 only), its keys 12/16 at 500 in the box of 22 they had. */
+.VPNavBarSearch .DocSearch-Button .DocSearch-Button-Placeholder { line-height: 20px; font-weight: 400; }
+.VPNavBarSearch .DocSearch-Button .DocSearch-Button-Key { line-height: 16px; padding-top: 2px; padding-bottom: 2px; }
+/* The skip link, shown on focus: a control of 40 with 12/16 words. */
+a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bottom: 12px; }
+/* The phone menu's rows (VPNavScreen): the rows of 47 and 32 they were. */
+.VPNavScreen .VPNavScreenMenuLink { line-height: 20px; padding: 14px 0 13px; }
+.VPNavScreen .VPNavScreenMenuGroup .button { line-height: 20px; padding: 14px 4px 13px 0; }
+.VPNavScreen .VPNavScreenMenuGroup .VPNavScreenMenuGroupLink { line-height: 20px; padding: 6px 0; }
+/* The language row is a box of 24 px with overflow hidden while it is closed (VitePress: .VPNavScreenTranslations): its title keeps the 24 (20 + 2 + 2), not the 47 of the rows
+   around it, or it is cut in half (the first look at the phone menu; docs-audit.spec.ts: no text cut by a container). */
+.VPNavScreen .VPNavScreenTranslations button.title { line-height: 20px; padding-top: 2px; padding-bottom: 2px; }
+.VPNavScreen .VPNavScreenTranslations .list .link { display: block; line-height: 20px; padding: 6px 0; }
+.VPNavScreen .VPNavScreenAppearance .text { line-height: 16px; padding: 4px 0; }
+.VPNavScreenMenuGroupSection p.title { font-size: 14px; font-weight: 500; line-height: 20px; padding: 6px 0; }
+/* The local nav below 960 px ("Menu", "On this page", "Return to top"): 12/16 and, from 960 px, 14/20, in the box of 24 they had. */
+.VPLocalNav .container .menu { line-height: 16px; padding: 16px 24px 15px; }
+@media (min-width: 768px) { .VPLocalNav .container .menu { padding: 4px 32px; } }
+.VPLocalNav .VPLocalNavOutlineDropdown button { line-height: 16px; padding-top: 4px; padding-bottom: 4px; }
+@media (min-width: 960px) { .VPLocalNav .VPLocalNavOutlineDropdown button { line-height: 20px; padding-top: 2px; padding-bottom: 2px; } }
+.vp-doc table th { font-weight: 500; }
+/* The home page's cards and the hero's buttons on the scale: a card's text is a paragraph, 14/22 at 400 (long text; VitePress's 14/24
+   at 500); the hero's buttons are controls (next rule): 40 high (28, 36 and 40), corners of 8 px (VitePress's are pills of 20), 12 px of padding on the sides (VitePress's
+   20), the text 14/20 at 500. */
+.VPFeature .box .details { line-height: 22px; font-weight: 400; }
+/* (0,4,0) against VitePress's scoped .VPButton.medium[data-v-...] (0,3,0): the corners lost to it at (0,2,1) in the first run of the audit. The padding is a
+   control's (12 on the sides), the line of the text 20 with 9 above and below and the border of 1: 40 high, as VitePress's 38 and 1 were. */
+.VPHero .actions .VPButton.medium { font-weight: 500; height: 40px; line-height: 20px; padding: 9px 12px; border-radius: 8px; }
+
+/* More of VitePress's own 600 and 700 below 16 px, by the same rule: the search's detailed list (its excerpts are the pages'
+   text, which VitePress sets at 0.8rem = 12.8 px in 130% with !important, the bold of the markdown at 600: here 14/20 and 500, the one row that has both; the selectors are one
+   class longer than its scoped rule so that !important decides by weight of selector), a details block's summary (14 px at 700) and a nested menu's
+   group title (13 px at 700; 14/500 as the footer's group titles, in the menu's own 32 px row; its rule is with the phone menu's above). No page of the docs has the last two
+   yet: docs-audit.spec.ts builds them in the page. */
+.VPLocalSearchBox .excerpt .vp-doc, .VPLocalSearchBox .excerpt .vp-doc * { font-size: 14px !important; line-height: 20px !important; }
+.VPLocalSearchBox .excerpt strong, .VPLocalSearchBox .excerpt b { font-weight: 500; }
+.vp-doc .custom-block.details summary { font-weight: 500; }
+
+/* The pages' content on the type scale. The running text stays at 16/26 (the site's long-form line; on the list in docs-audit.spec.ts with that reason). What is below
+   it: tables 14/20 (headers, at 500) and 14/22 (cells; long text), code a step below the text it is in (VitePress's 0.875em is 12.25 px in a cell and 14 in a paragraph):
+   14/20 in the running text, 13/20 in 14 px text (a table, a block, the search's excerpts) and in code blocks, a heading's own; a code block's label 12/16, the sidebar's, the
+   outline's and the pager's rows 14/20 and 12/16 in the rows of 32 and 20 they were, the blocks 14/22. The size is VitePress's variable, set where the context changes. */
+:root { --vp-code-font-size: 14px; --vp-code-line-height: 20px; }
+.vp-doc table, .vp-doc .custom-block, .vp-doc [class*='language-'], .VPLocalSearchBox .vp-doc { --vp-code-font-size: 13px; }
+/* The search's excerpts set every element at 14 with !important (below): the code in them is 13, by a rule one element longer. */
+.VPLocalSearchBox .excerpt .vp-doc :is(code, code *) { font-size: 13px !important; }
+.vp-doc :not(pre) > code { line-height: 20px; }
+.vp-doc :is(h1, h2, h3, h4) > code { font-size: inherit; line-height: inherit; }
+.vp-doc table th { line-height: 20px; }
+.vp-doc table td { line-height: 22px; }
+/* No zebra stripes (as the site's tables, kit DataTable): every row on the page's background, VitePress's even rows too, and the row under the
+   pointer highlighted at once, no transition (VitePress fades a row's background in 0.5 s). The header keeps its own background. */
+.vp-doc tr:nth-child(2n) { background-color: var(--vp-c-bg); }
+.vp-doc tbody tr { transition: none; }
+.vp-doc tbody tr:hover { background-color: var(--vp-c-bg-soft); }
+/* The first cell of a Japanese table row, its label, is kept whole (keep-all, strict) at the break places config.mts marks in it (jaMarkCell): 「トレースルー / ト」 and 「ハイジャッ / ク」 broke
+   in the narrow first column. Not the other cells: kept whole their long stretches made the tables scroll sideways on a phone (the privacy table 408 to 509 px in a box of 272 to 366). */
+.vp-doc td:first-child:lang(ja), .vp-doc th:first-child:lang(ja) { word-break: keep-all; line-break: strict; overflow-wrap: break-word; }
+/* The docs' running text, lists and tables in Korean and Japanese have the site's two line-breaking rules (the kit's base.css has them and the docs do not
+   load it): Korean puts spaces between its words and Chromium breaks Hangul between syllables where a line is full ("핸드셰이 / 크" in a table's cell), so keep-all, a word wider than its line still breaking
+   (break-word); Japanese: line-break strict keeps the prolonged sound mark and the small kana off the start of a line ("ロ / ーカル"). Not a keep-all for Japanese (the rule above says why). */
+.vp-doc:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
+.vp-doc:lang(ja) { line-break: strict; }
+/* The tools page's table of tools, the table straight under the page's title (the only one: every other table follows text), keeps a
+   tool's name, its first column, whole: 「劫持与污染检测」 and 「IPv6 支持度检测」 broke as 「…检 / 测」 (Korean between syllables) in the narrow column the long descriptions left it. Below 768 px
+   the words are kept whole (word-break: keep-all; Japanese has it above) and the lines wrap as ever: a name breaks at a space, before an opening bracket (「网站测速 / （HTTP）」: keep-all does not
+   hold a bracket to the word before it), after ・ and after a hyphen between letters, never inside a word; the table is no wider than its box in zh-CN, zh-TW, ja, ko, en and es at 320 px
+   (272 in 272), and ru (308) and pt-BR (285) scroll in their box as they did. From 768 px the column does not wrap, so every name is on one line (the box, 688 px at 768, holds the widest name,
+   ru's 369 px, and the descriptions); Chromium breaks at a <wbr> in a nowrap cell too, so the Japanese labels' <wbr> (jaMarkCell) are switched off there. docs-audit.spec.ts, "tools table at". */
+.vp-doc h1 + table :is(th, td):first-child { word-break: keep-all; }
+/* With the Korean descriptions kept whole at word boundaries, the two columns need 277 px in the 272 px box at 320.
+   Use 12 px of inline padding instead of VitePress's 16 on phones so the words fit without scrolling. */
+@media (max-width: 767px) {
+  .vp-doc:lang(ko) h1 + table :is(th, td) { padding-inline: 12px; }
+}
+@media (min-width: 768px) {
+  .vp-doc h1 + table :is(th, td):first-child { white-space: nowrap; }
+  .vp-doc h1 + table :is(th, td):first-child wbr { display: none; }
+}
+.vp-doc [class*='language-'] > span.lang { line-height: 16px; }
+/* A fence with no language (webmasters.md) is a bare <pre> with none of VitePress's block rules: its code was the 16 px of the text around it. 13/20 as the blocks with a language. */
+.vp-doc pre > code { font-size: 13px; line-height: 20px; }
+/* A link in the text has the weight of the text around it, 400 or 600 in bold: 16 px has no 500 on the scale, and the colour and the underline mark it (VitePress: 500). */
+.vp-doc a { font-weight: inherit; }
+.vp-doc .custom-block { font-size: 14px; line-height: 22px; }
+.vp-doc .custom-block p { line-height: 22px; }
+.vp-doc .custom-block .custom-block-title { font-weight: 500; line-height: 20px; }
+/* VitePress's bold link in a block (600; 14/22 has 400 only on the scale): the weight of the paragraph, the underline marks it as there. */
+.vp-doc .custom-block a { font-weight: inherit; }
+.vp-doc .custom-block.details summary { line-height: 20px; }
+.VPSidebar .VPSidebarItem .text { line-height: 20px; padding: 6px 0; }
+.VPDocAsideOutline .content .outline-title { line-height: 20px; padding: 6px 0; }
+.VPDocAsideOutline .VPDocOutlineItem .outline-link, .VPLocalNavOutlineDropdown .VPDocOutlineItem .outline-link { line-height: 20px; padding-top: 6px; padding-bottom: 6px; }
+/* The local nav's "On this page" list below 960 px (rendered only when opened): its "Return to top" 14/20 in the 48 it was (14 + 20 + 14). */
+.VPLocalNavOutlineDropdown .items .top-link { line-height: 20px; padding-top: 14px; padding-bottom: 14px; }
+.VPDocFooter .pager-link .desc { line-height: 16px; padding: 2px 0; }
+/* The search's results: the titles 14/20 (VitePress: the modal's 16 in a line of 16), the keys' hint 12/16 at 500 and the line for no results 14/20 (0.9rem = 14.4 px). */
+/* The search box is a component that loads when the search is first opened: its styles come after this file, so these selectors must be longer than its scoped ones, not equal. */
+.VPLocalSearchBox .shell .results a.result { font-size: 14px; line-height: 20px; }
+.VPLocalSearchBox .shell .search-keyboard-shortcuts { font-size: 12px; line-height: 16px; font-weight: 500; }
+.VPLocalSearchBox .shell .search-keyboard-shortcuts kbd { font-size: 12px; line-height: 16px; padding-top: 2px; padding-bottom: 2px; }
+.VPLocalSearchBox .shell .results li.no-results { font-size: 14px; line-height: 20px; }
+.VPLocalSearchBox .shell .results li.no-results strong { font-weight: 500; }
+
+/* The home's hero on the site's type scale. The title is the main title of a public page: 32/40,
+   40/48 and 48/56 at 600 with -0.02em, not VitePress's 32/40, 48/56 and 56/64 at 700 with -0.4px. The steps are at the design's breakpoints
+   (640, 768, 1024, 1280; the docs keep VitePress's 768 for the header): 32/40 below 640 px, 40/48 from 640 px, 48/56 from 1024 px. The 960 px
+   where VitePress turns its hero into two columns is its layout's: only the media queries we write are ours. The line under it is body
+   text: 16/24 at 400 at every width (the scale gives 400 to 13/20, 14/20 and 16/24, and 20 and 24 to 600 only), in the colour it had. */
+.VPHero .heading .name, .VPHero .heading .text { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -0.02em; }
+@media (min-width: 640px) { .VPHero .heading .name, .VPHero .heading .text { font-size: 40px; line-height: 48px; } }
+@media (min-width: 1024px) { .VPHero .heading .name, .VPHero .heading .text { font-size: 48px; line-height: 56px; } }
+/* The home page's texts: the hero's title and line and the cards' titles and texts are v-html (VPHero, VPFeature). As the title,
+   the footer, the sidebar and the pager, Japanese and Korean are kept whole (keep-all), Japanese but where config.mts puts <wbr> into them
+   (transformPageData, jaPhrases), with the strict rules for what may start a line (ー, small kana, closing punctuation); a stretch wider than its
+   line still breaks (break-word: plain text, scripts/check-overflow-wrap.ts). Without it the title broke as ネットワ / ーク計測 and a card's as 非 / 公開. */
+.VPHero .heading .name:lang(ja), .VPHero .heading .text:lang(ja), .VPHero .tagline:lang(ja), .VPFeature .title:lang(ja), .VPFeature .details:lang(ja),
+.VPHero .heading .name:lang(ko), .VPHero .heading .text:lang(ko), .VPHero .tagline:lang(ko), .VPFeature .title:lang(ko), .VPFeature .details:lang(ko) {
+  word-break: keep-all; line-break: strict; overflow-wrap: break-word;
+}
+/* Chinese has no spaces to break at and breaks between any two characters: the last line is not one character and its full stop (送。), where the
+   engine knows how (Chromium, Safari 26: text-wrap: pretty avoids a short last line). */
+.VPHero .tagline:lang(zh), .VPFeature .details:lang(zh) { text-wrap: pretty; }
+.VPHero .main .tagline { font-size: 16px; line-height: 24px; font-weight: 400; }
+
+/* The header on one line in every language, the same rules for all (no smaller font, no item hidden).
+   VitePress shows its menu from 768 px and moves the title into the sidebar's column from 960 px; these follow its widths. */
+/* The title's words may take two lines: beside the search and the menu button on a phone, and in the sidebar's column, which the longer
+   titles (es, pt-BR, ru, ja) overran into the search once the logo was beside them. */
+/* Between words only, with the strict rules for small kana and the like at a line's start (the title broke as "ドキ / ュメント"). As in the
+   footer: Korean, which spaces its words, and Japanese kept whole (keep-all), Japanese but where config.mts puts <wbr> into the title
+   (siteTitle, jaPhrases), so that every engine breaks it alike (word-break: auto-phrase is Chromium's only). */
+.VPNavBarTitle .title span { white-space: normal; line-height: 24px; line-break: strict; }
+.VPNavBarTitle .title span:lang(ja), .VPNavBarTitle .title span:lang(ko) { word-break: keep-all; }
+/* The sidebar's labels and the pager's titles (the same labels, VitePress sets both with v-html): as the title and the footer, in
+   Japanese and Korean the words are kept whole (keep-all), Japanese but where config.mts puts <wbr> into the label (markup, jaPhrases), with
+   the strict rules for what may start a line; a stretch wider than the line still breaks (break-word: plain text, scripts/check-overflow-wrap.ts
+   keeps anywhere for long strings). Without it a label wrapped in the middle of a word (サイト管理者向け：識別とブロ / ック). */
+.VPSidebar .VPSidebarItem .text:lang(ja), .VPSidebar .VPSidebarItem .text:lang(ko),
+.VPDocFooter .pager-link .title:lang(ja), .VPDocFooter .pager-link .title:lang(ko) { word-break: keep-all; line-break: strict; overflow-wrap: break-word; }
+/* The title gives way to the search and the menu wherever it sits in the header's row: on a phone, and from 960 px on a page without the
+   sidebar (the home page), where VitePress keeps it at its full one-line width. Beside the sidebar it has its own column. */
+.VPNavBar .container > .title { flex-shrink: 1; min-width: 0; }
+/* 768-959 px: the logo only; the words stay in the link for screen readers. */
+@media (min-width: 768px) and (max-width: 959px) {
+  .VPNavBarTitle .title span {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+/* 768-1279 px: the search is its icon, as VitePress shows it below 768 px (its name is the button's aria-label, config.mts); it still
+   opens on a click, Ctrl+K or Meta+K. From 960 px its left padding is 8 px instead of VitePress's 32. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .VPNavBar .VPNavBarSearch { flex-grow: 0; }
+  .VPNavBarSearch .DocSearch-Button { justify-content: center; padding: 0; width: 40px; }
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Search-Icon { margin-right: 0; }
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Placeholder, .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Keys { display: none; }
+}
+@media (min-width: 960px) and (max-width: 1279px) { .VPNavBar .VPNavBarSearch { padding-left: 8px; } }

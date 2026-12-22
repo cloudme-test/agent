@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/http-params",
+  "$defs": {
+    "Header": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ]
+    }
+  },
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "method": {
+      "type": "string"
+    },
+    "http_version": {
+      "type": "string"
+    },
+    "resolve_ip": {
+      "type": "string"
+    },
+    "headers": {
+      "items": {
+        "$ref": "#/$defs/Header"
+      },
+      "type": "array"
+    },
+    "max_redirects": {
+      "type": "integer"
+    },
+    "timeout_ms": {
+      "type": "integer"
+    },
+    "keywords": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "url",
+    "method",
+    "http_version",
+    "max_redirects",
+    "timeout_ms"
+  ]
+}

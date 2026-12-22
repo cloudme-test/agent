@@ -1,0 +1,15 @@
+NetworkProviders for:
+  1: TelephonyNetworkProvider
+  2: WifiNetworkFactory
+  3: EthernetNetworkFactory
+
+Active default network: 110
+
+Current network preferences: 
+
+Current Networks:
+  NetworkAgentInfo{network{110}  handle{472476061198}  ni{MOBILE[NR] CONNECTED extra: 5gnet} Score(Policies : IS_VALIDATED&EVER_EVALUATED&IS_DEFAULT ; KeepConnected : 0)  everValidated lastValidated  lp{{InterfaceName: rmnet_data3 LinkAddresses: [ 10.88.1.2/27,2001:db8:31:3:1:2:3:4/64 ] DnsAddresses: [ /2001:db8:31::53,/10.88.0.53 ] Domains: null MTU: 1500 TcpBufferSizes: 2097152,6291456,16777216,512000,2097152,8388608 Routes: [ 10.88.1.0/27 -> 0.0.0.0 rmnet_data3 mtu 0,0.0.0.0/0 -> 10.88.1.1 rmnet_data3 mtu 0,2001:db8:31:3::/64 -> :: rmnet_data3 mtu 0,::/0 -> :: rmnet_data3 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: SUPL&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED LinkUpBandwidth>=15000Kbps LinkDnBandwidth>=30000Kbps Specifier: <TelephonyNetworkSpecifier [mSubId = 1]> SignalStrength: -92 UnderlyingNetworks: Null]}}
+    Nat464Xlat:
+      mBaseIface: rmnet_data3, mIface: null, mState: IDLE
+    Requests: REQUEST:1 LISTEN:11 BACKGROUND_REQUEST:0 total:12
+    Inactivity Timers:

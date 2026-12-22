@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/trace-hop",
+  "properties": {
+    "ttl": {
+      "type": "integer"
+    },
+    "ip": {
+      "type": "string"
+    },
+    "rtts": {
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "ttl",
+    "rtts"
+  ]
+}

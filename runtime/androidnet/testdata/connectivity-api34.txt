@@ -1,0 +1,14 @@
+NetworkProviders for:
+  1: TelephonyNetworkProvider
+  2: WifiNetworkFactory
+
+Active default network: 140
+
+Current network preferences: 
+
+Current Networks:
+  NetworkAgentInfo{network{140}  handle{601325087758}  ni{MOBILE[NR] CONNECTED extra: fast.t-mobile.com} created=2026-12-01T08:00:00Z Score(Policies : IS_VALIDATED&EVER_EVALUATED&IS_DEFAULT ; KeepConnected : 0)  firstValidated 2026-12-01T08:00:02Z lastValidated 2026-12-01T08:00:02Z clat{mBaseIface: rmnet_data2, mIface: v4-rmnet_data2, mState: RUNNING}   lp{{InterfaceName: rmnet_data2 LinkAddresses: [ 2001:db8:34:7:1:2:3:4/64 ] DnsAddresses: [ /2001:db8:34::53,/2001:db8:34::54 ] Domains: null MTU: 1500 TcpBufferSizes: 2097152,6291456,16777216,512000,2097152,8388608 Routes: [ 2001:db8:34:7::/64 -> :: rmnet_data2 mtu 0,::/0 -> :: rmnet_data2 mtu 0 ] Nat64Prefix: 2001:db8:64:ff9b::/96 Stacked: [[ {InterfaceName: v4-rmnet_data2 LinkAddresses: [ 192.0.0.4/32 ] DnsAddresses: [ /198.51.100.53 ] Domains: null MTU: 0 Routes: [ 0.0.0.0/0 -> 192.0.0.4 v4-rmnet_data2 mtu 0 ]} ]]}}  nc{[ Transports: CELLULAR Capabilities: SUPL&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED LinkUpBandwidth>=15000Kbps LinkDnBandwidth>=30000Kbps Specifier: <TelephonyNetworkSpecifier [mSubId = 2]> SignalStrength: -88 UnderlyingNetworks: Null]}}
+    Nat464Xlat:
+      mBaseIface: rmnet_data2, mIface: v4-rmnet_data2, mState: RUNNING
+    Requests: REQUEST:1 LISTEN:12 BACKGROUND_REQUEST:0 total:13
+    Inactivity Timers:

@@ -1,0 +1,288 @@
+#!/bin/sh
+# rpcd plugin of the LuCI page (ubus object luci.cloudme-test). rpcd runs it as root; a LuCI
+# user gets only what the page's access rights (acl.d/luci-app-cloudme-test.json) grant:
+#   status  the agent's status file, read as the agent's user (see read_status)
+#   set     the settings the page edits, and only those: enabled, token, max_concurrency,
+#           traffic_day_mb, traffic_month_mb, allowed_kinds, active_hours, log_level. Every
+#           value is checked the way the page checks it (and the agent reads it); one bad value
+#           and nothing is written. The other options of /etc/config/cloudme-test (center,
+#           fallback_url, dl_base, extra_ca, channel, ...) can not be set here: they decide where
+#           the agent connects, which certificates it trusts and where the RAM variant downloads
+#           the program it runs, and are the router owner's (uci, the installer).
+# The answer is a JSON object: status { "raw": TEXT }, { "starting": true } (an empty status
+# file, or none while procd runs the service), { "not_running": true } (none, and nothing of
+# the service runs) or { "unusable": true } (see read_status); set { "ok": true } or
+# { "error": TEXT }.
+set -f
+STATUS=/tmp/cloudme-test/status.json
+STATUS_MAX=65536
+AGENT_USER=cloudme-test
+CONFIG=cloudme-test
+SERVICE=cloudme-test
+INIT=/etc/init.d/cloudme-test
+JSHN=/usr/share/libubox/jshn.sh
+# shellcheck source=/dev/null
+. "$JSHN"
+
+# read_as_agent FILE MAX OUT copies at most MAX bytes of FILE to OUT. The status file lies in
+# a directory of the agent, which can put a link to anything in its place at any moment, also
+# between a check and the open: it is read as the agent's user (what root would open through a
+# link, a device such as /dev/watchdog or a file of root's, that user can not), and a FIFO or
+# anything else that blocks is given up after 3 seconds (rpcd answers nothing else meanwhile).
+# The same as the RAM variant's fetch.sh.
+read_as_agent() {
+	rm -f "$3"
+	# The BusyBox of OpenWrt 23.05 and older has no setsid: see read_detached.
+	if ! command -v setsid > /dev/null 2>&1; then
+		read_detached "$1" "$2" "$3"
+		return
+	fi
+	# setsid: a session of its own, without a controlling terminal, and with no file of this
+	# script open but its output (stdin /dev/null, 3 to 9 closed): even a process of the agent's
+	# user that could trace it would find no terminal of root's to push input into.
+	setsid start-stop-daemon -S -c "$AGENT_USER" -p "$work/none.pid" -x /bin/dd -- \
+		if="$1" bs="$2" count=1 < /dev/null > "$3" 2> /dev/null 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
+	reader=$!
+	(sleep 3 && kill -9 "$reader") > /dev/null 2>&1 &
+	watch=$!
+	rc=0
+	wait "$reader" || rc=$?
+	kill "$watch" 2> /dev/null
+	return "$rc"
+}
+
+# read_detached FILE MAX OUT: what read_as_agent does, on a BusyBox without setsid (OpenWrt
+# 23.05 and older). start-stop-daemon -b gives dd a session of its own instead: it calls
+# setsid and points stdin, stdout and stderr at /dev/null; 3 to 9 are closed here. dd
+# writes what it read into a file of the agent's user in a new directory of root's in /tmp,
+# which that user can pass through but not change (0711), and start-stop-daemon writes the
+# pid of dd there (as root, before it becomes the agent's user): dd is done when that process
+# is gone. After 3 seconds it is killed, if that pid is still a process of the agent's user,
+# and nothing is read. At most MAX bytes of what dd wrote go to OUT; nothing written is a
+# failure. RD names the directory while it exists (a signal handler may remove it).
+read_detached() {
+	rd=$(mktemp -d /tmp/cloudme-test-read.XXXXXX) || return 1
+	rd_rc=1
+	rd_pid=""
+	if chmod 0711 "$rd" && (umask 077 && : >"$rd/out") && chown "$AGENT_USER" "$rd/out" &&
+		start-stop-daemon -S -b -m -c "$AGENT_USER" -p "$rd/dd.pid" -x /bin/dd -- \
+			if="$1" of="$rd/out" bs="$2" count=1 </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; then
+		# BusyBox sleeps whole seconds only: look 20 times at once (dd is usually done within
+		# them), then once a second, 3 seconds in all.
+		rd_n=0
+		while :; do
+			rd_pid=$(cat "$rd/dd.pid" 2>/dev/null) || rd_pid=""
+			case "$rd_pid" in
+			"" | *[!0-9]*) rd_pid="" ;;
+			*) if ! kill -0 "$rd_pid" 2>/dev/null; then rd_rc=0; break; fi ;;
+			esac
+			[ "$rd_n" -lt 23 ] || break
+			[ "$rd_n" -lt 20 ] || sleep 1
+			rd_n=$((rd_n + 1))
+		done
+		rd_uid=$(id -u "$AGENT_USER" 2>/dev/null) || rd_uid=""
+		case "$rd_uid" in "" | *[!0-9]*) rd_uid=x ;; esac
+		if [ "$rd_rc" != 0 ] && [ -n "$rd_pid" ] &&
+			grep -q "^Uid:[[:space:]]*${rd_uid}[[:space:]]" "/proc/$rd_pid/status" 2>/dev/null; then
+			kill -9 "$rd_pid" 2>/dev/null || true
+		fi
+		# dd's exit status is not known here: nothing read counts as a failure (dd could not
+		# open the file, or it was empty).
+		[ -s "$rd/out" ] || rd_rc=1
+		if [ "$rd_rc" = 0 ]; then head -c "$2" "$rd/out" >"$3" || rd_rc=1; fi
+	fi
+	rm -f "$rd/out" "$rd/dd.pid"
+	rmdir "$rd" 2>/dev/null || true
+	rd=""
+	return "$rd_rc"
+}
+
+# empty_regular PATH: PATH itself is a regular file of 0 bytes. One lstat (ls -ldn), nothing
+# followed: a link that took its place shows as a link.
+empty_regular() {
+	er=$(ls -ldn -- "$1" 2>/dev/null) || return 1
+	# shellcheck disable=SC2086 # the words of one line of ls: mode, links, uid, gid, size, ...; set -f is on
+	set -- $er
+	case "${1:-}" in -?????????*) ;; *) return 1 ;; esac
+	[ "${5:-}" = 0 ]
+}
+
+# service_running: procd has a running instance of the agent's service, the agent itself or
+# the RAM variant's downloader (instance fetcher), which runs before the agent and can take a
+# while. 0 yes, 1 no (also when procd does not know the service, or its answer is not JSON),
+# 2 ubus gave no answer (none within 2 seconds, or an error). Only the entry of this service
+# counts, whatever else procd lists. The plugin runs as root: no access rights are needed.
+service_running() {
+	sr=$(ubus -t 2 call service list "{\"name\":\"$SERVICE\"}" 2>/dev/null) || return 2
+	jsonfilter -s "$sr" -e "@[\"$SERVICE\"].instances[*].running" 2>/dev/null | grep -qx true
+}
+
+# read_status: without a status file procd is asked (service_running): an instance that runs
+# is { "starting": true } (the agent has not written its status yet, or is still being
+# downloaded), none is { "not_running": true }, no answer { "unusable": true }. An empty file,
+# which the agent has not written yet, is { "starting": true }, decided without reading it
+# (there is nothing to read) and the same with and without setsid: read_detached can not tell
+# an empty file from one that dd could not open. A file that is not a regular one, a link, one
+# the agent's user can not read, a read given up, and what has nothing but NUL bytes and line
+# breaks are { "unusable": true }. Whatever else was read is { "raw": TEXT }: the page parses
+# it.
+read_status() {
+	json_init
+	if [ ! -e "$STATUS" ] && [ ! -L "$STATUS" ]; then
+		sr_rc=0
+		service_running || sr_rc=$?
+		case "$sr_rc" in
+		0) json_add_boolean starting 1 ;;
+		1) json_add_boolean not_running 1 ;;
+		*) json_add_boolean unusable 1 ;;
+		esac
+	elif [ -L "$STATUS" ] || [ ! -f "$STATUS" ]; then
+		json_add_boolean unusable 1
+	elif empty_regular "$STATUS"; then
+		json_add_boolean starting 1
+	else
+		work=$(mktemp -d) || { json_add_boolean unusable 1; json_dump; return; }
+		if read_as_agent "$STATUS" "$STATUS_MAX" "$work/status.json"; then
+			raw=$(head -c "$STATUS_MAX" "$work/status.json" | tr -d '\000')
+			if [ ! -s "$work/status.json" ]; then
+				# nothing read (with setsid; read_detached fails then): starting only when the
+				# file was emptied after the check above, not when a link to /dev/null or a
+				# FIFO took its place, the same as without setsid
+				if empty_regular "$STATUS"; then json_add_boolean starting 1; else json_add_boolean unusable 1; fi
+			elif [ -n "$raw" ]; then
+				json_add_string raw "$raw"
+			else
+				json_add_boolean unusable 1
+			fi
+		elif empty_regular "$STATUS"; then
+			# emptied after the check above (without setsid)
+			json_add_boolean starting 1
+		else
+			json_add_boolean unusable 1
+		fi
+		rm -rf "$work"
+	fi
+	json_dump
+}
+
+# hours_ok VALUE: working hours as the agent reads them (settings.ParseWindows): HH:MM-HH:MM
+# windows separated by commas, blanks around each part allowed, 00:00 to 24:00, 24:00 only as
+# an end, start and end different. Empty is fine (always). Only digits, ":", ",", "-", spaces
+# and tabs get as far as awk, which then sees the whole value as one record.
+hours_ok() {
+	case "$1" in *[!0-9:,\ '	'-]*) return 1 ;; esac
+	printf '%s' "$1" | awk 'BEGIN { RS = "\001" }
+	function mins(s,   h, m) {
+		if (s !~ /^[0-9][0-9]:[0-9][0-9]$/) return -1
+		h = substr(s, 1, 2) + 0; m = substr(s, 4, 2) + 0
+		if (h > 24 || m > 59 || (h == 24 && m != 0)) return -1
+		return h * 60 + m
+	}
+	{
+		if (NR > 1) exit 1
+		if ($0 == "") exit 0
+		n = split($0, w, ",")
+		for (i = 1; i <= n; i++) {
+			p = w[i]; gsub(/^[ \t]+|[ \t]+$/, "", p)
+			if (split(p, se, "-") != 2) exit 1
+			a = mins(se[1]); b = mins(se[2])
+			if (a < 0 || b < 0 || a == 1440 || a == b) exit 1
+		}
+		exit 0
+	}'
+}
+
+# check OPTION VALUE: VALUE is one the page offers for OPTION (and the agent accepts).
+check() {
+	case "$1" in
+	enabled) case "$2" in 0 | 1) return 0 ;; esac ;;
+	token)
+		[ "${#2}" -le 1024 ] || return 1
+		case "$2" in *[!!-~]* | *\"* | *\'* | *\\*) return 1 ;; esac
+		return 0
+		;;
+	max_concurrency)
+		case "$2" in "" | *[!0-9]*) return 1 ;; esac
+		[ "${#2}" -le 3 ] && [ "$2" -le 64 ]
+		return
+		;;
+	traffic_day_mb | traffic_month_mb)
+		case "$2" in "" | *[!0-9]*) return 1 ;; esac
+		[ "${#2}" -le 13 ] && [ "$2" -le 1099511627776 ]
+		return
+		;;
+	active_hours) hours_ok "$2"; return ;;
+	log_level) case "$2" in info | debug | warn | error) return 0 ;; esac ;;
+	allowed_kinds) case "$2" in http | ping | tcping | dns | trace | mtr | ping_stream | tcping_stream | pollution_probe | doh | dot) return 0 ;; esac ;;
+	esac
+	return 1
+}
+
+answer_error() {
+	json_init
+	json_add_string error "$1"
+	json_dump
+	exit 0
+}
+
+# set: the values come as {"values": {OPTION: STRING, "allowed_kinds": [STRING, ...]}}; an
+# option that is missing is left as it is, an empty string or an empty list deletes it.
+# Options that are not the page's are ignored. The values go to uci batch in single quotes:
+# none that check lets through has a quote or a line break.
+set_values() {
+	input=$(head -c 65536)
+	cmds=""
+	for o in enabled token max_concurrency traffic_day_mb traffic_month_mb allowed_kinds active_hours log_level; do
+		type=$(jsonfilter -s "$input" -t "@.values.$o" 2> /dev/null) || continue
+		if [ "$o" = allowed_kinds ]; then
+			case "$type" in
+			array)
+				vals=$(jsonfilter -s "$input" -e "@.values.${o}[*]" 2> /dev/null) || vals=""
+				;;
+			string) vals=$(jsonfilter -s "$input" -e "@.values.$o" 2> /dev/null) ;;
+			*) answer_error "allowed_kinds: a list of names" ;;
+			esac
+			cmds="$cmds
+delete $CONFIG.main.$o"
+			for v in $vals; do
+				check "$o" "$v" || answer_error "allowed_kinds: unknown test type"
+				cmds="$cmds
+add_list $CONFIG.main.$o='$v'"
+			done
+			continue
+		fi
+		[ "$type" = string ] || answer_error "$o: not a text"
+		v=$(jsonfilter -s "$input" -e "@.values.$o" 2> /dev/null) || v=""
+		case "$v" in *"
+"*) answer_error "$o: more than one line" ;; esac
+		if [ -z "$v" ]; then
+			cmds="$cmds
+delete $CONFIG.main.$o"
+		else
+			check "$o" "$v" || answer_error "$o: not a valid value"
+			cmds="$cmds
+set $CONFIG.main.$o='$v'"
+		fi
+	done
+	[ -n "$cmds" ] || answer_error "nothing to set"
+	# Everything was checked: now write it, as one batch, and let procd restart the agent
+	# the way a LuCI apply does (the init script's reload trigger on config.change).
+	printf '%s\ncommit %s\n' "$cmds" "$CONFIG" | uci -q batch > /dev/null 2>&1 || answer_error "uci failed"
+	ubus call service event "{\"type\":\"config.change\",\"data\":{\"package\":\"$CONFIG\"}}" > /dev/null 2>&1 ||
+		{ [ -x "$INIT" ] && "$INIT" reload > /dev/null 2>&1; }
+	json_init
+	json_add_boolean ok 1
+	json_dump
+}
+
+case "$1" in
+list) echo '{ "status": {}, "set": { "values": {} } }' ;;
+call)
+	case "$2" in
+	status) read_status ;;
+	set) set_values ;;
+	*) answer_error "unknown method" ;;
+	esac
+	;;
+esac
+exit 0

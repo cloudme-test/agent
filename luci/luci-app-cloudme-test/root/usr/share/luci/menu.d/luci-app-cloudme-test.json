@@ -1,0 +1,14 @@
+{
+	"admin/services/cloudme-test": {
+		"title": "Cloud.me Test",
+		"order": 90,
+		"action": {
+			"type": "view",
+			"path": "cloudme-test/settings"
+		},
+		"depends": {
+			"acl": [ "luci-app-cloudme-test" ],
+			"uci": { "cloudme-test": true }
+		}
+	}
+}

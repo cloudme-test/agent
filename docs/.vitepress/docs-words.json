@@ -1,0 +1,443 @@
+{
+  "//": "The docs' own interface words (config.mts): each docs language's title and description, the sidebar's group and page labels (pages.mts lists the groups and pages), and VitePress's labels, search words and hard-coded accessible names that the site has no words for (the site's come from ui/locales through site.gen.mts). zh-CN and en are written for the docs, ja, ko, es, ru and pt-BR translated (ru with е, never the letter yo); zh-TW is generated from zh-CN by scripts/zhtw.ts as the docs' zh-tw pages are (OpenCC s2twp, ui/i18n/zh-tw-glossary.json, scripts/zh-tw-docs.json): edit zh-CN and run pnpm run gen, never zh-TW; zhtw.ts --check fails when zh-TW is out of date.",
+  "en": {
+    "title": "Cloud.me Test Docs",
+    "description": "Using Cloud.me Test, running a node, the open API and the agent protocol",
+    "outline": "On this page",
+    "prev": "Previous",
+    "next": "Next",
+    "sidebar": {
+      "sections": {
+        "use": "Using Cloud.me Test",
+        "node": "Run a node",
+        "api": "Open API",
+        "more": "More"
+      },
+      "pages": {
+        "guide/": "Quick start",
+        "guide/tools": "Tools and parameters",
+        "guide/limits": "Usage rules and plans",
+        "nodes/install": "Install a node",
+        "nodes/rules": "Rules and rewards",
+        "protocol": "Agent protocol",
+        "api/": "Overview",
+        "api/reference": "Reference",
+        "faq": "FAQ",
+        "webmasters": "Webmasters: identify and block",
+        "privacy": "Privacy and data retention",
+        "security": "Security policy"
+      }
+    },
+    "search": "Search",
+    "searchName": "Search the docs",
+    "nav": {
+      "extra": "More options",
+      "mobile": "Navigation menu",
+      "sidebar": "Sidebar navigation"
+    },
+    "toTop": "Return to top",
+    "toLight": "Switch to light theme",
+    "toDark": "Switch to dark theme",
+    "docsHome": "Back to the docs home",
+    "modal": {
+      "displayDetails": "Display detailed list",
+      "resetButtonTitle": "Reset search",
+      "backButtonTitle": "Close search",
+      "noResultsText": "No results for",
+      "footer": {
+        "selectText": "to select",
+        "selectKeyAriaLabel": "enter",
+        "navigateText": "to navigate",
+        "navigateUpKeyAriaLabel": "up arrow",
+        "navigateDownKeyAriaLabel": "down arrow",
+        "closeText": "to close",
+        "closeKeyAriaLabel": "escape"
+      }
+    }
+  },
+  "zh-CN": {
+    "title": "云测试文档",
+    "description": "云测试（Cloud.me Test）的使用、节点、开放 API 与协议",
+    "outline": "本页目录",
+    "prev": "上一页",
+    "next": "下一页",
+    "sidebar": {
+      "sections": {
+        "use": "使用",
+        "node": "贡献节点",
+        "api": "开放 API",
+        "more": "其他"
+      },
+      "pages": {
+        "guide/": "快速入门",
+        "guide/tools": "各工具和参数",
+        "guide/limits": "用量规则与会员等级",
+        "nodes/install": "安装节点",
+        "nodes/rules": "贡献规则与奖励",
+        "protocol": "节点通信协议",
+        "api/": "概览",
+        "api/reference": "接口参考",
+        "faq": "常见问题",
+        "webmasters": "站长：识别和屏蔽测速",
+        "privacy": "隐私与数据保留",
+        "security": "安全策略"
+      }
+    },
+    "search": "搜索",
+    "searchName": "搜索文档",
+    "nav": {
+      "extra": "更多选项",
+      "mobile": "导航菜单",
+      "sidebar": "侧栏导航"
+    },
+    "toTop": "回到顶部",
+    "toLight": "切换到浅色主题",
+    "toDark": "切换到深色主题",
+    "docsHome": "返回文档首页",
+    "modal": {
+      "displayDetails": "显示详细列表",
+      "resetButtonTitle": "清除搜索",
+      "backButtonTitle": "关闭搜索",
+      "noResultsText": "没有找到结果",
+      "footer": {
+        "selectText": "选择",
+        "selectKeyAriaLabel": "Enter 键",
+        "navigateText": "切换",
+        "navigateUpKeyAriaLabel": "向上键",
+        "navigateDownKeyAriaLabel": "向下键",
+        "closeText": "关闭",
+        "closeKeyAriaLabel": "Esc 键"
+      }
+    }
+  },
+  "zh-TW": {
+    "title": "雲測試文件",
+    "description": "雲測試（Cloud.me Test）的使用、節點、開放 API 與協定",
+    "outline": "本頁目錄",
+    "prev": "上一頁",
+    "next": "下一頁",
+    "sidebar": {
+      "sections": {
+        "use": "使用",
+        "node": "貢獻節點",
+        "api": "開放 API",
+        "more": "其他"
+      },
+      "pages": {
+        "guide/": "快速入門",
+        "guide/tools": "各工具與參數",
+        "guide/limits": "用量規則與會員等級",
+        "nodes/install": "安裝節點",
+        "nodes/rules": "貢獻規則與獎勵",
+        "protocol": "節點通訊協定",
+        "api/": "概覽",
+        "api/reference": "介面參考",
+        "faq": "常見問題",
+        "webmasters": "站長：識別與封鎖測速",
+        "privacy": "隱私與資料保留",
+        "security": "安全政策"
+      }
+    },
+    "search": "搜尋",
+    "searchName": "搜尋文件",
+    "nav": {
+      "extra": "更多選項",
+      "mobile": "導覽選單",
+      "sidebar": "側欄導覽"
+    },
+    "toTop": "回到頂部",
+    "toLight": "切換到淺色主題",
+    "toDark": "切換到深色主題",
+    "docsHome": "返回文件首頁",
+    "modal": {
+      "displayDetails": "顯示詳細列表",
+      "resetButtonTitle": "清除搜尋",
+      "backButtonTitle": "關閉搜尋",
+      "noResultsText": "沒有找到結果",
+      "footer": {
+        "selectText": "選擇",
+        "selectKeyAriaLabel": "Enter 鍵",
+        "navigateText": "切換",
+        "navigateUpKeyAriaLabel": "向上鍵",
+        "navigateDownKeyAriaLabel": "向下鍵",
+        "closeText": "關閉",
+        "closeKeyAriaLabel": "Esc 鍵"
+      }
+    }
+  },
+  "ja": {
+    "title": "Cloud.me Testのドキュメント",
+    "description": "Cloud.me Testの使い方、ノードの運用、公開API、エージェントプロトコル",
+    "outline": "このページの目次",
+    "prev": "前へ",
+    "next": "次へ",
+    "sidebar": {
+      "sections": {
+        "use": "Cloud.me Testの使い方",
+        "node": "ノードの運用",
+        "api": "公開API",
+        "more": "その他"
+      },
+      "pages": {
+        "guide/": "クイックスタート",
+        "guide/tools": "ツールとパラメーター",
+        "guide/limits": "利用ルールとプラン",
+        "nodes/install": "ノードのインストール",
+        "nodes/rules": "ルールと報酬",
+        "protocol": "エージェントプロトコル",
+        "api/": "概要",
+        "api/reference": "リファレンス",
+        "faq": "よくある質問",
+        "webmasters": "サイト管理者向け：識別とブロック",
+        "privacy": "プライバシーとデータ保持",
+        "security": "セキュリティポリシー"
+      }
+    },
+    "search": "検索",
+    "searchName": "ドキュメントを検索",
+    "nav": {
+      "extra": "その他のオプション",
+      "mobile": "ナビゲーションメニュー",
+      "sidebar": "サイドバーナビゲーション"
+    },
+    "toTop": "ページの先頭に戻る",
+    "toLight": "ライトテーマに切り替える",
+    "toDark": "ダークテーマに切り替える",
+    "docsHome": "ドキュメントのトップに戻る",
+    "modal": {
+      "displayDetails": "詳細な一覧を表示",
+      "resetButtonTitle": "検索キーワードをクリア",
+      "backButtonTitle": "検索を閉じる",
+      "noResultsText": "検索結果なし",
+      "footer": {
+        "selectText": "選択",
+        "selectKeyAriaLabel": "Enterキー",
+        "navigateText": "移動",
+        "navigateUpKeyAriaLabel": "上矢印キー",
+        "navigateDownKeyAriaLabel": "下矢印キー",
+        "closeText": "閉じる",
+        "closeKeyAriaLabel": "Escキー"
+      }
+    }
+  },
+  "ko": {
+    "title": "Cloud.me Test 문서",
+    "description": "Cloud.me Test 사용법, 노드 운영, 공개 API 및 에이전트 프로토콜",
+    "outline": "이 페이지의 목차",
+    "prev": "이전",
+    "next": "다음",
+    "sidebar": {
+      "sections": {
+        "use": "Cloud.me Test 사용법",
+        "node": "노드 운영",
+        "api": "공개 API",
+        "more": "기타"
+      },
+      "pages": {
+        "guide/": "빠른 시작",
+        "guide/tools": "도구 및 매개변수",
+        "guide/limits": "사용량 규칙 및 이용 플랜",
+        "nodes/install": "노드 설치",
+        "nodes/rules": "규칙 및 보상",
+        "protocol": "에이전트 프로토콜",
+        "api/": "개요",
+        "api/reference": "참조",
+        "faq": "자주 묻는 질문",
+        "webmasters": "웹사이트 관리자: 식별 및 차단",
+        "privacy": "개인정보 보호 및 데이터 보관",
+        "security": "보안 정책"
+      }
+    },
+    "search": "검색",
+    "searchName": "문서 검색",
+    "nav": {
+      "extra": "추가 옵션",
+      "mobile": "탐색 메뉴",
+      "sidebar": "사이드바 메뉴"
+    },
+    "toTop": "맨 위로",
+    "toLight": "밝은 테마로 전환",
+    "toDark": "어두운 테마로 전환",
+    "docsHome": "문서 홈으로 돌아가기",
+    "modal": {
+      "displayDetails": "상세 목록 표시",
+      "resetButtonTitle": "검색어 지우기",
+      "backButtonTitle": "검색 닫기",
+      "noResultsText": "검색 결과 없음",
+      "footer": {
+        "selectText": "선택",
+        "selectKeyAriaLabel": "Enter 키",
+        "navigateText": "이동",
+        "navigateUpKeyAriaLabel": "위쪽 화살표 키",
+        "navigateDownKeyAriaLabel": "아래쪽 화살표 키",
+        "closeText": "닫기",
+        "closeKeyAriaLabel": "Esc 키"
+      }
+    }
+  },
+  "es": {
+    "title": "Documentación de Cloud.me Test",
+    "description": "Uso de Cloud.me Test, operación de un nodo, API abierta y protocolo del agente",
+    "outline": "En esta página",
+    "prev": "Anterior",
+    "next": "Siguiente",
+    "sidebar": {
+      "sections": {
+        "use": "Uso de Cloud.me Test",
+        "node": "Operar un nodo",
+        "api": "API abierta",
+        "more": "Más"
+      },
+      "pages": {
+        "guide/": "Inicio rápido",
+        "guide/tools": "Herramientas y parámetros",
+        "guide/limits": "Reglas de uso y planes",
+        "nodes/install": "Instalar un nodo",
+        "nodes/rules": "Reglas y recompensas",
+        "protocol": "Protocolo del agente",
+        "api/": "Vista general",
+        "api/reference": "Referencia",
+        "faq": "Preguntas frecuentes",
+        "webmasters": "Administradores web: identificar y bloquear",
+        "privacy": "Privacidad y conservación de datos",
+        "security": "Política de seguridad"
+      }
+    },
+    "search": "Buscar",
+    "searchName": "Buscar en la documentación",
+    "nav": {
+      "extra": "Más opciones",
+      "mobile": "Menú de navegación",
+      "sidebar": "Navegación lateral"
+    },
+    "toTop": "Volver arriba",
+    "toLight": "Cambiar al tema claro",
+    "toDark": "Cambiar al tema oscuro",
+    "docsHome": "Volver al inicio de la documentación",
+    "modal": {
+      "displayDetails": "Mostrar lista detallada",
+      "resetButtonTitle": "Borrar la búsqueda",
+      "backButtonTitle": "Cerrar la búsqueda",
+      "noResultsText": "Sin resultados para",
+      "footer": {
+        "selectText": "para seleccionar",
+        "selectKeyAriaLabel": "Intro",
+        "navigateText": "para navegar",
+        "navigateUpKeyAriaLabel": "flecha hacia arriba",
+        "navigateDownKeyAriaLabel": "flecha hacia abajo",
+        "closeText": "para cerrar",
+        "closeKeyAriaLabel": "Escape"
+      }
+    }
+  },
+  "ru": {
+    "title": "Документация Cloud.me Test",
+    "description": "Работа с Cloud.me Test, запуск узла, открытый API и протокол агента",
+    "outline": "На этой странице",
+    "prev": "Предыдущая",
+    "next": "Следующая",
+    "sidebar": {
+      "sections": {
+        "use": "Работа с Cloud.me Test",
+        "node": "Запустить узел",
+        "api": "Открытый API",
+        "more": "Дополнительно"
+      },
+      "pages": {
+        "guide/": "Быстрый старт",
+        "guide/tools": "Инструменты и параметры",
+        "guide/limits": "Правила использования и тарифы",
+        "nodes/install": "Установка узла",
+        "nodes/rules": "Правила и вознаграждения",
+        "protocol": "Протокол агента",
+        "api/": "Обзор",
+        "api/reference": "Справочник",
+        "faq": "Частые вопросы",
+        "webmasters": "Веб-мастерам: выявление и блокировка тестов",
+        "privacy": "Конфиденциальность и хранение данных",
+        "security": "Политика безопасности"
+      }
+    },
+    "search": "Поиск",
+    "searchName": "Поиск по документации",
+    "nav": {
+      "extra": "Дополнительные параметры",
+      "mobile": "Меню навигации",
+      "sidebar": "Боковая навигация"
+    },
+    "toTop": "Наверх",
+    "toLight": "Включить светлую тему",
+    "toDark": "Включить темную тему",
+    "docsHome": "На главную страницу документации",
+    "modal": {
+      "displayDetails": "Показать подробный список",
+      "resetButtonTitle": "Очистить поиск",
+      "backButtonTitle": "Закрыть поиск",
+      "noResultsText": "Нет результатов по запросу",
+      "footer": {
+        "selectText": "для выбора",
+        "selectKeyAriaLabel": "Ввод",
+        "navigateText": "для перемещения",
+        "navigateUpKeyAriaLabel": "стрелка вверх",
+        "navigateDownKeyAriaLabel": "стрелка вниз",
+        "closeText": "для закрытия",
+        "closeKeyAriaLabel": "Esc"
+      }
+    }
+  },
+  "pt-BR": {
+    "title": "Documentação do Cloud.me Test",
+    "description": "Uso do Cloud.me Test, operação de um nó, API aberta e protocolo do agente",
+    "outline": "Nesta página",
+    "prev": "Anterior",
+    "next": "Próxima",
+    "sidebar": {
+      "sections": {
+        "use": "Usar o Cloud.me Test",
+        "node": "Operar um nó",
+        "api": "API aberta",
+        "more": "Mais"
+      },
+      "pages": {
+        "guide/": "Início rápido",
+        "guide/tools": "Ferramentas e parâmetros",
+        "guide/limits": "Regras de uso e planos",
+        "nodes/install": "Instalar um nó",
+        "nodes/rules": "Regras e recompensas",
+        "protocol": "Protocolo do agente",
+        "api/": "Visão geral",
+        "api/reference": "Referência",
+        "faq": "Perguntas frequentes",
+        "webmasters": "Webmasters: identificar e bloquear",
+        "privacy": "Privacidade e retenção de dados",
+        "security": "Política de segurança"
+      }
+    },
+    "search": "Pesquisar",
+    "searchName": "Pesquisar na documentação",
+    "nav": {
+      "extra": "Mais opções",
+      "mobile": "Menu de navegação",
+      "sidebar": "Navegação lateral"
+    },
+    "toTop": "Voltar ao topo",
+    "toLight": "Mudar para o tema claro",
+    "toDark": "Mudar para o tema escuro",
+    "docsHome": "Voltar ao início da documentação",
+    "modal": {
+      "displayDetails": "Mostrar lista detalhada",
+      "resetButtonTitle": "Limpar pesquisa",
+      "backButtonTitle": "Fechar pesquisa",
+      "noResultsText": "Nenhum resultado para",
+      "footer": {
+        "selectText": "para selecionar",
+        "selectKeyAriaLabel": "Enter",
+        "navigateText": "para navegar",
+        "navigateUpKeyAriaLabel": "seta para cima",
+        "navigateDownKeyAriaLabel": "seta para baixo",
+        "closeText": "para fechar",
+        "closeKeyAriaLabel": "Esc"
+      }
+    }
+  }
+}

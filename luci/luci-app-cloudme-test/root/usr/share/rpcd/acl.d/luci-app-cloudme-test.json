@@ -1,0 +1,12 @@
+{
+	"luci-app-cloudme-test": {
+		"description": "Grant access to the Cloud.me Test agent settings and status",
+		"read": {
+			"ubus": { "luci.cloudme-test": [ "status" ] },
+			"uci": [ "cloudme-test" ]
+		},
+		"write": {
+			"ubus": { "luci.cloudme-test": [ "set" ] }
+		}
+	}
+}

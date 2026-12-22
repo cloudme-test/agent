@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/park",
+  "properties": {
+    "max_ms": {
+      "type": "integer",
+      "minimum": 1000
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "max_ms"
+  ]
+}

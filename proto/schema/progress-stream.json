@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/sample",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "offset_ms": {
+      "type": "number"
+    },
+    "rtt_ms": {
+      "type": "number"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "seq",
+    "offset_ms",
+    "rtt_ms"
+  ]
+}

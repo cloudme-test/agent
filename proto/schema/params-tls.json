@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/tls-params",
+  "properties": {
+    "host": {
+      "type": "string"
+    },
+    "port": {
+      "type": "integer"
+    },
+    "tls_name": {
+      "type": "string"
+    },
+    "starttls": {
+      "type": "string"
+    },
+    "timeout_ms": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "host",
+    "port",
+    "timeout_ms"
+  ]
+}

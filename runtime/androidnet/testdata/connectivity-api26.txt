@@ -1,0 +1,17 @@
+NetworkFactories for: Telephony WIFI Ethernet PhoneSwitcherNetworkRequstListener
+
+Active default network: 101
+
+Current Networks:
+  NetworkAgentInfo{ ni{[type: MOBILE[LTE], state: CONNECTED/CONNECTED, reason: connected, extra: cmnet, failover: false, available: true, roaming: false, metered: true]}  network{100}  nethandle{432902426638}  lp{{InterfaceName: rmnet_data0 LinkAddresses: [100.72.10.20/30,2001:db8:26:1:a1b2:c3d4:e5f6:7788/64,]  Routes: [0.0.0.0/0 -> 100.72.10.21 rmnet_data0,::/0 -> :: rmnet_data0,2001:db8:26:1::/64 -> :: rmnet_data0,] DnsAddresses: [211.136.17.107,2409:8057:2000::8,] Domains: null MTU: 1500 TcpBufferSizes: 524288,1048576,2097152,262144,524288,1048576}}  nc{[ Transports: CELLULAR Capabilities: SUPL&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED LinkUpBandwidth>=51200Kbps LinkDnBandwidth>=102400Kbps Specifier: <1>]}  Score{50}  everValidated{true}  lastValidated{true}  created{true} lingering{true} explicitlySelected{false} acceptUnvalidated{false} everCaptivePortalDetected{false} lastCaptivePortalDetected{false} }
+    Requests: REQUEST:0 LISTEN:5 BACKGROUND_REQUEST:1 total:6
+      NetworkRequest [ BACKGROUND_REQUEST id=2, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED] ]
+    Lingered:
+      NetworkRequest [ TRACK_DEFAULT id=1, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN] ], expires 25000ms
+  NetworkAgentInfo{ ni{[type: WIFI[], state: CONNECTED/CONNECTED, reason: (unspecified), extra: "HomeNet", failover: false, available: true, roaming: false, metered: false]}  network{101}  nethandle{437197393934}  lp{{InterfaceName: wlan0 LinkAddresses: [fe80::1c2b:3cff:fe4d:5e6f/64,192.168.1.23/24,]  Routes: [fe80::/64 -> :: wlan0,::/0 -> fe80::1 wlan0,192.168.1.0/24 -> 0.0.0.0 wlan0,0.0.0.0/0 -> 192.168.1.1 wlan0,] DnsAddresses: [192.168.1.1,] Domains: lan MTU: 0 TcpBufferSizes: 524288,1048576,4194304,524288,1048576,4194304}}  nc{[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&FOREGROUND LinkUpBandwidth>=1048576Kbps LinkDnBandwidth>=1048576Kbps SignalStrength: -52]}  Score{60}  everValidated{true}  lastValidated{true}  created{true} lingering{false} explicitlySelected{false} acceptUnvalidated{false} everCaptivePortalDetected{false} lastCaptivePortalDetected{false} }
+    Requests: REQUEST:1 LISTEN:5 BACKGROUND_REQUEST:0 total:6
+      NetworkRequest [ TRACK_DEFAULT id=1, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN] ]
+    Lingered:
+
+Network Requests:
+  NetworkRequest [ TRACK_DEFAULT id=1, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN] ]

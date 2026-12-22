@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/upgrade",
+  "if": {
+    "properties": {
+      "rollback": {
+        "const": true
+      }
+    },
+    "required": [
+      "rollback"
+    ]
+  },
+  "else": {
+    "required": [
+      "version",
+      "channel",
+      "url",
+      "sha256",
+      "signature",
+      "size"
+    ]
+  },
+  "properties": {
+    "version": {
+      "type": "string"
+    },
+    "channel": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "sha256": {
+      "type": "string"
+    },
+    "signature": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer"
+    },
+    "rollback": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "version"
+  ]
+}

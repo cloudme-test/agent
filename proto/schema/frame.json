@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/frame",
+  "properties": {
+    "t": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "d": true
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "t"
+  ]
+}

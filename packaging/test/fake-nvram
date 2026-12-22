@@ -1,0 +1,15 @@
+#!/bin/sh
+# Test stand-in for Asuswrt's nvram command; the values live in /tmp/fake-nvram.
+f=/tmp/fake-nvram
+touch "$f"
+case "$1" in
+get) sed -n "s/^$2=//p" "$f" ;;
+set)
+	k=${2%%=*}
+	grep -v "^$k=" "$f" > "$f.new" || true
+	echo "$2" >> "$f.new"
+	mv "$f.new" "$f"
+	;;
+commit) echo commit >> /tmp/fake-nvram.log ;;
+esac
+exit 0

@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/hello",
+  "$defs": {
+    "UpgradeReport": {
+      "properties": {
+        "from_version": {
+          "type": "string"
+        },
+        "to_version": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "at_unix_ms": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "from_version",
+        "to_version",
+        "outcome",
+        "reason",
+        "at_unix_ms"
+      ]
+    }
+  },
+  "properties": {
+    "protocol_version": {
+      "type": "integer"
+    },
+    "node_id": {
+      "type": "string"
+    },
+    "agent_version": {
+      "type": "string"
+    },
+    "platform": {
+      "type": "string"
+    },
+    "os": {
+      "type": "string"
+    },
+    "arch": {
+      "type": "string"
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "stable",
+        "beta"
+      ]
+    },
+    "cpu_model": {
+      "type": "string"
+    },
+    "mem_total_mb": {
+      "type": "integer"
+    },
+    "capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "buffered_tasks": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "last_upgrade": {
+      "$ref": "#/$defs/UpgradeReport"
+    },
+    "net_type": {
+      "type": "string",
+      "enum": [
+        "cellular",
+        "wifi",
+        "ethernet",
+        "other"
+      ]
+    },
+    "emulator": {
+      "type": "boolean"
+    },
+    "release_keys": {
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "type": "array",
+      "maxItems": 4
+    },
+    "features": {
+      "items": {
+        "type": "string",
+        "maxLength": 32
+      },
+      "type": "array",
+      "maxItems": 16
+    },
+    "package_version": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[0-9][0-9A-Za-z.+~_-]{0,31}$"
+    },
+    "container_engine": {
+      "type": "string",
+      "enum": [
+        "docker",
+        "podman"
+      ]
+    },
+    "container_rootless": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "protocol_version",
+    "node_id",
+    "agent_version",
+    "platform",
+    "os",
+    "arch",
+    "channel",
+    "mem_total_mb",
+    "capabilities"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+	"name": "luci-app-cloudme-test",
+	"description": "LuCI settings and status page for the Cloud.me Test agent",
+	"license": "Apache-2.0",
+	"section": "luci",
+	"url": "https://www.cloud.me",
+	"maintainer": "Cloud.me Test <support@cloud.me>",
+	"depends": ["luci-base"]
+}

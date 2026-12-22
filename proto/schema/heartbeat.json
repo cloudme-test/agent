@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/heartbeat",
+  "$defs": {
+    "Perf": {
+      "properties": {
+        "v": {
+          "type": "integer"
+        },
+        "cpus": {
+          "type": "integer"
+        },
+        "tls_us": {
+          "type": "integer"
+        },
+        "parse_us": {
+          "type": "integer"
+        },
+        "wake_us": {
+          "type": "integer"
+        },
+        "wake_p90_us": {
+          "type": "integer"
+        },
+        "sleep_p90_us": {
+          "type": "integer"
+        },
+        "load1": {
+          "type": "number"
+        },
+        "wake_p99_us": {
+          "type": "integer"
+        },
+        "wake_over_1ms_share": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "v",
+        "cpus",
+        "tls_us",
+        "parse_us",
+        "wake_us",
+        "wake_p90_us",
+        "sleep_p90_us",
+        "load1"
+      ]
+    }
+  },
+  "properties": {
+    "load1": {
+      "type": "number"
+    },
+    "mem_used_mb": {
+      "type": "integer"
+    },
+    "running_tasks": {
+      "type": "integer"
+    },
+    "buffered_bytes": {
+      "type": "integer"
+    },
+    "uptime_sec": {
+      "type": "integer"
+    },
+    "traffic_day_bytes": {
+      "type": "integer"
+    },
+    "traffic_month_bytes": {
+      "type": "integer"
+    },
+    "limited_by": {
+      "type": "string"
+    },
+    "perf": {
+      "$ref": "#/$defs/Perf"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "load1",
+    "mem_used_mb",
+    "running_tasks",
+    "buffered_bytes",
+    "uptime_sec"
+  ]
+}

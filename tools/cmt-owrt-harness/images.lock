@@ -1,0 +1,25 @@
+# The OpenWrt images the QEMU tests boot: <release> <target> <downloads|archive> <image file>
+# <sha256 of the file>. One release per series; the harness runs that release for the series
+# and checks the cached image against the sha256 on every run. Lines come from
+# `make -C agent/packaging openwrt-lock` (cmt-owrt-harness -print-lock, looked up on OpenWrt's
+# servers).
+24.10.8 x86-64 downloads openwrt-24.10.8-x86-64-generic-ext4-combined.img.gz 23872c64fdb66d0765e0d17f71453a66e7a91e9ecb10606d5f738e6d166e14ae
+24.10.8 armsr-armv8 downloads openwrt-24.10.8-armsr-armv8-generic-initramfs-kernel.bin 49e731ff5ce62470241f4f657953b988c33fe4d587eee328f1560729950ab346
+24.10.8 armsr-armv7 downloads openwrt-24.10.8-armsr-armv7-generic-initramfs-kernel.bin 7a777fa50134c43340c4be52c9b43c06be98fac59d748cf3104f94039962f6d4
+24.10.8 malta-le downloads openwrt-24.10.8-malta-le-vmlinux-initramfs.elf 78407e58231a82de3d8b0ef0f1ae52209487548bb3fdd2e37559681b08951553
+24.10.8 malta-be downloads openwrt-24.10.8-malta-be-vmlinux-initramfs.elf ed4310b92cc1e9aca7ba4d614b27f67dde839ad5678e01088ffd7cdcec11f5e3
+25.12.6 x86-64 downloads openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz f8538784d0288b4133a99ac2a68443e4922ffde6343e80df56a5882364b9d499
+25.12.6 armsr-armv8 downloads openwrt-25.12.6-armsr-armv8-generic-initramfs-kernel.bin 2b1f0796ec31201b609643beca48de20d75f2879104a20adba327cbaf64b5f2b
+25.12.6 armsr-armv7 downloads openwrt-25.12.6-armsr-armv7-generic-initramfs-kernel.bin 2c9ee0f4ad9f825b90c034d39d4a3b2baa31583ab98255e9e4b36239522fd0ff
+25.12.6 malta-le downloads openwrt-25.12.6-malta-le-vmlinux-initramfs.elf f5f88aeff4be11192d066f58194d7b1c8d7c45a22a5feb7e9cac95497de4535e
+25.12.6 malta-be downloads openwrt-25.12.6-malta-be-vmlinux-initramfs.elf 08708bea7d452ea938c694d16685e4245832a5e1d3acff1ff0ddbc2796f40bc7
+23.05.6 x86-64 archive openwrt-23.05.6-x86-64-generic-ext4-combined.img.gz c6e22b6f58ba721f15f3ccdbc26d4a85da64b7e3c564cd5bc70676eb91eeec51
+23.05.6 armsr-armv8 archive openwrt-23.05.6-armsr-armv8-generic-initramfs-kernel.bin b48cc21fda36fca0a175bfcc80827e0c8f550335e49fdb46bd7224b075dabee2
+22.03.7 x86-64 archive openwrt-22.03.7-x86-64-generic-ext4-combined.img.gz e83d2091a836693ef421de7048bd58a568eeacf1e09ba46c4245c50deb377c0c
+22.03.7 armvirt-64 archive openwrt-22.03.7-armvirt-64-Image-initramfs 88066a3a2bd3f1574804c1ae96ed1880e5790aaf788f5f29bec974f3abe48181
+22.03.7 malta-be archive openwrt-22.03.7-malta-be-vmlinux-initramfs.elf 47a80b289d53541eb9a283041487de68efd9508e49dd75099068f54070ac33b7
+22.03.7 armvirt-32 archive openwrt-22.03.7-armvirt-32-zImage-initramfs 4361ba459dee2f2f5a0c8ee3fb12f3741db1b1da00f3bfb31ee2cc56a7ed2643
+21.02.7 x86-64 archive openwrt-21.02.7-x86-64-generic-ext4-combined.img.gz 39f8e1f629cfe1db985809639c2cd1de88db119544144740d968d0b6784a9d6f
+21.02.7 armvirt-64 archive openwrt-21.02.7-armvirt-64-Image-initramfs b6e0341e407a395fbb287c1039c7d4f6714876cb6acefc07b1b47b19b716b761
+21.02.7 malta-be archive openwrt-21.02.7-malta-be-vmlinux-initramfs.elf d541f4ac3f89d4b29bdfa9cfd38a7c526daf7188f50ba9dee77eca4b11e930b3
+21.02.7 armvirt-32 archive openwrt-21.02.7-armvirt-32-zImage-initramfs 30674f2cf8d4c3519436470e2b328f9efb4d8e09cd3bb26c69c91468894f6d66

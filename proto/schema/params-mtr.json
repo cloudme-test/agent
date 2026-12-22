@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/mtr-params",
+  "properties": {
+    "host": {
+      "type": "string"
+    },
+    "protocol": {
+      "type": "string"
+    },
+    "port": {
+      "type": "integer"
+    },
+    "max_hops": {
+      "type": "integer"
+    },
+    "rounds": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "host",
+    "protocol",
+    "port",
+    "max_hops",
+    "rounds"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/ping-stream-params",
+  "properties": {
+    "host": {
+      "type": "string"
+    },
+    "duration_sec": {
+      "type": "integer"
+    },
+    "size_bytes": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "host",
+    "duration_sec",
+    "size_bytes"
+  ]
+}

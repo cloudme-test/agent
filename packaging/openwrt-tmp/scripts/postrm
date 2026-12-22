@@ -1,0 +1,126 @@
+#!/bin/sh
+# opkg post-remove; apk post-deinstall. Removing the package deletes everything
+# the agent has: identity, state, logs, settings and the dedicated user. When the
+# init script is still there, a newer version or the other variant has taken over
+# (opkg runs this after an upgrade has unpacked the new files) and nothing is
+# deleted.
+[ -n "${IPKG_INSTROOT:-}" ] && exit 0
+[ -e /etc/init.d/cloudme-test ] && exit 0
+PROC_DIR=/proc
+WAIT_SEC=${CMT_REMOVE_WAIT_SEC:-15}
+case "$WAIT_SEC" in "" | *[!0-9]*) WAIT_SEC=15 ;; esac
+# The agent's uid; when the user is gone already, the one the packages give it (as the
+# installer's lookup_agent_uid does), so that no process of it is overlooked.
+uid=$(id -u cloudme-test 2>/dev/null) || uid=""
+case "$uid" in "" | 0 | *[!0-9]*) uid=377 ;; esac
+
+# agent_pids prints the process ids of the agent's user (real, effective, saved or file
+# system uid), read from the threads in /proc; a process that has exited is not counted.
+# The same as the installer's (openwrt-install.sh).
+agent_pids() {
+	[ -n "$uid" ] || return 0
+	cat "$PROC_DIR"/[0-9]*/task/[0-9]*/status 2>/dev/null | awk -v uid="$uid" '
+		$1 == "Name:" { state = ""; tgid = "" }
+		$1 == "State:" { state = $2 }
+		$1 == "Tgid:" { tgid = $2 }
+		$1 == "Uid:" && state != "Z" && state != "X" && tgid != "" && !(tgid in seen) {
+			if ($2 == uid || $3 == uid || $4 == uid || $5 == uid) { seen[tgid] = 1; print tgid }
+		}
+	'
+}
+
+# wait_no_agent SECONDS succeeds as soon as no process of the agent's user is left.
+wait_no_agent() {
+	left=$1
+	while [ -n "$(agent_pids)" ]; do
+		[ "$left" -gt 0 ] || return 1
+		sleep 1
+		left=$((left - 1))
+	done
+	return 0
+}
+
+# The service's stop (prerm) sends SIGTERM and returns at once: the agent goes on for a
+# while (it drains its tasks, saves its counters, writes a last status), and one that has
+# been taken over could use that time to put links in its directories while rm -rf walks
+# them, or write files after they were deleted. So its files and its user are deleted only
+# once no process of its user is left: it gets WAIT_SEC seconds to exit, then SIGKILL, in
+# up to three rounds.
+agent_gone() {
+	wait_no_agent "$WAIT_SEC" && return 0
+	round=0
+	while [ "$round" -lt 3 ]; do
+		round=$((round + 1))
+		# shellcheck disable=SC2046 # agent_pids prints process ids only
+		kill -9 $(agent_pids) 2>/dev/null
+		wait_no_agent 2 && return 0
+	done
+	return 1
+}
+
+# owned_by_us DIR: a directory (not a link) of root's or of the agent's user that neither its
+# group nor others can write. One lstat (ls -ldn), nothing followed.
+owned_by_us() {
+	l=$(ls -ldn -- "$1" 2>/dev/null) || return 1
+	set -f
+	# shellcheck disable=SC2086 # the words of one line of ls: mode, links, uid, ...
+	set -- $l
+	set +f
+	case "${1:-}" in d????-??-*) ;; *) return 1 ;; esac
+	[ "${3:-}" = 0 ] || [ "${3:-x}" = "$uid" ]
+}
+
+# remove PATH: a link, or anything else that is not a directory, is unlinked (rm -f does not
+# follow it). A directory is removed with what is in it only when it is the agent's or root's
+# and nobody else can write it: no process of the agent is left by then. It is first renamed
+# into a new directory that only root can enter, made next to it (in /etc or /tmp, root's: one
+# rename on one file system), and removed there, where no other user can reach it by its path
+# any more. Any other directory (one that somebody else made in /tmp, or made writable for
+# others) is neither entered nor removed, and that is said.
+remove() {
+	if [ -L "$1" ] || { [ -e "$1" ] && [ ! -d "$1" ]; }; then
+		rm -f -- "$1"
+	elif [ -d "$1" ]; then
+		if owned_by_us "$1"; then
+			q=""
+			if q=$(mktemp -d "$1.removing.XXXXXX") && mv -- "$1" "$q/"; then
+				rm -rf -- "$q"
+			else
+				[ -n "$q" ] && rmdir -- "$q" 2>/dev/null
+				echo "cloudme-test: $1 could not be moved aside to be removed; it was left alone" >&2
+			fi
+		else
+			echo "cloudme-test: $1 is not a directory of root or cloudme-test that only they can write; it was left alone" >&2
+		fi
+	fi
+	return 0
+}
+
+if agent_gone; then
+	remove /etc/cloudme-test
+	remove /tmp/cloudme-test
+	for f in /etc/passwd /etc/shadow /etc/group; do
+		[ -f "$f" ] && sed -i '/^cloudme-test:/d' "$f"
+	done
+else
+	msg="processes of user cloudme-test are still there after SIGKILL, so /etc/cloudme-test, /tmp/cloudme-test and the user were not removed; restart the router and remove them by hand"
+	logger -t cloudme-test "$msg" 2>/dev/null
+	echo "cloudme-test: $msg" >&2
+fi
+rm -rf /etc/config/cloudme-test
+# The copy of the settings for a ujail that does not pass the environment on (init script).
+rm -f /var/run/cloudme-test-jail.conf /var/run/cloudme-test-jail.conf.new
+# The copy of the settings file an upgrade leaves next to the owner's changed one: opkg
+# writes the packaged one to <file>-opkg, apk to <file>.apk-new.
+rm -rf /etc/config/cloudme-test-opkg /etc/config/cloudme-test.apk-new
+# The RAM variant's binary directory is root's, so it can go the same way. Anything
+# else in its place (a link, a file, a directory somebody else made) is not entered:
+# a link or a file is unlinked, a directory that is not root's is left alone.
+d=/tmp/cloudme-test-pkg
+if [ -d "$d" ] && [ ! -L "$d" ]; then
+	# shellcheck disable=SC3067 # busybox test knows -O (owned by the effective user)
+	[ -O "$d" ] && rm -rf -- "$d"
+else
+	rm -f -- "$d"
+fi
+exit 0

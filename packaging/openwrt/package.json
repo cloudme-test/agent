@@ -1,0 +1,13 @@
+{
+	"name": "cloudme-test-agent",
+	"description": "Cloud.me Test measurement agent",
+	"license": "Apache-2.0",
+	"section": "net",
+	"url": "https://www.cloud.me",
+	"maintainer": "Cloud.me Test <support@cloud.me>",
+	"depends": ["ca-bundle", "procd-ujail"],
+	"conflicts": ["cloudme-test-agent-tmp"],
+	"conffiles": ["/etc/config/cloudme-test"],
+	"binary": "/usr/bin/cloudme-test-agent",
+	"version_file": "/usr/share/cloudme-test/package-version"
+}

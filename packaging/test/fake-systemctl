@@ -1,0 +1,54 @@
+#!/bin/sh
+# Test stand-in for systemctl (CI containers have no systemd). start runs the
+# unit's ExecStart the way systemd does for cloudme-test.service: as User=/Group=
+# with CAP_NET_RAW as the only (ambient and bounding) capability, no new
+# privileges, a clean environment, after creating StateDirectory= and
+# RuntimeDirectory=. Every call is appended to /tmp/systemctl.log.
+# Unlike systemd it does not wipe RuntimeDirectory= when the unit stops, so the
+# installer cannot rely on that. If /tmp/fake-systemd-nostart exists, start
+# succeeds but no agent runs (an agent that never shows up). If
+# /tmp/fake-systemd-onstart exists, start runs it with sh first (a test puts there
+# what a compromised agent would leave in its directories).
+unit=/etc/systemd/system/cloudme-test.service
+# As in systemd, a unit in /etc wins over the one a package ships in /usr/lib.
+[ -f "$unit" ] || unit=/usr/lib/systemd/system/cloudme-test.service
+pidf=/tmp/fake-systemd-cloudme-test.pid
+echo "$*" >> /tmp/systemctl.log
+running() { [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
+start() {
+	[ -f "$unit" ] || { echo "Failed to start cloudme-test.service: Unit not found." >&2; exit 5; }
+	if running; then return 0; fi
+	if [ -f /tmp/fake-systemd-onstart ]; then sh /tmp/fake-systemd-onstart; fi
+	if [ -e /tmp/fake-systemd-nostart ]; then return 0; fi
+	user=$(sed -n 's/^User=//p' "$unit")
+	group=$(sed -n 's/^Group=//p' "$unit")
+	cmd=$(sed -n 's/^ExecStart=//p' "$unit")
+	install -d -o "$user" -g "$group" -m 0700 /var/lib/cloudme-test
+	install -d -o "$user" -g "$group" -m 0755 /run/cloudme-test
+	# shellcheck disable=SC2086 # cmd is the ExecStart word list
+	env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/var/lib/cloudme-test \
+		USER="$user" LOGNAME="$user" \
+		setpriv --reuid "$user" --regid "$group" --init-groups --no-new-privs \
+		--inh-caps +net_raw --ambient-caps +net_raw --bounding-set -all,+net_raw $cmd >>/tmp/agent.log 2>&1 &
+	echo $! > "$pidf"
+}
+stop() {
+	if running; then
+		kill "$(cat "$pidf")" 2>/dev/null
+		n=0
+		while running && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+		if running; then kill -9 "$(cat "$pidf")" 2>/dev/null; fi
+	fi
+	rm -f "$pidf"
+}
+case "${1:-}" in
+daemon-reload) ;;
+enable) if [ "${2:-}" = --now ]; then start; fi ;;
+disable) if [ "${2:-}" = --now ]; then stop; fi ;;
+start) start ;;
+stop) stop ;;
+restart) stop; start ;;
+is-active) running; exit $? ;;
+*) echo "fake-systemctl: unsupported call: $*" >&2; exit 1 ;;
+esac
+exit 0

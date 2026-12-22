@@ -1,0 +1,20 @@
+NetworkProviders for:
+  1: TelephonyNetworkProvider
+  2: WifiNetworkFactory
+  3: VpnNetworkProvider
+
+Active default network: 121
+
+Current network preferences: 
+
+Current Networks:
+  NetworkAgentInfo{network{120}  handle{515425738766}  ni{MOBILE[LTE] CONNECTED extra: cmnet} Score(Policies : IS_VALIDATED&EVER_EVALUATED ; KeepConnected : 0)  everValidated lastValidated  lp{{InterfaceName: rmnet_data0 LinkAddresses: [ 10.20.30.40/30 ] DnsAddresses: [ /211.136.17.107,/211.136.20.203 ] Domains: null MTU: 1500 Routes: [ 0.0.0.0/0 -> 10.20.30.41 rmnet_data0 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: SUPL&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED Specifier: <TelephonyNetworkSpecifier [mSubId = 1]> UnderlyingNetworks: Null]}}
+    Nat464Xlat:
+      mBaseIface: null, mIface: null, mState: IDLE
+    Requests: REQUEST:0 LISTEN:11 BACKGROUND_REQUEST:0 total:11
+    Inactivity Timers:
+  NetworkAgentInfo{network{121}  handle{519720706062}  ni{VPN CONNECTED extra: VPN:com.example.vpn} Score(Policies : IS_VALIDATED&EVER_EVALUATED&IS_VPN ; KeepConnected : 0)  everValidated lastValidated  underlying{[120]}  lp{{InterfaceName: tun0 LinkAddresses: [ 172.19.0.1/30 ] DnsAddresses: [ /172.19.0.2 ] Domains: null MTU: 1500 Routes: [ 0.0.0.0/0 -> 0.0.0.0 tun0 mtu 0 ]}}  nc{[ Transports: CELLULAR|VPN Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED OwnerUid: 10123 AdminUids: [10123] UnderlyingNetworks: [120]]}}
+    Nat464Xlat:
+      mBaseIface: null, mIface: null, mState: IDLE
+    Requests: REQUEST:1 LISTEN:11 BACKGROUND_REQUEST:0 total:12
+    Inactivity Timers:

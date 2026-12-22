@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/tls-check-result",
+  "$defs": {
+    "CertInfo": {
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "not_before": {
+          "type": "integer"
+        },
+        "not_after": {
+          "type": "integer"
+        },
+        "sans": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "subject",
+        "issuer",
+        "not_before",
+        "not_after"
+      ]
+    },
+    "TLSCheckServer": {
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "sni": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "host",
+        "port"
+      ]
+    },
+    "TLSCheckTiming": {
+      "properties": {
+        "dns_ms": {
+          "type": "number"
+        },
+        "connect_ms": {
+          "type": "number"
+        },
+        "starttls_ms": {
+          "type": "number"
+        },
+        "tls_ms": {
+          "type": "number"
+        },
+        "total_ms": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "dns_ms",
+        "connect_ms",
+        "starttls_ms",
+        "tls_ms",
+        "total_ms"
+      ]
+    },
+    "TLSInfo": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "cipher": {
+          "type": "string"
+        },
+        "alpn": {
+          "type": "string"
+        },
+        "certs": {
+          "items": {
+            "$ref": "#/$defs/CertInfo"
+          },
+          "type": "array"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "leaf_spki": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "cipher",
+        "certs"
+      ]
+    },
+    "TLSVersionCheck": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "support": {
+          "type": "string"
+        },
+        "cipher": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "support"
+      ]
+    }
+  },
+  "properties": {
+    "server": {
+      "$ref": "#/$defs/TLSCheckServer"
+    },
+    "starttls": {
+      "type": "string"
+    },
+    "timing": {
+      "$ref": "#/$defs/TLSCheckTiming"
+    },
+    "tls": {
+      "$ref": "#/$defs/TLSInfo"
+    },
+    "verify_error": {
+      "type": "string"
+    },
+    "group": {
+      "type": "string"
+    },
+    "versions": {
+      "items": {
+        "$ref": "#/$defs/TLSVersionCheck"
+      },
+      "type": "array"
+    },
+    "chain": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "ocsp": {
+      "type": "string"
+    },
+    "scts": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "server",
+    "timing",
+    "versions"
+  ]
+}

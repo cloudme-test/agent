@@ -1,0 +1,47 @@
+[Unit]
+Description=Cloud.me Test measurement agent
+Documentation=https://www.cloud.me/docs/
+Wants=network-online.target
+After=network-online.target time-sync.target
+# The agent exits on purpose (75 after an upgrade or a rollback) and is restarted
+# by this unit: no start-rate limit may ever keep it down.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cloudme-test
+Group=cloudme-test
+ExecStart=/usr/bin/cloudme-test-agent run --platform linux
+# Any exit restarts the agent; exit 75 means "restart me" after an upgrade or rollback.
+# No Environment= here: the agent sets CMT_LAUNCHED itself when it starts an
+# upgraded binary, and an inherited one would stop it from doing so.
+Restart=always
+RestartSec=5
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+# /var/lib/cloudme-test holds the state and, in bin/, the self-updated binaries
+# the agent starts: it must stay a file system that allows exec. /run/cloudme-test
+# holds status.json.
+StateDirectory=cloudme-test
+StateDirectoryMode=0700
+RuntimeDirectory=cloudme-test
+RuntimeDirectoryMode=0755
+# identity.json is in /var/lib/cloudme-test too. /etc/cloudme-test (agent.conf,
+# extra-ca.pem) is root's, root:cloudme-test 0750: the agent reads its settings
+# there and can change none of them (nor anything else in /etc: ProtectSystem).
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+NetworkFactories for: Telephony WIFI Ethernet
+
+Active default network: 102
+
+Current Networks:
+  NetworkAgentInfo{ ni{[type: MOBILE[LTE], state: CONNECTED/CONNECTED, reason: connected, extra: ctnet, failover: false, available: true, roaming: false, metered: true]}  network{102}  nethandle{441492328462}  lp{{InterfaceName: rmnet_data2 LinkAddresses: [10.181.2.3/30,2001:db8:28:2:9c4d:1aff:fe02:3344/64,]  Routes: [0.0.0.0/0 -> 10.181.2.4 rmnet_data2,::/0 -> :: rmnet_data2,] DnsAddresses: [2001:db8:28::53,10.181.0.53,] UsePrivateDns: true PrivateDnsServerName: null Domains: null MTU: 1500 TcpBufferSizes: 524288,1048576,2097152,262144,524288,1048576}}  nc{[ Transports: CELLULAR Capabilities: SUPL&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED LinkUpBandwidth>=51200Kbps LinkDnBandwidth>=102400Kbps Specifier: <1>]}  Score{50}  everValidated{true}  lastValidated{true}  created{true} lingering{false} explicitlySelected{false} acceptUnvalidated{false} everCaptivePortalDetected{false} lastCaptivePortalDetected{false} }
+    Requests: REQUEST:1 LISTEN:6 BACKGROUND_REQUEST:0 total:7
+      NetworkRequest [ TRACK_DEFAULT id=1, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN] ]
+    Lingered:

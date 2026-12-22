@@ -1,0 +1,12 @@
+The Docker image contains /etc/ssl/certs/ca-certificates.crt, unmodified, from
+the ca-certificates-bundle package of Alpine Linux {{ALPINE}} (version
+{{PACKAGE}} when this file was written; an image build takes the then-current
+package of the same Alpine branch, under the same licenses). The certificates
+in it are those of the Mozilla CA Certificate Program, generated from the
+certdata.txt file of Mozilla NSS, and are distributed under the Mozilla Public
+License 2.0 (the package's tools, which the image does not contain, are under
+the MIT license). The Source Code Form of the file is available from Alpine
+Linux and from Mozilla:
+
+  https://gitlab.alpinelinux.org/alpine/aports/-/tree/{{ALPINE}}-stable/main/ca-certificates
+  https://hg.mozilla.org/projects/nss/ (lib/ckfw/builtins/certdata.txt)

@@ -1,0 +1,12 @@
+{
+	"name": "cloudme-test-agent-tmp",
+	"description": "Cloud.me Test measurement agent, downloaded into RAM at boot (routers with little flash)",
+	"license": "Apache-2.0",
+	"section": "net",
+	"url": "https://www.cloud.me",
+	"maintainer": "Cloud.me Test <support@cloud.me>",
+	"depends": ["ca-bundle", "procd-ujail", "usign"],
+	"conflicts": ["cloudme-test-agent"],
+	"conffiles": ["/etc/config/cloudme-test"],
+	"version_file": "/usr/share/cloudme-test/package-version"
+}

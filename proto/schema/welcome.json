@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/welcome",
+  "$defs": {
+    "NodeConfig": {
+      "properties": {
+        "heartbeat_sec": {
+          "type": "integer"
+        },
+        "max_concurrency": {
+          "type": "integer"
+        },
+        "mem_limit_mb": {
+          "type": "integer"
+        },
+        "allowed_kinds": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "policy_version": {
+          "type": "integer"
+        },
+        "blocked_cidrs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "user_agent": {
+          "type": "string"
+        },
+        "traffic_day_mb": {
+          "type": "integer"
+        },
+        "traffic_month_mb": {
+          "type": "integer"
+        },
+        "active_windows": {
+          "items": {
+            "$ref": "#/$defs/TimeWindow"
+          },
+          "type": "array"
+        },
+        "window_utc_offset_min": {
+          "type": "integer"
+        },
+        "gateways_rev": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "heartbeat_sec",
+        "max_concurrency",
+        "mem_limit_mb",
+        "allowed_kinds",
+        "policy_version",
+        "blocked_cidrs",
+        "user_agent"
+      ]
+    },
+    "TimeWindow": {
+      "properties": {
+        "start_min": {
+          "type": "integer"
+        },
+        "end_min": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "start_min",
+        "end_min"
+      ]
+    }
+  },
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "gateway_id": {
+      "type": "string"
+    },
+    "config": {
+      "$ref": "#/$defs/NodeConfig"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "session_id",
+    "gateway_id",
+    "config"
+  ]
+}

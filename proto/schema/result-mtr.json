@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/mtr-result",
+  "$defs": {
+    "MTRHop": {
+      "properties": {
+        "ttl": {
+          "type": "integer"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "sent": {
+          "type": "integer"
+        },
+        "lost": {
+          "type": "integer"
+        },
+        "loss_pct": {
+          "type": "number"
+        },
+        "last_ms": {
+          "type": "number"
+        },
+        "avg_ms": {
+          "type": "number"
+        },
+        "best_ms": {
+          "type": "number"
+        },
+        "worst_ms": {
+          "type": "number"
+        },
+        "stdev_ms": {
+          "type": "number"
+        },
+        "jitter_ms": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ttl",
+        "sent",
+        "lost",
+        "loss_pct",
+        "last_ms",
+        "avg_ms",
+        "best_ms",
+        "worst_ms",
+        "stdev_ms",
+        "jitter_ms"
+      ]
+    }
+  },
+  "properties": {
+    "resolved_ip": {
+      "type": "string"
+    },
+    "protocol": {
+      "type": "string"
+    },
+    "rounds": {
+      "type": "integer"
+    },
+    "hops": {
+      "items": {
+        "$ref": "#/$defs/MTRHop"
+      },
+      "type": "array"
+    },
+    "rx_clock": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "resolved_ip",
+    "protocol",
+    "rounds",
+    "hops"
+  ]
+}

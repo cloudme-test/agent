@@ -1,0 +1,22 @@
+NetworkProviders for:
+  2: WIFI_AWARE_FACTORY
+  7: WifiNetworkFactory
+  8: UntrustedWifiNetworkFactory
+  3: VcnNetworkProvider
+  1: EthernetNetworkFactory
+  6: TelephonyNetworkProvider
+  4: L2capNetworkProvider
+  10: OemPaidWifiNetworkFactory
+  11: MultiInternetWifiNetworkFactory
+  9: RestrictedWifiNetworkFactory
+  5: VpnNetworkProvider:0
+
+Active default network: 104
+
+Current Networks:
+  NetworkAgentInfo{network{104}  handle{450082295821}  ni{MOBILE[LTE] CONNECTED extra: internet} created=2026-12-16T15:05:53.981Z Score(Policies : TRANSPORT_PRIMARY&EVER_EVALUATED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 782739 firstValidated 783504 lastValidated 783504  lp{{InterfaceName: rmnet16 LinkAddresses: [ 192.0.2.1/32 ] DnsAddresses: [ /2001:db8:35::1,/2001:db8:35::2,/192.0.2.2,/192.0.2.3 ] Domains: null MTU: 1280 TcpBufferSizes: 2097152,6291456,16777216,512000,2097152,8388608 Routes: [ 0.0.0.0/0 -> 0.0.0.0 rmnet16 mtu 1280,192.0.2.1/32 -> 0.0.0.0 rmnet16 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: MMS&SUPL&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12746Kbps LinkDnBandwidth>=12746Kbps Specifier: <TelephonyNetworkSpecifier [mSubId = 3]> SubscriptionIds: {3} UnderlyingNetworks: Null]}  factorySerialNumber=6}
+    Nat464Xlat:
+      <not started>
+    Requests: REQUEST:73 LISTEN:67 BACKGROUND_REQUEST:1 total:141
+    Inactivity Timers:
+

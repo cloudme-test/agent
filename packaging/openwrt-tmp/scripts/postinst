@@ -1,0 +1,72 @@
+#!/bin/sh
+# opkg post-install; apk post-install and post-upgrade. Creates the dedicated
+# user and group (uid/gid 377) and the state directory and enables the service.
+# It starts (restarts) the service only when there is something for the agent to
+# start with: a token in /etc/config/cloudme-test or an identity from an earlier
+# installation. Without either the agent could only wait for a token, and
+# whoever installs the package (the installer script, the LuCI page, an owner
+# with uci) writes the settings first and starts the service itself.
+# Where procd is not running (a container) nothing is started, and during an image
+# build (IPKG_INSTROOT) nothing is done at all. It always exits 0.
+[ -n "${IPKG_INSTROOT:-}" ] && exit 0
+if [ -f /lib/functions.sh ]; then
+	# shellcheck source=/dev/null
+	. /lib/functions.sh
+	group_exists cloudme-test || group_add cloudme-test 377
+	user_exists cloudme-test || user_add cloudme-test 377 377 cloudme-test /var/run/cloudme-test /bin/false
+fi
+# /etc/cloudme-test is the agent's, and the agent may still be running (an upgrade: the
+# stop of prerm does not wait for it to exit), so root changes nothing inside it. A new one is
+# made with its state directory while it is still root's; one that is there only gets its
+# owner and mode (it is an entry of root's /etc; the agent makes a missing state directory
+# itself).
+if [ ! -e /etc/cloudme-test ] && [ ! -L /etc/cloudme-test ]; then
+	(umask 077 && mkdir /etc/cloudme-test && mkdir /etc/cloudme-test/state) && # allowed: /etc/cloudme-test is root's still
+		chown cloudme-test:cloudme-test /etc/cloudme-test/state 2>/dev/null # allowed: /etc/cloudme-test is root's still
+fi
+
+# roots_only DIR: DIR is a directory, not a link, of root's that neither its group nor others
+# can write (one lstat, ls -ldn, nothing followed).
+roots_only() {
+	l=$(ls -ldn -- "$1" 2>/dev/null) || return 1
+	set -f
+	# shellcheck disable=SC2086 # the words of one line of ls: mode, links, uid, gid, ...
+	set -- $l
+	set +f
+	case "${1:-}" in d????-??-*) ;; *) return 1 ;; esac
+	[ "${3:-}" = 0 ]
+}
+
+# conf_ok: /etc/cloudme-test may be a link the owner of the router made to a disk; chown and
+# chmod follow it, so they are used only when every directory above what it points to is
+# root's and writable by nobody else (the same check as the init script's).
+conf_ok() {
+	[ -L /etc/cloudme-test ] || return 0
+	t=$(readlink -f -- /etc/cloudme-test) || return 1
+	case "$t" in /?*) ;; *) return 1 ;; esac
+	p=${t%/*}
+	while :; do
+		[ -n "$p" ] || p=/
+		roots_only "$p" || return 1
+		[ "$p" = / ] && return 0
+		p=${p%/*}
+	done
+}
+
+if conf_ok; then
+	chown cloudme-test:cloudme-test /etc/cloudme-test 2>/dev/null
+	chmod 0700 /etc/cloudme-test 2>/dev/null
+else
+	echo "cloudme-test: /etc/cloudme-test is a link below a directory that is not root's or that others can write: left as it is (the service does not start until that is changed)" >&2
+fi
+# The settings hold the install token: root's only (uci commit keeps the mode).
+if [ -f /etc/config/cloudme-test ] && [ ! -L /etc/config/cloudme-test ]; then chmod 0600 /etc/config/cloudme-test; fi
+[ -x /etc/init.d/cloudme-test ] || exit 0
+/etc/init.d/cloudme-test enable 2>/dev/null
+if ubus -t 2 call service list >/dev/null 2>&1; then
+	token=$(uci -q get cloudme-test.main.token)
+	if [ -n "$token" ] || [ -s /etc/cloudme-test/identity.json ]; then
+		/etc/init.d/cloudme-test restart 2>/dev/null
+	fi
+fi
+exit 0

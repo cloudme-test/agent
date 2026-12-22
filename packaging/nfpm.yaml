@@ -1,0 +1,73 @@
+# deb and rpm of the Cloud.me Test agent. The release build runs nfpm at the
+# repository root with
+#   CMT_VERSION   X.Y.Z (no "v")
+#   CMT_PKG_ARCH  the deb or rpm architecture name (amd64, arm64, armhf, armel,
+#                 i386, riscv64 / x86_64, aarch64, armv7hl, riscv64)
+#   CMT_BIN       the server build of that architecture
+# Every other src is relative to the repository root and stays under
+# agent/packaging/ or is agent/LICENSE, agent/NOTICE or agent/THIRD_PARTY_NOTICES: the
+# offline signing step has only agent/packaging, agent/luci, those three and agent/README.md.
+# No signing here: the RPMs are signed with rpmsign and the APT repository with
+# GPG after the build.
+name: cloudme-test-agent
+arch: ${CMT_PKG_ARCH}
+platform: linux
+version: ${CMT_VERSION}
+section: net
+priority: optional
+maintainer: Cloud.me Test <support@cloud.me>
+description: |
+  Cloud.me Test measurement agent.
+  Runs network measurements for www.cloud.me as a dedicated user with CAP_NET_RAW only.
+vendor: Cloud.me
+homepage: https://www.cloud.me
+license: Apache-2.0
+recommends:
+  - ca-certificates
+contents:
+  - src: ${CMT_BIN}
+    dst: /usr/bin/cloudme-test-agent
+    expand: true
+    file_info:
+      mode: 0755
+  - src: agent/packaging/linux/cloudme-test.service
+    dst: /usr/lib/systemd/system/cloudme-test.service
+    file_info:
+      mode: 0644
+  # The default settings. postinstall copies it to /etc/cloudme-test/agent.conf when
+  # that file does not exist. It is not a conffile on purpose: the owner's file is
+  # never replaced or reported as modified, uninstalling removes it with the rest,
+  # and a deb removed and installed again gets a fresh copy (dpkg does not restore a
+  # conffile that was deleted).
+  - src: agent/packaging/linux/agent.conf
+    dst: /usr/share/cloudme-test-agent/agent.conf
+    file_info:
+      mode: 0644
+  - src: agent/LICENSE
+    dst: /usr/share/doc/cloudme-test-agent/LICENSE
+    file_info:
+      mode: 0644
+  # The notices the licenses of the Go modules in the binary require.
+  - src: agent/NOTICE
+    dst: /usr/share/doc/cloudme-test-agent/NOTICE
+    file_info:
+      mode: 0644
+  - src: agent/THIRD_PARTY_NOTICES
+    dst: /usr/share/doc/cloudme-test-agent/THIRD_PARTY_NOTICES
+    file_info:
+      mode: 0644
+  # The package owns its two directories under /usr/share, so that removing an rpm
+  # leaves no empty directory behind (nfpm lists only files in an rpm).
+  - dst: /usr/share/cloudme-test-agent
+    type: dir
+    file_info:
+      mode: 0755
+  - dst: /usr/share/doc/cloudme-test-agent
+    type: dir
+    file_info:
+      mode: 0755
+scripts:
+  preinstall: agent/packaging/linux/scripts/preinstall.sh
+  postinstall: agent/packaging/linux/scripts/postinstall.sh
+  preremove: agent/packaging/linux/scripts/preremove.sh
+  postremove: agent/packaging/linux/scripts/postremove.sh

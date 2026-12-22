@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/do-h-params",
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "method": {
+      "type": "string"
+    },
+    "http_version": {
+      "type": "string"
+    },
+    "resolve_ip": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "type": {
+      "type": "string"
+    },
+    "count": {
+      "type": "integer"
+    },
+    "do": {
+      "type": "boolean"
+    },
+    "cd": {
+      "type": "boolean"
+    },
+    "nsid": {
+      "type": "boolean"
+    },
+    "padding": {
+      "type": "boolean"
+    },
+    "timeout_ms": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "url",
+    "method",
+    "http_version",
+    "name",
+    "type",
+    "count",
+    "timeout_ms"
+  ]
+}
