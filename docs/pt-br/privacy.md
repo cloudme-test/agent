@@ -72,6 +72,7 @@ O agente informa apenas os dados necessários para realizar medições e agendar
   e a atualização malsucedida mais recente (versões e motivo). A partir da versão 1.5, o agente também informa as
   impressões digitais (informações públicas) das chaves públicas de lançamento que aceita para verificar a assinatura
   de uma atualização, e os nós instalados a partir de um pacote OpenWrt informam a versão desse pacote.
+  Um agente em contêiner também informa qual mecanismo de contêiner o executa e se ele roda sem root.
 - **Sinal de atividade a cada 25 segundos** — A carga média de 1 minuto, a memória em uso, o número de tarefas em execução, o tamanho dos resultados que aguardam
   envio, há quanto tempo o agente está em execução, o tráfego consumido hoje e neste mês e qual limite o impede de aceitar tarefas no momento.
   A carga e a memória correspondem à máquina inteira. Em um contêiner Docker, geralmente correspondem à máquina hospedeira.

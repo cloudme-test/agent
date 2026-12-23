@@ -44,10 +44,10 @@ STARTTLS variant, which talks to mail servers, runs on our official nodes only, 
   - **Rejected**: fabricated results, a location that is physically impossible, or a second node of yours on the same IPv6
     /64 (installed twice). The node is suspended; you can appeal in the member center.
   - **Manual review**: anything unclear, such as results that look suspicious but are not conclusive, and the limits below.
-- 72-hour watch period: a node that went live automatically runs real tasks and earns credits, but
+- Watch period (currently at least 1 hour): a node that went live automatically runs real tasks and earns credits, but
   - it gets more verification tasks than other nodes;
-  - the credits it earns during the watch are held and paid once the watch ends, which takes the 72 hours and enough checked
-    verification tasks (currently 30); if our verification is temporarily unavailable, the credits stay held until it is
+  - the credits it earns during the watch are held and paid once the watch ends, which takes that time and enough checked
+    verification tasks (currently 30; several hours in all as a rule); if our verification is temporarily unavailable, the credits stay held until it is
     back and has checked the node, and until then the node is not picked for tests that ask for a province, an ISP or a
     particular node;
   - it only runs HTTP, DNS, TCPing and ping tasks, and it is not used to check other nodes.
@@ -55,7 +55,7 @@ STARTTLS variant, which talks to mail servers, runs on our official nodes only, 
   returns them). When it finds a location that is physically impossible (a wrong IP location database can cause this too),
   the node is suspended but its credits stay held until an appeal or an administrator decides.
 - New nodes per account: nodes on trial, waiting for review without ever having gone live, or in their watch period, plus
-  unused install tokens, are limited to 2 at a time; to 10 once one of your nodes has finished its watch period (or was
+  unused install tokens, are limited to 10 at a time; to 20 once one of your nodes has finished its watch period (or was
   approved by an administrator) and the account has no cheating case. For 30 days after a node of yours was rejected for
   fabricated results or an impossible location, failed its watch, or a cheating case was opened against the account, the
   limit is 1, and a new node that passes its trial still goes to manual review.

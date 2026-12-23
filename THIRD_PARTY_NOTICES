@@ -17,8 +17,8 @@ Contents
   github.com/miekg/dns v1.1.73               every binary
   github.com/quic-go/qpack v0.6.0            server builds only
   github.com/quic-go/quic-go v0.66.0         server builds only
-  golang.org/x/crypto v0.59.0                server builds only
-  golang.org/x/net v0.63.0                   every binary
+  golang.org/x/crypto v0.60.0                server builds only
+  golang.org/x/net v0.64.0                   every binary
   golang.org/x/sys v0.50.0                   every binary
   golang.org/x/text v0.44.0                  server builds only
   Mozilla CA certificates (ca-certificates)  Docker image only
@@ -195,8 +195,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-golang.org/x/crypto v0.59.0
-https://pkg.go.dev/golang.org/x/crypto@v0.59.0 -- linked into server builds only
+golang.org/x/crypto v0.60.0
+https://pkg.go.dev/golang.org/x/crypto@v0.60.0 -- linked into server builds only
 --------------------------------------------------------------------------------
 LICENSE
 
@@ -255,8 +255,8 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ================================================================================
-golang.org/x/net v0.63.0
-https://pkg.go.dev/golang.org/x/net@v0.63.0 -- linked into every binary
+golang.org/x/net v0.64.0
+https://pkg.go.dev/golang.org/x/net@v0.64.0 -- linked into every binary
 --------------------------------------------------------------------------------
 LICENSE
 

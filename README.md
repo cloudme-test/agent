@@ -1,9 +1,21 @@
 # Cloud.me Test Agent
 
 Open-source measurement agent for [Cloud.me Test](https://www.cloud.me) (云测试 / 雲測試).
-Runs on Linux, Docker, Podman, OpenWrt and Asuswrt-Merlin. Licensed under Apache-2.0.
+Runs on Linux, Docker, Podman, OpenWrt, Asuswrt-Merlin and rooted Android phones. Licensed under Apache-2.0.
 
 Documentation: https://www.cloud.me/docs/
+
+## Official downloads
+
+Cloud.me Test publishes the agent in these places only:
+
+- `https://www.cloud.me/dl/`: the installers, the binaries, the Android module and the signed package repositories;
+- `ghcr.io/cloudme-test/agent`: the Docker and Podman image;
+- `https://github.com/cloudme-test/agent`: the source code.
+
+A build from anywhere else is not ours, and we cannot say what it does. Releases are signed with the Ed25519 key whose
+public half is `keys/release-ed25519.pub`, and the agent checks that signature before it upgrades itself. The license covers
+the code, not the name (Apache-2.0, section 6): please give a modified version a name of its own.
 
 ## Install
 

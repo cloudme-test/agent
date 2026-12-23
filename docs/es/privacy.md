@@ -78,6 +78,7 @@ El agente solo comunica los datos necesarios para realizar las mediciones y prog
   reciente (las versiones y el motivo). A partir de la versión 1.5, el agente también indica las huellas digitales
   (información pública) de las claves públicas de publicación que acepta para verificar la firma de una actualización,
   y los nodos instalados mediante un paquete de OpenWrt indican la versión de ese paquete.
+  Un agente que se ejecuta en un contenedor también indica qué motor de contenedores lo ejecuta y si se ejecuta sin root.
 - **Un latido cada 25 segundos** — El agente comunica la carga media de 1 minuto, la memoria en uso, el número de tareas en
   ejecución, el tamaño de los resultados pendientes de envío, cuánto tiempo lleva en ejecución, el tráfico consumido hoy y
   este mes y qué límite le impide en ese momento aceptar tareas. La carga y la memoria corresponden a toda la máquina. En un

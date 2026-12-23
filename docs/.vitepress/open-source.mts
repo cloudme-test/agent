@@ -6,4 +6,4 @@
 // private repository, by web/vite.config.ts (__CMT_OPEN_SOURCE__ of the site), e2e/web-pages.spec.ts and
 // scripts/deploy/publish-docs.sh (which greps this exact line). Turning it on: once the public repository and the public
 // image can be reached, change the line, then build and publish the site and the docs again.
-export const OPEN_SOURCE: boolean = false
+export const OPEN_SOURCE: boolean = true

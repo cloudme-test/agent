@@ -351,7 +351,7 @@ Depois, exclua o nó na área de membros.
 ## Após a instalação {#after-installing}
 
 - O nó aparece em "Meus nós" na área de membros. Cada nó novo passa por um **período de teste de 1 hora**, com avaliação automática. Se for aprovado,
-  o nó executa tarefas reais durante um período de monitoramento de 72 horas. Os créditos que ele ganhar nesse período são pagos ao fim do
+  o nó executa tarefas reais durante um período de monitoramento. Os créditos que ele ganhar nesse período são pagos ao fim do
   monitoramento (consulte as [regras dos nós](./rules)).
 - Você pode definir limites diários e mensais de tráfego e horários de funcionamento, pausar o nó a qualquer momento ou desinstalá-lo (o que remove todos os arquivos).
 - O nó só estabelece conexões de saída e não escuta em nenhuma porta.

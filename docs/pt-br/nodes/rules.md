@@ -44,10 +44,10 @@ STARTTLS, que se comunica com servidores de e-mail, é executada apenas nos noss
   - **Rejeitado** — a rejeição ocorre em caso de resultados fabricados, localização fisicamente impossível ou um segundo nó seu no mesmo bloco IPv6
     /64 (instalação duplicada). O nó é suspenso. Você pode apresentar um recurso na área Minha conta.
   - **Análise manual** — aplica-se aos casos pouco claros, como resultados que parecem suspeitos sem evidências conclusivas, e aos casos sujeitos aos limites abaixo.
-- Durante o período de observação de 72 horas, um nó que entrou em operação automaticamente executa tarefas reais e ganha créditos sob condições específicas.
+- Durante o período de observação (atualmente, de pelo menos 1 hora), um nó que entrou em operação automaticamente executa tarefas reais e ganha créditos sob condições específicas.
   - O nó recebe mais tarefas de verificação do que os outros nós.
-  - Os créditos ganhos durante a observação ficam retidos e são liberados no fim do período. Para encerrar a observação, é preciso completar as 72 horas e conferir um número suficiente de
-    tarefas de verificação (atualmente, 30). Se o nosso sistema de verificação ficar temporariamente indisponível, os créditos continuam retidos até que ele
+  - Os créditos ganhos durante a observação ficam retidos e são liberados no fim do período. Para encerrar a observação, é preciso completar esse tempo e conferir um número suficiente de
+    tarefas de verificação (atualmente, 30), o que costuma levar algumas horas no total. Se o nosso sistema de verificação ficar temporariamente indisponível, os créditos continuam retidos até que ele
     volte a funcionar e verifique o nó. Até lá, o nó não é selecionado para testes que indiquem uma província, um ISP ou um
     nó específico.
   - O nó só executa tarefas de HTTP, DNS, TCPing e Ping e não é usado para verificar outros nós.
@@ -55,7 +55,7 @@ STARTTLS, que se comunica com servidores de e-mail, é executada apenas nos noss
   recurso for deferido). Se for detectada uma localização fisicamente impossível (o que também pode ocorrer por erro na base de dados de geolocalização de IP),
   o nó é suspenso e seus créditos continuam retidos até que haja uma decisão sobre um recurso ou que um administrador decida o caso.
 - A contagem de novos nós por conta inclui os nós em avaliação, os que aguardam análise sem nunca terem entrado em operação e os que estão em observação, além dos
-  tokens de instalação ainda não usados. O limite é de 2 por vez e passa a 10 quando um dos seus nós conclui o período de observação (ou é
+  tokens de instalação ainda não usados. O limite é de 10 por vez e passa a 20 quando um dos seus nós conclui o período de observação (ou é
   aprovado por um administrador) e a conta não tem nenhum caso de fraude. Nos 30 dias seguintes à rejeição de um dos seus nós por
   resultados fabricados ou localização impossível, à reprovação de um deles no período de observação ou à abertura de um caso de fraude contra a conta, o
   limite é de 1. Nesse intervalo, um novo nó que passar na avaliação ainda será encaminhado para análise manual.

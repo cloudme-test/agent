@@ -349,7 +349,7 @@ la identidad del nodo. Después, elimina el nodo en el área de miembros.
 ## Después de la instalación {#after-installing}
 
 - El nodo aparece en «Mis nodos», en el área de miembros. Los nodos nuevos pasan por una **prueba de 1 hora** que se evalúa automáticamente.
-  Si el nodo supera la prueba, recibe tareas reales durante un período de observación de 72 horas. Los créditos que gane durante ese período
+  Si el nodo supera la prueba, recibe tareas reales durante un período de observación. Los créditos que gane durante ese período
   se abonan al terminar la observación (consulta las [reglas de los nodos](./rules)).
 - Puedes establecer límites de tráfico diarios y mensuales y horarios de actividad, pausar el nodo en cualquier momento o desinstalarlo (lo que elimina todos los archivos).
 - El nodo solo establece conexiones salientes y no escucha en ningún puerto.

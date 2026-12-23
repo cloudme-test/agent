@@ -70,6 +70,7 @@ The agent reports only what measuring and scheduling need (the fields are define
   failed upgrade (versions and reason). From 1.5 on the agent also lists the fingerprints of the release keys it accepts
   (to check the signature of an upgrade; public information), and a node installed from an OpenWrt package the version
   of that package.
+  An agent in a container also says which container engine runs it and whether it runs without root.
 - **A heartbeat every 25 seconds**: the 1-minute load average, memory in use, tasks running, size of the results waiting
   to be sent, how long the agent has been running, traffic used today and this month, and which limit currently keeps it
   from taking tasks. Load and memory are those of the whole machine, in a Docker container usually those of the host.

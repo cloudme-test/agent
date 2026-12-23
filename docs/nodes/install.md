@@ -344,7 +344,7 @@ Then delete the node in the member center.
 ## After installing
 
 - "My nodes" in the member center shows the node. New nodes run a **1-hour trial** that is reviewed automatically. A node
-  that passes takes real tasks during a 72-hour watch period, and the credits it earns in that period are paid once the
+  that passes takes real tasks during a watch period, and the credits it earns in that period are paid once the
   watch ends (see the [node rules](./rules)).
 - You can set daily and monthly traffic limits and active hours, pause at any time, or uninstall (which removes all files).
 - The node only makes outgoing connections and listens on no port.

@@ -44,10 +44,10 @@ variante STARTTLS, que se comunica con servidores de correo, solo se ejecuta en 
   - **Rechazado** — Resultados falsificados, una ubicación físicamente imposible o un segundo nodo tuyo en el mismo bloque IPv6
     /64 (instalación duplicada). El nodo queda suspendido y puedes apelar en Mi cuenta.
   - **Revisión manual** — Se aplica a cualquier caso dudoso, como cuando los resultados parecen sospechosos pero no son concluyentes, y en los casos previstos por los límites indicados más abajo.
-- Durante el período de observación de 72 horas, un nodo que haya entrado en servicio automáticamente ejecuta tareas reales y obtiene créditos con estas condiciones.
+- Durante el período de observación (actualmente, de al menos 1 hora), un nodo que haya entrado en servicio automáticamente ejecuta tareas reales y obtiene créditos con estas condiciones.
   - Recibe más tareas de verificación que los demás nodos.
-  - Los créditos que obtiene durante el período de observación quedan retenidos y se abonan cuando este termina. Para que termine, deben haber transcurrido 72 horas y haberse comprobado un número suficiente
-    de tareas de verificación (actualmente, 30). Si nuestro sistema de verificación deja de estar disponible temporalmente, los créditos siguen retenidos hasta que vuelva a estar
+  - Los créditos que obtiene durante el período de observación quedan retenidos y se abonan cuando este termina. Para que termine, debe haber transcurrido ese tiempo y haberse comprobado un número suficiente
+    de tareas de verificación (actualmente, 30), lo que suele llevar varias horas en total. Si nuestro sistema de verificación deja de estar disponible temporalmente, los créditos siguen retenidos hasta que vuelva a estar
     disponible y haya verificado el nodo. Hasta entonces, el nodo no se selecciona para pruebas que especifiquen una provincia, un ISP o un
     nodo concreto.
   - Solo ejecuta tareas de HTTP, DNS, TCPing y Ping, y no se utiliza para verificar otros nodos.
@@ -55,7 +55,7 @@ variante STARTTLS, que se comunica con servidores de correo, solo se ejecuta en 
   a tu favor). Si se detecta una ubicación físicamente imposible (algo que también puede deberse a un error en una base de datos de geolocalización de direcciones IP),
   el nodo queda suspendido y sus créditos siguen retenidos hasta que se resuelva una apelación o un administrador tome una decisión.
 - Para calcular el límite de nodos nuevos por cuenta, se cuentan los nodos en período de prueba, los que esperan revisión sin haber entrado nunca en servicio y los que están en período de observación, además de
-  los tokens de instalación sin usar. El límite es de 2 a la vez y sube a 10 una vez que uno de tus nodos ha completado su período de observación (o ha recibido la
+  los tokens de instalación sin usar. El límite es de 10 a la vez y sube a 20 una vez que uno de tus nodos ha completado su período de observación (o ha recibido la
   aprobación de un administrador) y tu cuenta no tiene ningún caso de fraude. Si se rechaza uno de tus nodos por
   resultados falsificados o por una ubicación imposible, si uno de tus nodos no supera su período de observación o si se abre un caso de fraude contra tu cuenta, el límite es de 1
   durante los 30 días siguientes. En ese plazo, un nodo nuevo que supere el período de prueba pasa igualmente a revisión manual.
