@@ -6,7 +6,7 @@
 
 - 내 계정의 "API 키"에서 계정당 최대 5개의 키를 만들 수 있습니다. 키의 전체 값은 한 번만 표시되며
   서버에는 키의 해시가 저장됩니다.
-- 권한 범위는 읽기 전용, 테스트 시작, 모니터 관리, 노드 관리입니다. 키에 IP 허용 목록을 설정할 수 있습니다.
+- 권한은 읽기 전용, 테스트 실행, 모니터 관리, 노드 관리입니다. 키에 IP 허용 목록을 설정할 수 있습니다.
 - 모든 요청에 다음과 같이 키를 포함하세요.
 
 ```http
@@ -15,10 +15,36 @@ Authorization: Bearer <your API key>
 
 API 호출에는 2단계 인증이 필요하지 않습니다. 게스트는 API를 사용할 수 없습니다.
 
-## 사용 한도 {#quota}
+## 명령 세 개로 첫 테스트 실행 {#first-test}
+
+먼저 ‘테스트 실행’ 권한이 있는 키를 만드세요. 1단계의 응답에 테스트의 `id`가 있습니다. `TEST_ID`를 그 값으로 바꾸세요.
+
+```sh
+export CMT_API_KEY=cmt_...
+
+# 1. 테스트 시작
+curl https://www.cloud.me/api/v1/tests \
+  -H "Authorization: Bearer $CMT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"kind": "ping", "targets": ["example.com"],
+       "selection": {"regions": ["country:JP"], "count": 5}}'
+
+# 2. 결과를 실시간으로 받기
+curl -N https://www.cloud.me/api/v1/tests/TEST_ID/events \
+  -H "Authorization: Bearer $CMT_API_KEY"
+
+# 3. 표로 저장
+curl -o results.csv 'https://www.cloud.me/api/v1/tests/TEST_ID/export?format=csv' \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+각 작업의 필드와 예는 [참조](./reference)에 있습니다.
+
+## 이용 한도 {#quota}
 
 - API와 웹사이트는 5시간 구간과 7일 구간의 포인트를 공유합니다. 두 구간 중 하나라도 포인트가 소진되면 테스트 크레딧을 사용합니다.
 - 분당 요청 수도 제한되며 기본값은 60회입니다.
+- 한 시간 동안 테스트할 수 있는 [서로 다른 호스트와 포트](../guide/limits)에도 한도가 있습니다. 한도를 넘으면 429 `too_many_hosts` 또는 `too_many_ports`가 반환되며, `details.available_at`은 시작할 수 있는 시각입니다.
+- 비밀번호를 재설정하면 모든 API 키가 폐기됩니다. 비밀번호를 변경할 때도 키를 유지하도록 선택하지 않으면 폐기됩니다. 폐기되면 이메일로 알려 드립니다.
 - 모든 응답에는 남은 한도 정보를 담은 `X-Quota-5h-Remaining`, `X-Quota-5h-Reset`, `X-Quota-7d-Remaining`, `X-Quota-7d-Reset` 헤더가 포함됩니다.
 
 ## 테스트 시작 및 실시간 결과 {#starting-a-test-and-live-results}
@@ -125,13 +151,14 @@ Ping, 연속 Ping, 트레이스라우트, MTR은 주소 계열을 지정하지 �
 ## 스크립트로 노드 추가 {#adding-nodes-from-a-script}
 
 "노드 관리" 권한이 있는 키로 설치 토큰을 받고 내 노드를 변경할 수 있습니다. 다른 키로 호출하면 403(`forbidden`)이 반환됩니다.
-이 키를 가진 사람은 누구나 내 계정에 노드를 추가할 수 있으므로 꼭 필요한 키에만 권한을 부여하세요.
+이 키를 가진 사람은 누구나 내 계정에 노드를 추가하고 노드의 공인 주소를 볼 수 있으므로 꼭 필요한 키에만 권한을 부여하세요.
 
 1. `POST /api/v1/account/node-tokens`는 설치 토큰(`token`)을 반환합니다. 토큰은 한 번만 사용할 수 있으며 `expires_at`까지 유효합니다. `"accept_rules": true`를 보내면
    [노드 규칙](../nodes/rules)을 읽고 동의한 것으로 간주됩니다.
 2. 노드를 설치할 컴퓨터에서 토큰을 지정해 [설치 스크립트](../nodes/install)를 실행합니다. 노드마다 토큰이 하나씩 필요합니다.
 3. `GET /api/v1/account/nodes`는 내 노드 목록을 반환합니다. `PATCH /api/v1/account/nodes/{id}`로 노드를 일시 중지하거나 재개하고(`paused`)
-   한도(`limits`)와 세부 지역(`district_geoname_id`)을 변경할 수 있습니다.
+   한도(`limits`)와 세부 지역(`district_geoname_id`)을 변경할 수 있습니다. 이 권한이 있는 키에는 목록에 각 노드의 공인 주소(`ipv4`, `ipv6`)도 표시됩니다.
+   키로는 노드를 삭제할 수 없습니다. 로그인한 뒤 내 계정에서 삭제하세요.
 
 ```sh
 curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \

@@ -48,6 +48,7 @@ func types() map[string]any {
 		"params-dot.json":           &proto.DoTParams{},
 		"params-doq.json":           &proto.DoTParams{}, // v1.3: doq takes the parameters of dot
 		"params-tls.json":           &proto.TLSParams{},
+		"params-api.json":           &proto.APIParams{},
 
 		"result-http.json":      &proto.HTTPResult{},
 		"result-ping.json":      &proto.PingResult{},
@@ -61,6 +62,7 @@ func types() map[string]any {
 		"result-dot.json":       &proto.EncDNSResult{},
 		"result-doq.json":       &proto.EncDNSResult{},
 		"result-tls.json":       &proto.TLSCheckResult{},
+		"result-api.json":       &proto.APIResult{},
 
 		"progress-trace.json":  &proto.TraceHop{},
 		"progress-mtr.json":    &proto.MTRRound{},

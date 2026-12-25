@@ -2,6 +2,7 @@ package proto
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -122,6 +123,37 @@ func TestTimeWindowValid(t *testing.T) {
 	for _, w := range []TimeWindow{{-1, 10}, {10, -1}, {-1, -1}, {0, -5}, {0, 1440}, {1440, 0}, {1440, 1440}, {0, 2000}} {
 		if w.Valid() {
 			t.Errorf("%+v valid", w)
+		}
+	}
+}
+
+// An empty list, and the list of a center that does not know the kind yet, let a
+// node run what they always did, but no kind for official nodes only.
+func TestNodeConfigAllows(t *testing.T) {
+	older := slices.DeleteFunc(AllKinds(), func(k Kind) bool { return k == KindAPI })
+	for _, c := range []struct {
+		name   string
+		list   []Kind
+		others bool // every kind but the official-only ones
+		api    bool
+	}{
+		{"no list", nil, true, false},
+		{"an empty list", []Kind{}, true, false},
+		{"an older center's", older, true, false},
+		{"a community node's", DefaultKinds(), true, false},
+		{"an official node's", AllKinds(), true, true},
+		{"only that kind", []Kind{KindAPI}, false, true},
+		{"only a kind of a newer center", []Kind{"later"}, false, false},
+	} {
+		cfg := NodeConfig{AllowedKinds: c.list}
+		for _, k := range AllKinds() {
+			want := c.others
+			if slices.Contains(OfficialOnlyKinds(), k) {
+				want = c.api
+			}
+			if got := cfg.Allows(k); got != want {
+				t.Errorf("%s: %s %v, want %v", c.name, k, got, want)
+			}
 		}
 	}
 }

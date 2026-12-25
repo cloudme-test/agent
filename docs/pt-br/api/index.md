@@ -6,7 +6,7 @@ O site e a API aberta usam os mesmos endpoints com o prefixo `/api/v1`. Consulte
 
 - Em Minha conta, na seção "Chaves de API", você pode criar até 5 chaves por conta. Cada chave é exibida na íntegra uma única vez.
   O servidor armazena um hash da chave.
-- Os escopos disponíveis são somente leitura, início de testes, gerenciamento de monitores e gerenciamento de nós. Você pode vincular uma chave a uma lista de endereços IP permitidos.
+- As permissões disponíveis são somente leitura, execução de testes, gerenciamento de monitores e gerenciamento de nós. Você pode vincular uma chave a uma lista de endereços IP permitidos.
 - Envie a chave em todas as requisições usando o cabeçalho abaixo.
 
 ```http
@@ -15,10 +15,36 @@ Authorization: Bearer <your API key>
 
 As chamadas à API dispensam a verificação em duas etapas. O uso da API exige uma conta.
 
+## O primeiro teste em três comandos {#first-test}
+
+Primeiro crie uma chave com a permissão “Executar testes”. A etapa 1 responde com o `id` do teste; coloque-o no lugar de `TEST_ID`.
+
+```sh
+export CMT_API_KEY=cmt_...
+
+# 1. Inicie o teste
+curl https://www.cloud.me/api/v1/tests \
+  -H "Authorization: Bearer $CMT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"kind": "ping", "targets": ["example.com"],
+       "selection": {"regions": ["country:JP"], "count": 5}}'
+
+# 2. Receba os resultados em tempo real
+curl -N https://www.cloud.me/api/v1/tests/TEST_ID/events \
+  -H "Authorization: Bearer $CMT_API_KEY"
+
+# 3. Salve-os como tabela
+curl -o results.csv 'https://www.cloud.me/api/v1/tests/TEST_ID/export?format=csv' \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+Todas as operações, com seus campos e um exemplo, estão na [referência](./reference).
+
 ## Cota {#quota}
 
 - A API compartilha com o site os pontos da janela de 5 horas e da janela de 7 dias. Quando os pontos de qualquer uma delas se esgotam, passam a ser usados créditos de teste.
 - Também há um limite de requisições por minuto, com valor padrão de 60.
+- Também há um limite de [hosts e portas diferentes](../guide/limits) por hora. Acima dele, o teste retorna 429 `too_many_hosts` ou `too_many_ports`, e `details.available_at` informa quando ele pode ser iniciado.
+- Ao redefinir a senha, todas as chaves de API são revogadas. Ao alterá-la também, a menos que você escolha mantê-las. Avisamos por e-mail.
 - Cada resposta informa a cota restante nos cabeçalhos `X-Quota-5h-Remaining`, `X-Quota-5h-Reset`, `X-Quota-7d-Remaining` e `X-Quota-7d-Reset`.
 
 ## Como iniciar um teste e receber resultados em tempo real {#starting-a-test-and-live-results}
@@ -128,13 +154,15 @@ Para um teste que ainda não terminou, `GET /api/v1/tests/{id}` acrescenta `node
 ## Como adicionar nós por script {#adding-nodes-from-a-script}
 
 Uma chave com o escopo "Gerenciar nós" pode obter tokens de instalação e alterar os seus próprios nós. As demais chaves recebem 403 (`forbidden`)
-nessas chamadas. Conceda o escopo apenas às chaves que precisam dele: quem tiver uma dessas chaves pode adicionar nós à sua conta.
+nessas chamadas. Conceda o escopo apenas às chaves que precisam dele: quem tiver uma dessas chaves pode adicionar nós à sua conta
+e ver os endereços públicos dos seus nós.
 
 1. `POST /api/v1/account/node-tokens` retorna um token de instalação (`token`), que funciona uma única vez, até `expires_at`. Ao enviar
    `"accept_rules": true`, você confirma que leu e aceita as [regras dos nós](../nodes/rules).
 2. Execute o [instalador](../nodes/install) com o token na máquina. Cada nó precisa do próprio token.
 3. `GET /api/v1/account/nodes` lista os seus nós. `PATCH /api/v1/account/nodes/{id}` pausa ou retoma um nó (`paused`) e
-   altera os limites (`limits`) ou o distrito dele (`district_geoname_id`).
+   altera os limites (`limits`) ou o distrito dele (`district_geoname_id`). Com este escopo, a lista traz os endereços públicos de cada nó
+   (`ipv4`, `ipv6`). Não é possível remover um nó com uma chave: faça isso em Minha conta, com a sessão iniciada.
 
 ```sh
 curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \

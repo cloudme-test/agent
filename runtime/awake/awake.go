@@ -10,7 +10,8 @@
 // packet does.
 //
 // Everything here takes a nil Keeper and then does nothing special: every
-// platform but a phone.
+// platform but a phone. Only the time asleep is known there too (Linux): a
+// computer or a virtual machine can be suspended as well.
 package awake
 
 import (
@@ -55,10 +56,10 @@ func Touch(k Keeper, d time.Duration) {
 	}
 }
 
-// Asleep is k.Asleep, or 0 without a Keeper.
+// Asleep is k.Asleep, or without a Keeper how long this machine has slept.
 func Asleep(k Keeper) time.Duration {
 	if k == nil {
-		return 0
+		return slept()
 	}
 	return k.Asleep()
 }

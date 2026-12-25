@@ -19,12 +19,16 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
   nodo, solo guardamos la marca «oculto». Si falla la verificación de la conexión TLS con el resolvedor (puede haber respondido
   un dispositivo de la red del nodo), de los certificados solo conservamos el período de validez y descartamos siempre el sujeto,
   el emisor y los nombres. De los certificados verificados eliminamos las direcciones y los nombres que solo existen en una red local.
+<!-- api-check: on -->
+- **Comprobaciones de API** — Solo tú puedes abrir sus resultados. Lo que envías y lo que responden los servidores se guarda cifrado en nuestra base de datos y durante poco tiempo (consulta la tabla de más abajo).
+  Además, una copia sin cifrar de la respuesta permanece hasta 24 horas en una cola interna. Por ahora, las comprobaciones de API se ejecutan únicamente en nuestros nodos oficiales.
+<!-- api-check: end -->
 - **Eliminación de una cuenta** — Se borran la dirección de correo electrónico y los demás datos personales, las pruebas
   anteriores se anonimizan y los resultados se conservan hasta que vence su plazo habitual.
 - **Dónde se almacenan los datos** — En nuestros servidores de varias regiones (Asia, América del Norte y, más adelante, Europa), con replicación entre regiones.
 - **Edad** — Debes tener al menos 16 años para crear una cuenta. Este requisito no se aplica a las pruebas que hagas como
   invitado, sin cuenta. Podemos eliminar las cuentas creadas por menores de 16 años.
-- **Cookies** — El propio sitio solo establece cinco cookies. La cookie de inicio de sesión `__Host-cmt_session` tiene una
+- **Cookies** — El propio sitio solo establece las cookies siguientes. La cookie de inicio de sesión `__Host-cmt_session` tiene una
   validez de hasta 30 días y deja de ser válida al cerrar sesión. La cookie `__Host-cmt_fresh` se establece junto con
   la de inicio de sesión cuando inicias sesión. Solo guarda su hora de caducidad y la firma correspondiente a este inicio de sesión, y permite que nuestros
   servidores de otra región te reconozcan en cuanto inicias sesión. Es válida durante 60 segundos y se elimina al
@@ -37,10 +41,19 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
   Según el sistema) para que el sitio se abra con ese tema. Se establece cuando inicias sesión y cuando, con la
   sesión iniciada, abres el sitio o cambias de tema. Se elimina si no hay ningún tema guardado en tu cuenta o si
   eliminas tu cuenta. Cerrar sesión no elimina la cookie. Es válida durante un año y los scripts de la página pueden
-  leerla. No se usa para ningún otro fin. Cloudflare y su sistema Turnstile de
+  leerla. No se usa para ningún otro fin.
+  Otras tres son comunes a nuestros sitios de cloud.me, como Cloud.me BGP. `cm_theme` y `cm_lang` guardan el tema y el
+  idioma que elegiste por última vez y cuándo los elegiste. Son válidas durante un año y los scripts de la página pueden
+  leerlas. Mientras tienes la sesión iniciada, una elección más reciente también se guarda en tu cuenta. `cm_auth` solo
+  indica que es posible que este navegador tenga una sesión abierta. Es válida durante un máximo de 30 días, los scripts
+  de la página no pueden leerla y se elimina al cerrar sesión. Cuando inicias o cierras sesión con tu cuenta en uno de
+  esos sitios, `__Host-cmt_sso` (30 minutos) o `__Host-cmt_sso_lo` (10 minutos) guarda un valor aleatorio con el que
+  encontramos tu solicitud. Cloudflare y su sistema Turnstile de
   verificación humana pueden establecer cookies por motivos de seguridad, como se describe en la documentación de Cloudflare.
-  Ninguna de estas cookies se usa para publicidad ni para el seguimiento entre sitios web. El sitio de documentación no
-  establece cookies. Solo recuerda en tu navegador el modo claro u oscuro y la configuración de búsqueda. Para abrir la
+  Ninguna de estas cookies se usa para publicidad ni para el seguimiento entre sitios web. El sitio de documentación
+  se muestra con el tema que elegiste en el sitio principal, y su selector cambia esa misma elección. Se guarda en tu navegador
+  y en la cookie `cm_theme`. No establece ninguna otra cookie, y la configuración de búsqueda se guarda
+  solo en tu navegador. Para abrir la
   documentación en tu idioma, nuestro servidor lee la cookie `cmt_lang` y los idiomas que solicita tu navegador (en el
   encabezado `Accept-Language`).
 
@@ -48,6 +61,10 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
 |---|---|
 | Pruebas de invitados | El plazo establecido para los invitados, con un máximo de 180 días |
 | Pruebas de miembros | Según el nivel de membresía, con un máximo de 180 días |
+| Lo que envías en una comprobación de API | Cifrado, hasta 24 horas después de terminar la prueba | <!-- api-check: on -->
+| Lo que responden los servidores a una comprobación de API, incluido el inicio del texto si lo pides | Cifrado, 7 días | <!-- api-check: on -->
+| Copias cifradas de ambas cosas en las copias de seguridad cifradas de la base de datos | Unas 5–6 semanas más | <!-- api-check: on -->
+| Dominios que verificas | Hasta que los quites o elimines tu cuenta; los que haya suspendido un administrador, hasta que elimines tu cuenta | <!-- api-check: on -->
 | Resultados sin procesar de los monitores | 30 días |
 | Resúmenes de los monitores en intervalos de 5 minutos y 1 hora | 13 meses |
 | Estado operativo de los nodos y resultados de verificación | 90 días |

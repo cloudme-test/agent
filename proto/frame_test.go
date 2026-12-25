@@ -91,8 +91,8 @@ func TestEncodeRejectsOversizedPayload(t *testing.T) {
 }
 
 func TestKinds(t *testing.T) {
-	if len(AllKinds()) != 13 { // v1.3: doq, tls
-		t.Fatalf("AllKinds() has %d kinds, want 13", len(AllKinds()))
+	if len(AllKinds()) != 14 { // v2.1: api
+		t.Fatalf("AllKinds() has %d kinds, want 14", len(AllKinds()))
 	}
 	for _, k := range AllKinds() {
 		if !k.Valid() {

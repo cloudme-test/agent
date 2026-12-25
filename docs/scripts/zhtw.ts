@@ -27,6 +27,9 @@ const supplement: Glossary = { keys: {}, exemptKeys: [], denyChars: '', allowCha
 // The same file's "words": phrases for the docs' own words (docs-words.json) only, applied after the others and never to a page: a label there
 // may keep a wording that the page it names has written differently (the sidebar's 各工具與參數 and the page titled 各工具和參數).
 const wordsOnly: Glossary = { ...supplement, phrases: supplementFile.words ?? [] }
+/** The same file's "pages": phrases for one page only, applied after the others. There a short phrase (響應) may stand that would fire in other words elsewhere. */
+const pagePhrases: Record<string, Glossary['phrases']> = supplementFile.pages ?? {}
+for (const rel of Object.keys(pagePhrases)) if (!existsSync(join(srcRoot, rel))) throw new Error(`scripts/zh-tw-docs.json: "pages" names ${rel}, which is no page under zh-cn/`)
 const convert = s2twp()
 // The site's own prefixes of the two languages (the generated registry list), so the rewrite follows the registry.
 const siteLink = (tag: string): string => `https://www.cloud.me${SITE_PREFIX[tag] ?? ''}/`
@@ -59,7 +62,7 @@ const sources = new Set<string>()
 for (const file of mdFiles(srcRoot)) {
   const rel = relative(srcRoot, file)
   sources.add(rel)
-  const out = withNotice(siteLinks(applyGlossary(applyGlossary(convert(readFileSync(file, 'utf8')), glossary), supplement)), rel)
+  const out = withNotice(siteLinks(applyGlossary(applyGlossary(applyGlossary(convert(readFileSync(file, 'utf8')), glossary), supplement), { ...supplement, phrases: pagePhrases[rel] ?? [] })), rel)
   const dst = join(root, 'zh-tw', rel)
   if (check) {
     if (!existsSync(dst) || readFileSync(dst, 'utf8') !== out) stale.push(rel)

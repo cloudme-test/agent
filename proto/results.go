@@ -427,6 +427,8 @@ func NewResult(k Kind) (any, error) {
 		return &EncDNSResult{}, nil
 	case KindTLS:
 		return &TLSCheckResult{}, nil
+	case KindAPI:
+		return &APIResult{}, nil
 	}
 	return nil, fmt.Errorf("proto: unknown kind %q", k)
 }

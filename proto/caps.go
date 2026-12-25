@@ -33,6 +33,8 @@ import (
 //	dot                    dot always; family of the host
 //	doq                    doq always; family of the host
 //	tls                    tls always; family of the host
+//	api                    api always; family of resolve_ip or of the URL host;
+//	                       http_version "3" adds http3
 func RequiredCapabilities(k Kind, ipVersion int, p Params) []Capability {
 	fam := 0
 	if ipVersion == 4 || ipVersion == 6 {
@@ -65,6 +67,8 @@ func RequiredCapabilities(k Kind, ipVersion int, p Params) []Capability {
 		set[CapDoQ] = true
 	case KindTLS:
 		set[CapTLS] = true
+	case KindAPI:
+		set[CapAPI] = true
 	}
 	switch v := p.(type) {
 	case *PingParams:
@@ -112,6 +116,15 @@ func RequiredCapabilities(k Kind, ipVersion int, p Params) []Capability {
 		famOf(v.Host)
 	case *TLSParams:
 		famOf(v.Host)
+	case *APIParams:
+		if v.ResolveIP != "" {
+			famOf(v.ResolveIP)
+		} else if u, err := url.Parse(v.URL); err == nil {
+			famOf(u.Hostname())
+		}
+		if v.HTTPVersion == "3" {
+			set[CapHTTP3] = true
+		}
 	}
 	switch fam {
 	case 4:

@@ -26,18 +26,18 @@ A verificação de TLS também é um tipo padrão. A partir da versão 1.3.0 do 
 ou deixe `tls` fora de `CMT_ALLOWED_KINDS`). Cada tarefa realiza no máximo seis handshakes TLS com o servidor indicado pelo usuário. A variante
 STARTTLS, que se comunica com servidores de e-mail, é executada apenas nos nossos nós oficiais e nunca no seu.
 
-## Adesão e período de avaliação {#joining-and-the-trial}
+## Adesão e fase experimental {#trial}
 
 - Nas verificações automáticas, o sistema identifica o tipo de rede (de data center, residencial ou móvel) e verifica se a saída para a internet usa VPNs ou proxies (nesses casos, os testes não medem a
   rede local). Saídas suspeitas passam por análise manual. O sistema aplica o limite de um nó por IPv4 público (exceto endereços IP de redes móveis, veja abaixo), com contagem por /64 no IPv6, e verifica o relógio e os recursos do nó.
-- Na avaliação de 1 hora (contada a partir da primeira vez que o nó fica online), o nó só executa tarefas de comparação, cujos resultados não são exibidos aos
+- Na fase experimental de 1 hora (contada a partir da primeira vez que o nó fica online), o nó só executa tarefas de comparação, cujos resultados não são exibidos aos
   usuários. Esses resultados são comparados com os de nós confiáveis nas proximidades enquanto o sistema avalia a disponibilidade, a taxa de sucesso, a precisão do relógio e os resultados das verificações.
   Em seguida, o sistema analisa automaticamente o desempenho do nó.
   - **Aprovado** — o nó entra em operação e começa seu período de observação (veja abaixo).
   - **Ainda não há resultados suficientes** — o nó continua coletando resultados, e o sistema volta a avaliá-lo em intervalos de alguns minutos, por até 6 horas
     a partir do início da tentativa atual. Se, ao fim desse prazo, os resultados ainda forem insuficientes, um administrador fará a análise.
   - **Há algo a corrigir** — a disponibilidade do nó foi baixa demais, muitos testes falharam ou o relógio está fora de sincronia. O nó
-    repete a avaliação (até 3 tentativas no total), e enviamos um e-mail com os ajustes necessários. Mantenha o nó conectado, garanta que os testes possam
+    repete a fase experimental (até 3 tentativas no total), e enviamos um e-mail com os ajustes necessários. Mantenha o nó conectado, garanta que os testes possam
     ser concluídos com sucesso (use uma conexão estável e verifique se nenhum firewall ou filtro bloqueia o tráfego de saída de HTTP, DNS, TCPing e Ping) e mantenha o
     relógio sincronizado (ative o NTP). A nova tentativa começa na próxima conexão do nó, de modo que o tempo offline não consome tentativas. Se a
     última tentativa também falhar, um administrador analisa o nó.
@@ -54,17 +54,20 @@ STARTTLS, que se comunica com servidores de e-mail, é executada apenas nos noss
 - Quando são detectados resultados fabricados durante a observação, o nó é suspenso e perde os créditos retidos (os créditos são devolvidos se o
   recurso for deferido). Se for detectada uma localização fisicamente impossível (o que também pode ocorrer por erro na base de dados de geolocalização de IP),
   o nó é suspenso e seus créditos continuam retidos até que haja uma decisão sobre um recurso ou que um administrador decida o caso.
-- A contagem de novos nós por conta inclui os nós em avaliação, os que aguardam análise sem nunca terem entrado em operação e os que estão em observação, além dos
+
+## Limites de novos nós {#limits}
+
+- A contagem de novos nós por conta inclui os nós em fase experimental, os que aguardam análise sem nunca terem entrado em operação e os que estão em observação, além dos
   tokens de instalação ainda não usados. O limite é de 10 por vez e passa a 20 quando um dos seus nós conclui o período de observação (ou é
   aprovado por um administrador) e a conta não tem nenhum caso de fraude. Nos 30 dias seguintes à rejeição de um dos seus nós por
   resultados fabricados ou localização impossível, à reprovação de um deles no período de observação ou à abertura de um caso de fraude contra a conta, o
-  limite é de 1. Nesse intervalo, um novo nó que passar na avaliação ainda será encaminhado para análise manual.
+  limite é de 1. Nesse intervalo, um novo nó que for aprovado na fase experimental ainda será encaminhado para análise manual.
 - Quando muitos nós de um mesmo local entram em operação automaticamente, os próximos passam por análise manual. Atualmente, isso acontece após a entrada em operação automática de 2 nós do mesmo
   bloco IPv4 /24 (/48 para nós que usam apenas IPv6) em um intervalo de 7 dias ou de 10 nós de uma mesma rede de data center (ASN) em um intervalo de um dia.
 
-Os valores desta seção estão em vigor e podem mudar.
+Os valores desta seção e da anterior estão em vigor e podem mudar.
 
-## Nós em celulares Android
+## Nós em celulares Android {#android-phone-nodes}
 
 Um celular Android com acesso root pode funcionar como nó (veja como [instalar um nó](./install)) e
 contribuir com medições de redes móveis. Esses nós também seguem as regras abaixo.
@@ -74,7 +77,7 @@ contribuir com medições de redes móveis. Esses nós também seguem as regras 
   pelo celular para se conectar. O fator é de 1× para data center, 1,5× para banda larga residencial e 2×
   para rede móvel. O filtro "Rede móvel" usa o mesmo tipo. A rede informada pelo celular (dados móveis ou
   Wi-Fi) e o uso de um emulador não influenciam o cálculo dos créditos nem a seleção de nós. A rede
-  informada aparece como observação em "Meus nós", na área de membros. Se o celular passar para outra rede
+  informada aparece como observação em "Meus nós", na área Minha conta. Se o celular passar para outra rede
   (por exemplo, da banda larga residencial para os dados móveis), o tipo do nó passa a seguir o novo
   endereço IP.
 - O nome do nó de um celular indica o local e o tipo "Celular", sem incluir a operadora. Quando a rede ou a
@@ -90,7 +93,7 @@ contribuir com medições de redes móveis. Esses nós também seguem as regras 
   endereço em nenhuma rede. Os créditos continuam a ser distribuídos por bloco IPv4 /24, como nos demais
   nós.
 - Se a rede do celular for de um data center (o ASN pertence a essa classe), o nó é reprovado
-  automaticamente no período de avaliação (`platform_mismatch`). Os nós da comunidade não podem ser
+  automaticamente na fase experimental (`platform_mismatch`). Os nós da comunidade não podem ser
   executados no Android para x86_64 (amd64), usado em emuladores.
 - Depois que o nó entra em operação, se o celular mudar de local, o nó só é encaminhado para análise quando
   o novo endereço IP corresponder a outro local segundo as regras de precificação (outra província na China
@@ -103,10 +106,10 @@ contribuir com medições de redes móveis. Esses nós também seguem as regras 
 
 ## Verificação {#verification}
 
-O sistema envia tarefas de verificação de tempos em tempos, com mais frequência durante a avaliação e o período de observação. Os nós não conseguem
-distingui-las das tarefas normais. Após a avaliação, uma parte das tarefas reais também é executada por nós confiáveis nas proximidades para comparação.
+O sistema envia tarefas de verificação de tempos em tempos, com mais frequência durante a fase experimental e o período de observação. Os nós não conseguem
+distingui-las das tarefas normais. Após a fase experimental, uma parte das tarefas reais também é executada por nós confiáveis nas proximidades para comparação.
 Penalidades automáticas exigem evidências claras (por exemplo, conteúdo HTTPS alterado). Os demais casos são analisados por uma pessoa. Se a
-pontuação de confiabilidade de um nó cair demais, ele é pausado e passa por uma nova avaliação depois de se recuperar.
+pontuação de confiabilidade de um nó cair demais, ele é pausado e passa por uma nova fase experimental depois de se recuperar.
 
 ## Suas obrigações ao hospedar um nó {#your-duties-as-a-host}
 
@@ -115,7 +118,7 @@ Ao hospedar um nó, você aceita os termos de serviço do site. As obrigações 
 - As tarefas que seu nó recebe e os respectivos dados de teste (os alvos e parâmetros das tarefas, o conteúdo das requisições e as medições) só podem ser usados para
   executar essas tarefas. **Não divulgue esse material** (publicando, repassando ou guardando cópias e compartilhando-as) e **não
   o adultere** (mudando a forma como o nó faz as medições, falsificando resultados ou modificando-os).
-- Se você descumprir essas obrigações, perde a permissão para hospedar nós (seus nós são desativados ou sua conta é banida). Se nossas
+- Se você descumprir essas obrigações, perde a permissão para hospedar nós (seus nós são desativados ou sua conta é suspensa). Se nossas
   verificações confirmarem fraude, os créditos correspondentes também são retirados (todos os créditos ganhos desde 30 dias antes da abertura do
   caso, conforme os termos de serviço).
 
@@ -129,7 +132,8 @@ vigentes são exibidas na área Minha conta. Os testes que você inicia e os tes
 
 ## Privacidade {#privacy}
 
-Só você e os administradores podem ver o endereço IP do seu nó. O site, a API e os links de compartilhamento nunca exibem os endereços IP dos nós.
+Só você e os administradores podem ver o endereço IP do seu nó: ele aparece em "Meus nós", em Minha conta, e na API com uma chave sua que tenha o escopo
+"Gerenciar nós". Ninguém mais o vê, nem no site, nem na API, nem nos links de compartilhamento.
 
 Quando seu nó aceita apenas alguns tipos de teste, a lista pública de nós (no site e pela API, sempre sem endereços IP) mostra os tipos que você marcou na área Minha conta. Durante o período de observação, são exibidos apenas HTTP, DNS, TCPing e Ping.
 

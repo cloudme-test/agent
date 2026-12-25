@@ -122,10 +122,9 @@ func TestHTTP3LargeBody(t *testing.T) {
 // resolved and checked again; the final body arrives.
 func TestHTTP3RedirectChain(t *testing.T) {
 	ca := testcert.NewCA(t)
-	var port uint16
-	port = h3Server(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	port := h3Server(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
-			http.Redirect(w, r, fmt.Sprintf("https://site.test:%d/next", port), http.StatusFound)
+			http.Redirect(w, r, "/next", http.StatusFound)
 			return
 		}
 		fmt.Fprint(w, page)

@@ -6,7 +6,7 @@
 
 **¿Los motores de búsqueda indexan las pruebas?** No. Las páginas de resultados incluyen `noindex` y solo se pueden abrir mediante su enlace.
 
-**¿Cómo pruebo IPv6?** Ping, traceroute y MTR usan IPv4 de forma predeterminada. Elige IPv6 en los parámetros o usa «Preparación para IPv6».
+**¿Cómo pruebo IPv6?** Ping, traceroute y MTR usan IPv4 de forma predeterminada. Elige IPv6 en los parámetros o usa la herramienta «IPv6».
 
 **Se me agotó la cuota.** Espera a que se reinicie la ventana o usa créditos para pruebas. Si operas un nodo, obtienes créditos.
 

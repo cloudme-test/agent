@@ -1,9 +1,9 @@
 # Rules and rewards
 
-## What runs
+## What runs {#what-runs}
 
 The node runs website speed, PING, TCPing, DNS, encrypted DNS (DoH, DoT), TLS checks, traceroute, MTR and similar tests against
-targets chosen by users. You can limit its traffic, active hours and test types in the member center. **To earn credits
+targets chosen by users. You can limit its traffic, working hours and test types in My account. **To earn credits
 and be approved automatically, allow HTTP, DNS and TCPing tests**; a node that blocks any of them earns nothing and can
 only be approved by hand.
 
@@ -18,7 +18,7 @@ Test types come in three classes:
   parameters, such as requests that carry credentials, are sent there task by task.
 
 Encrypted DNS (DoH and DoT) is a default type: from agent 1.2.0 your node runs it unless you restricted the test types.
-To switch it off, untick DoH and DoT under "My nodes" in the member center (or, in the node's local settings, list the
+To switch it off, untick DoH and DoT under "My nodes" in My account (or, in the node's local settings, list the
 types you allow in `CMT_ALLOWED_KINDS` without `doh` and `dot`). It is not one of the types required for credits and
 automatic approval.
 
@@ -26,7 +26,7 @@ The TLS check is a default type too: from agent 1.3.0 your node runs it unless y
 or leave `tls` out of `CMT_ALLOWED_KINDS`). A task makes at most six TLS handshakes with the server the user names. Its
 STARTTLS variant, which talks to mail servers, runs on our official nodes only, never on yours.
 
-## Joining and the trial
+## Joining and the trial {#trial}
 
 - Automatic checks: network type (data center, home, mobile); exits are checked for VPNs and proxies (they do not measure the
   local network) and suspicious ones go to manual review; one node per public IPv4 (addresses of a mobile network aside, see below), IPv6 counted per /64; clock and capabilities.
@@ -42,7 +42,7 @@ STARTTLS variant, which talks to mail servers, runs on our official nodes only, 
     clock synced (turn on NTP). A new try starts when the node next connects, so time offline does not use up tries. If the
     last try fails too, an administrator reviews the node.
   - **Rejected**: fabricated results, a location that is physically impossible, or a second node of yours on the same IPv6
-    /64 (installed twice). The node is suspended; you can appeal in the member center.
+    /64 (installed twice). The node is suspended; you can appeal in My account.
   - **Manual review**: anything unclear, such as results that look suspicious but are not conclusive, and the limits below.
 - Watch period (currently at least 1 hour): a node that went live automatically runs real tasks and earns credits, but
   - it gets more verification tasks than other nodes;
@@ -54,6 +54,9 @@ STARTTLS variant, which talks to mail servers, runs on our official nodes only, 
 - When the watch finds fabricated results, the node is suspended and its held credits are forfeited (an approved appeal
   returns them). When it finds a location that is physically impossible (a wrong IP location database can cause this too),
   the node is suspended but its credits stay held until an appeal or an administrator decides.
+
+## Limits on new nodes {#limits}
+
 - New nodes per account: nodes on trial, waiting for review without ever having gone live, or in their watch period, plus
   unused install tokens, are limited to 10 at a time; to 20 once one of your nodes has finished its watch period (or was
   approved by an administrator) and the account has no cheating case. For 30 days after a node of yours was rejected for
@@ -62,9 +65,9 @@ STARTTLS variant, which talks to mail servers, runs on our official nodes only, 
 - When many nodes from one place go live automatically, the next ones go to manual review: currently once 2 nodes from one
   IPv4 /24 (/48 for IPv6-only nodes) have done so within 7 days, or 10 nodes on one data-center network (ASN) within a day.
 
-The numbers in this section are the current values and may change.
+The numbers in this section and the one above are the current values and may change.
 
-## Android phone nodes
+## Android phone nodes {#android-phone-nodes}
 
 A rooted Android phone can be a node (see [install a node](./install)); phones add measurements from mobile networks.
 These rules apply to them in addition:
@@ -73,7 +76,7 @@ These rules apply to them in addition:
   mobile network) depends only on the class of the network (ASN) of the IP address the phone connects from: data
   center 1×, home broadband 1.5×, mobile network 2×; the "mobile network" filter uses the same type. What the phone
   reports about its network (mobile data or Wi-Fi), and whether it is an emulator, play no part in rates or picks;
-  "My nodes" in the member center shows the reported network as a note. When a phone moves to another network (from
+  "My nodes" in My account shows the reported network as a note. When a phone moves to another network (from
   home broadband to mobile data, say), its type follows the address.
 - A phone's node name gives its place and the type "Phone", without the carrier: a change of network or carrier
   neither renames nor renumbers it. The carrier it is on now is shown with the node.
@@ -91,37 +94,38 @@ These rules apply to them in addition:
   carrier and network details follow the network it connects over, and its place shown stays.
 - Traffic: at most 2 GB a month by default, which you can change in "My nodes" up to 30 GB; no daily limit by default.
 
-## Verification
+## Verification {#verification}
 
 The system sends verification tasks from time to time, more often during the trial and the watch period; nodes cannot tell
 them from normal tasks. After the trial, a share of real tasks is also run by trusted nodes nearby for comparison.
 Automatic penalties need clear evidence (for example changed HTTPS content); anything else goes to a human. A node whose
 reliability score drops too low is paused and runs the trial again after it recovers.
 
-## Your duties as a host
+## Your duties as a host {#your-duties-as-a-host}
 
 Hosting a node means you accept the website's terms of service. What they ask of hosts, in short:
 
 - The tasks your node receives and their test data (the targets and parameters of the tasks, request contents, measurements) are only for
   running those tasks: **do not disclose them** (publish them, pass them on, or keep copies and share them) and **do not
   tamper with them** (change how the node measures, or fake or alter results).
-- If you do, you lose your eligibility to host nodes (your nodes are disabled, or your account is banned); where our
+- If you do, you lose your eligibility to host nodes (your nodes are disabled, or your account is suspended); where our
   checks confirm cheating, the credits concerned are also taken back (everything earned from 30 days before the case was
   opened; see the terms of service).
 
-## Rewards
+## Rewards {#rewards}
 
 Completed tasks earn test credits, which you can spend when your quota runs out; qualifying contributors get the "node
 contributor" plan (see [usage rules](../guide/limits)). Credits are booked every hour as pending and arrive automatically
 after 48 hours if verification passes during that time (a new node's credits from its watch period arrive once the watch
 ends); they expire 180 days after arriving, oldest first. The current
-rates are shown in the member center. Tests you start yourself and tests that pick your own node by name earn nothing.
+rates are shown in My account. Tests you start yourself and tests that pick your own node by name earn nothing.
 
-## Privacy
+## Privacy {#privacy}
 
-Only you and the administrators can see your node's IP. The website, the API and share links never show node IPs.
+Only you and the administrators can see your node's IP: "My nodes" in My account shows it, and so does the API to a key of yours with the scope
+"Manage nodes". Nobody else sees it, not on the website, through the API or in share links.
 
-The public node list (on the website and through the API, never with IPs) shows the test types your node takes whenever it does not take every type: the types you ticked in the member center, and during the watch period only HTTP, DNS, TCPing and ping.
+The public node list (on the website and through the API, never with IPs) shows the test types your node takes whenever it does not take every type: the types you ticked in My account, and during the watch period only HTTP, DNS, TCPing and ping.
 
 Your node does not test addresses in your LAN; traceroute and MTR show the hops on your side of the network as hidden; and
 when a DNS lookup through the node's own resolver gets an answer that points into your network (a private, loopback,

@@ -17,12 +17,16 @@ website footer and take precedence.
   mark when it is in the node's own network. When the TLS connection to the resolver does not verify (a device in the
   node's network may have answered it), only the certificates' validity is kept, never their subject, issuer or names;
   of a verified certificate we drop the addresses and names that only exist in a local network.
+<!-- api-check: on -->
+- **API checks**: only you can open their results. What you send and what servers answer is kept encrypted in our database, and only for a short time (see the table below).
+  A copy of the answer that is not encrypted also stays in an internal queue for up to 24 hours. For now, API checks run only on our official nodes.
+<!-- api-check: end -->
 - **Deleting an account**: email and other personal data are removed, past tests become anonymous, and results are kept
   until their normal expiry.
 - **Where data lives**: on our servers in several regions (Asia, North America, later Europe), replicated between them.
 - **Age**: you must be at least 16 to create an account; testing as a guest, without an account, is not affected. We may
   delete accounts created by people under 16.
-- **Cookies**: the site itself sets only five cookies: the sign-in cookie `__Host-cmt_session` (valid for up to 30
+- **Cookies**: the site itself sets only these cookies: the sign-in cookie `__Host-cmt_session` (valid for up to 30
   days, ended when you sign out), `__Host-cmt_fresh`, set with it when you sign in, which holds only its expiry time
   and the signature for this sign-in and lets our servers in another region recognise you right after you sign in (valid for 60 seconds,
   removed when you sign out), `__Host-cmt_oauth` for the Google sign-in flow (valid for 10 minutes), the language
@@ -32,15 +36,26 @@ website footer and take precedence.
   system), so that the site opens in that theme. It is set when you sign in, and when you open the site or change the
   theme while signed in; it is removed when your account has no theme saved and when you delete your account, and not
   when you sign out (valid for one year, readable by scripts on the page, not used for anything else).
+  Three more are for all our sites on cloud.me, such as Cloud.me BGP: `cm_theme` and `cm_lang` hold the theme and the
+  language you chose last and when you chose them (valid for one year, readable by scripts on the page; while you are
+  signed in, a newer choice is also saved to your account), and `cm_auth` says only that this browser may be signed in
+  (valid for up to 30 days, not readable by scripts on the page, removed when you sign out). While you sign in to such a
+  site with your account, or sign out of it, `__Host-cmt_sso` (30 minutes) or `__Host-cmt_sso_lo` (10 minutes) holds a
+  random value by which we find your request again.
   Cloudflare and its Turnstile human verification may set cookies for security, as described in Cloudflare's own
-  documentation. None of them are used for advertising or cross-site tracking. The docs site sets no cookies; it only
-  remembers your light or dark mode and search settings in your browser. To open the docs in your language, our server
+  documentation. None of them are used for advertising or cross-site tracking. The docs site
+  shows the theme you chose on the main site, and its own switch changes that same choice: it is kept in your browser and
+  in the cookie `cm_theme`. It sets no other cookies; your search settings are kept in your browser only. To open the docs in your language, our server
   reads the `cmt_lang` cookie and the languages your browser asks for (the `Accept-Language` header).
 
 | Data | Kept for |
 |---|---|
 | Guest tests | the period set for guests, at most 180 days |
 | Member tests | by membership tier, at most 180 days |
+| What you send in an API check | encrypted, until 24 hours after the test has ended | <!-- api-check: on -->
+| What servers answer to an API check, also the beginning of their text if you ask for it | encrypted, 7 days | <!-- api-check: on -->
+| Encrypted copies of both in the encrypted database backups | about 5–6 weeks longer | <!-- api-check: on -->
+| Domains you verify | until you remove them or delete your account; one that an administrator has suspended, until you delete your account | <!-- api-check: on -->
 | Raw monitor results | 30 days |
 | Monitor 5-minute and 1-hour summaries | 13 months |
 | Node health and verification results | 90 days |

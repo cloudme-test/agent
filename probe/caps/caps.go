@@ -84,6 +84,9 @@ func Detect(ctx context.Context, o Options) []proto.Capability {
 		// The DoQ probe needs quic-go too: the same builds have it, and like
 		// doh and dot the capability only says so.
 		out = append(out, proto.CapHTTP3, proto.CapDoQ)
+		// The API check is in the same builds, the server builds: router builds
+		// leave it out to stay small.
+		out = append(out, proto.CapAPI)
 	}
 	probes := o.DNSTCPProbe
 	if len(probes) == 0 {

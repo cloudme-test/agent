@@ -1,0 +1,621 @@
+{
+  "groups": [
+    {
+      "id": "tests",
+      "title": {
+        "en": "Tests",
+        "zh": "测试",
+        "ja": "テスト",
+        "ko": "테스트",
+        "es": "Pruebas",
+        "ru": "Тесты",
+        "pt-BR": "Testes"
+      },
+      "lead": {
+        "en": "Start a test, follow it live, read and export its results.",
+        "zh": "发起测试、实时查看、读取和导出结果。",
+        "ja": "テストの開始、ライブでの確認、結果の取得とエクスポート。",
+        "ko": "테스트를 시작하고, 실시간으로 확인하고, 결과를 읽고 내보냅니다.",
+        "es": "Inicia una prueba, síguela en directo, consulta sus resultados y expórtalos.",
+        "ru": "Запуск теста, просмотр в реальном времени, чтение и экспорт результатов.",
+        "pt-BR": "Inicie um teste, acompanhe-o ao vivo, leia e exporte os resultados."
+      },
+      "operations": [
+        "create-test",
+        "stream-test-events",
+        "get-test",
+        "export-test",
+        "list-tests",
+        "update-test",
+        "cancel-test",
+        "retry-test",
+        "list-encdns-resolvers"
+      ]
+    },
+    {
+      "id": "nodes",
+      "title": {
+        "en": "Nodes",
+        "zh": "节点",
+        "ja": "ノード",
+        "ko": "노드",
+        "es": "Nodos",
+        "ru": "Узлы",
+        "pt-BR": "Nós"
+      },
+      "lead": {
+        "en": "The public nodes a test can use, and your own nodes.",
+        "zh": "测试可以使用的公开节点，以及你自己的节点。",
+        "ja": "テストで使える公開ノードと、自分のノード。",
+        "ko": "테스트에 쓸 수 있는 공개 노드와 내 노드입니다.",
+        "es": "Los nodos públicos que puede usar una prueba y tus propios nodos.",
+        "ru": "Публичные узлы, доступные для тестов, и ваши собственные узлы.",
+        "pt-BR": "Os nós públicos que um teste pode usar e os seus próprios nós."
+      },
+      "operations": [
+        "list-nodes",
+        "list-my-nodes",
+        "create-node-token",
+        "update-my-node",
+        "get-my-node-districts"
+      ]
+    },
+    {
+      "id": "monitors",
+      "title": {
+        "en": "Monitors and alerts",
+        "zh": "监控与告警",
+        "ja": "監視とアラート",
+        "ko": "모니터와 경보",
+        "es": "Monitores y alertas",
+        "ru": "Мониторы и оповещения",
+        "pt-BR": "Monitores e alertas"
+      },
+      "lead": {
+        "en": "Tests on a schedule, their alerts, and the channels the alerts go to.",
+        "zh": "按计划运行的测试、它们的告警，以及接收告警的通知渠道。",
+        "ja": "定期実行するテストと、そのアラート、アラートの通知チャネル。",
+        "ko": "일정에 따라 실행되는 테스트, 그 경보, 그리고 경보를 받을 채널입니다.",
+        "es": "Pruebas programadas, sus alertas y los canales que las reciben.",
+        "ru": "Тесты по расписанию, оповещения по ним и каналы для оповещений.",
+        "pt-BR": "Testes agendados, seus alertas e os canais que os recebem."
+      },
+      "operations": [
+        "list-monitors",
+        "create-monitor",
+        "get-monitor",
+        "update-monitor",
+        "delete-monitor",
+        "list-monitor-runs",
+        "get-monitor-stats",
+        "get-monitor-tls-certs",
+        "accept-monitor-cert-baseline",
+        "create-maintenance-window",
+        "delete-maintenance-window",
+        "list-alerts",
+        "list-channels",
+        "create-channel",
+        "update-channel",
+        "delete-channel",
+        "send-channel-code",
+        "verify-channel",
+        "test-channel"
+      ]
+    },
+    {
+      "id": "account",
+      "title": {
+        "en": "Allowance and account",
+        "zh": "额度与账号",
+        "ja": "利用枠とアカウント",
+        "ko": "이용 한도와 계정",
+        "es": "Cuota y cuenta",
+        "ru": "Квота и аккаунт",
+        "pt-BR": "Cota e conta"
+      },
+      "lead": {
+        "en": "What is left of your allowance, your test credits and what belongs to your account.",
+        "zh": "剩余额度、测速积分，以及账号里的其他内容。",
+        "ja": "残りの利用枠、テストクレジット、アカウントに関する情報。",
+        "ko": "남은 이용 한도, 테스트 크레딧, 계정에 관한 정보입니다.",
+        "es": "Lo que queda de tu cuota, tus créditos para pruebas y los datos de tu cuenta.",
+        "ru": "Остаток квоты, кредиты на тесты и данные аккаунта.",
+        "pt-BR": "O que resta da sua cota, seus créditos de teste e os dados da sua conta."
+      },
+      "operations": [
+        "get-usage",
+        "list-credits",
+        "export-credits",
+        "get-contributor-level",
+        "get-referral",
+        "list-appeals",
+        "get-community-profile",
+        "list-domains"
+      ]
+    },
+    {
+      "id": "community",
+      "title": {
+        "en": "Community and site",
+        "zh": "社区与网站",
+        "ja": "コミュニティとサイト",
+        "ko": "커뮤니티와 사이트",
+        "es": "Comunidad y sitio",
+        "ru": "Сообщество и сайт",
+        "pt-BR": "Comunidade e site"
+      },
+      "lead": {
+        "en": "Where nodes are needed, the monthly reports, and the notices of the site.",
+        "zh": "哪些地方缺节点、社区月报，以及网站公告。",
+        "ja": "ノードが不足している場所、月次レポート、サイトのお知らせ。",
+        "ko": "노드가 필요한 지역, 월간 보고서, 사이트 공지입니다.",
+        "es": "Dónde faltan nodos, los informes mensuales y los avisos del sitio.",
+        "ru": "Где не хватает узлов, ежемесячные отчеты и объявления сайта.",
+        "pt-BR": "Onde faltam nós, os relatórios mensais e os avisos do site."
+      },
+      "operations": [
+        "community-gaps",
+        "community-gap-history",
+        "community-reports",
+        "community-report",
+        "community-ranking",
+        "community-honours",
+        "community-thanks",
+        "list-announcements",
+        "get-site"
+      ]
+    }
+  ],
+  "titles": {
+    "create-test": {
+      "en": "Start a test",
+      "zh": "发起测试",
+      "ja": "テストを開始する",
+      "ko": "테스트 시작",
+      "es": "Iniciar una prueba",
+      "ru": "Запустить тест",
+      "pt-BR": "Iniciar um teste"
+    },
+    "stream-test-events": {
+      "en": "Follow a test live",
+      "zh": "实时接收测试结果",
+      "ja": "テストをライブで受信する",
+      "ko": "테스트 결과 실시간 수신",
+      "es": "Seguir una prueba en directo",
+      "ru": "Следить за тестом в реальном времени",
+      "pt-BR": "Acompanhar um teste ao vivo"
+    },
+    "get-test": {
+      "en": "Get a test and its results",
+      "zh": "获取测试和结果",
+      "ja": "テストとその結果を取得する",
+      "ko": "테스트와 결과 가져오기",
+      "es": "Obtener una prueba y sus resultados",
+      "ru": "Получить тест и его результаты",
+      "pt-BR": "Obter um teste e seus resultados"
+    },
+    "export-test": {
+      "en": "Export the results",
+      "zh": "导出结果",
+      "ja": "結果をエクスポートする",
+      "ko": "결과 내보내기",
+      "es": "Exportar los resultados",
+      "ru": "Экспортировать результаты",
+      "pt-BR": "Exportar os resultados"
+    },
+    "list-tests": {
+      "en": "List your tests",
+      "zh": "列出你的测试",
+      "ja": "自分のテストを一覧表示する",
+      "ko": "내 테스트 목록",
+      "es": "Listar tus pruebas",
+      "ru": "Список ваших тестов",
+      "pt-BR": "Listar seus testes"
+    },
+    "update-test": {
+      "en": "Share or unshare a test",
+      "zh": "公开或取消公开测试",
+      "ja": "テストの共有を切り替える",
+      "ko": "테스트 공유 또는 공유 해제",
+      "es": "Compartir una prueba o dejar de compartirla",
+      "ru": "Открыть или закрыть доступ к тесту",
+      "pt-BR": "Compartilhar um teste ou deixar de compartilhá-lo"
+    },
+    "cancel-test": {
+      "en": "Stop a test",
+      "zh": "停止测试",
+      "ja": "テストを停止する",
+      "ko": "테스트 중지",
+      "es": "Detener una prueba",
+      "ru": "Остановить тест",
+      "pt-BR": "Parar um teste"
+    },
+    "retry-test": {
+      "en": "Retry the failed nodes of a test",
+      "zh": "重试测试中失败的节点",
+      "ja": "テストで失敗したノードを再試行する",
+      "ko": "테스트에서 실패한 노드 다시 시도",
+      "es": "Reintentar los nodos fallidos de una prueba",
+      "ru": "Повторить тест на узлах с ошибкой",
+      "pt-BR": "Tentar de novo os nós que falharam em um teste"
+    },
+    "list-encdns-resolvers": {
+      "en": "List the public DNS resolvers",
+      "zh": "列出公共 DNS 解析器",
+      "ja": "公開 DNS リゾルバーを一覧表示する",
+      "ko": "공개 DNS 리졸버 목록",
+      "es": "Listar los resolvedores DNS públicos",
+      "ru": "Список публичных DNS-резолверов",
+      "pt-BR": "Listar os resolvedores de DNS públicos"
+    },
+    "list-nodes": {
+      "en": "List the public nodes",
+      "zh": "列出公开节点",
+      "ja": "公開ノードを一覧表示する",
+      "ko": "공개 노드 목록",
+      "es": "Listar los nodos públicos",
+      "ru": "Список публичных узлов",
+      "pt-BR": "Listar os nós públicos"
+    },
+    "list-my-nodes": {
+      "en": "List your nodes",
+      "zh": "列出你的节点",
+      "ja": "自分のノードを一覧表示する",
+      "ko": "내 노드 목록",
+      "es": "Listar tus nodos",
+      "ru": "Список ваших узлов",
+      "pt-BR": "Listar seus nós"
+    },
+    "create-node-token": {
+      "en": "Get an install token",
+      "zh": "获取安装令牌",
+      "ja": "インストール用トークンを取得する",
+      "ko": "설치 토큰 받기",
+      "es": "Obtener un token de instalación",
+      "ru": "Получить токен установки",
+      "pt-BR": "Obter um token de instalação"
+    },
+    "update-my-node": {
+      "en": "Pause, resume or change a node",
+      "zh": "暂停、恢复或修改节点",
+      "ja": "ノードを一時停止、再開、変更する",
+      "ko": "노드 일시 중지, 재개 또는 변경",
+      "es": "Pausar, reanudar o cambiar un nodo",
+      "ru": "Приостановить, возобновить или изменить узел",
+      "pt-BR": "Pausar, retomar ou alterar um nó"
+    },
+    "get-my-node-districts": {
+      "en": "List the districts for a node",
+      "zh": "列出节点可选的细分地区",
+      "ja": "ノードに設定できる地区を一覧表示する",
+      "ko": "노드에 설정할 수 있는 세부 지역 목록",
+      "es": "Listar las zonas de un nodo",
+      "ru": "Список районов для узла",
+      "pt-BR": "Listar os distritos de um nó"
+    },
+    "list-monitors": {
+      "en": "List your monitors",
+      "zh": "列出你的监控",
+      "ja": "監視を一覧表示する",
+      "ko": "모니터 목록",
+      "es": "Listar tus monitores",
+      "ru": "Список ваших мониторов",
+      "pt-BR": "Listar seus monitores"
+    },
+    "create-monitor": {
+      "en": "Create a monitor",
+      "zh": "创建监控",
+      "ja": "監視を作成する",
+      "ko": "모니터 만들기",
+      "es": "Crear un monitor",
+      "ru": "Создать монитор",
+      "pt-BR": "Criar um monitor"
+    },
+    "get-monitor": {
+      "en": "Get a monitor",
+      "zh": "获取监控",
+      "ja": "監視を取得する",
+      "ko": "모니터 가져오기",
+      "es": "Obtener un monitor",
+      "ru": "Получить монитор",
+      "pt-BR": "Obter um monitor"
+    },
+    "update-monitor": {
+      "en": "Replace, pause or resume a monitor",
+      "zh": "修改、暂停或恢复监控",
+      "ja": "監視を変更、一時停止、再開する",
+      "ko": "모니터 변경, 일시 중지 또는 재개",
+      "es": "Cambiar, pausar o reanudar un monitor",
+      "ru": "Изменить, приостановить или возобновить монитор",
+      "pt-BR": "Alterar, pausar ou retomar um monitor"
+    },
+    "delete-monitor": {
+      "en": "Delete a monitor",
+      "zh": "删除监控",
+      "ja": "監視を削除する",
+      "ko": "모니터 삭제",
+      "es": "Eliminar un monitor",
+      "ru": "Удалить монитор",
+      "pt-BR": "Excluir um monitor"
+    },
+    "list-monitor-runs": {
+      "en": "List the runs of a monitor",
+      "zh": "列出监控的运行记录",
+      "ja": "監視の実行履歴を一覧表示する",
+      "ko": "모니터 실행 목록",
+      "es": "Listar las ejecuciones de un monitor",
+      "ru": "Список запусков монитора",
+      "pt-BR": "Listar as execuções de um monitor"
+    },
+    "get-monitor-stats": {
+      "en": "Get availability and latency",
+      "zh": "获取可用率和延迟",
+      "ja": "可用率と遅延を取得する",
+      "ko": "가용률과 지연 시간 가져오기",
+      "es": "Obtener la disponibilidad y la latencia",
+      "ru": "Получить доступность и задержку",
+      "pt-BR": "Obter a disponibilidade e a latência"
+    },
+    "get-monitor-tls-certs": {
+      "en": "Get the certificates a monitor sees",
+      "zh": "获取监控看到的证书",
+      "ja": "監視が受け取った証明書を取得する",
+      "ko": "모니터가 받은 인증서 가져오기",
+      "es": "Obtener los certificados que ve un monitor",
+      "ru": "Получить сертификаты, которые видит монитор",
+      "pt-BR": "Obter os certificados que um monitor vê"
+    },
+    "accept-monitor-cert-baseline": {
+      "en": "Accept the current certificates",
+      "zh": "接受当前证书",
+      "ja": "現在の証明書を受け入れる",
+      "ko": "현재 인증서 수락",
+      "es": "Aceptar los certificados actuales",
+      "ru": "Принять текущие сертификаты",
+      "pt-BR": "Aceitar os certificados atuais"
+    },
+    "create-maintenance-window": {
+      "en": "Add a maintenance window",
+      "zh": "添加维护时段",
+      "ja": "メンテナンス時間帯を追加する",
+      "ko": "유지보수 기간 추가",
+      "es": "Añadir una ventana de mantenimiento",
+      "ru": "Добавить окно обслуживания",
+      "pt-BR": "Adicionar uma janela de manutenção"
+    },
+    "delete-maintenance-window": {
+      "en": "Delete a maintenance window",
+      "zh": "删除维护时段",
+      "ja": "メンテナンス時間帯を削除する",
+      "ko": "유지보수 기간 삭제",
+      "es": "Eliminar una ventana de mantenimiento",
+      "ru": "Удалить окно обслуживания",
+      "pt-BR": "Excluir uma janela de manutenção"
+    },
+    "list-alerts": {
+      "en": "List the alerts",
+      "zh": "列出告警",
+      "ja": "アラートを一覧表示する",
+      "ko": "경보 목록",
+      "es": "Listar las alertas",
+      "ru": "Список оповещений",
+      "pt-BR": "Listar os alertas"
+    },
+    "list-channels": {
+      "en": "List the notification channels",
+      "zh": "列出通知渠道",
+      "ja": "通知チャネルを一覧表示する",
+      "ko": "알림 채널 목록",
+      "es": "Listar los canales de notificación",
+      "ru": "Список каналов уведомлений",
+      "pt-BR": "Listar os canais de notificação"
+    },
+    "create-channel": {
+      "en": "Add a notification channel",
+      "zh": "添加通知渠道",
+      "ja": "通知チャネルを追加する",
+      "ko": "알림 채널 추가",
+      "es": "Añadir un canal de notificación",
+      "ru": "Добавить канал уведомлений",
+      "pt-BR": "Adicionar um canal de notificação"
+    },
+    "update-channel": {
+      "en": "Change a notification channel",
+      "zh": "修改通知渠道",
+      "ja": "通知チャネルを変更する",
+      "ko": "알림 채널 변경",
+      "es": "Cambiar un canal de notificación",
+      "ru": "Изменить канал уведомлений",
+      "pt-BR": "Alterar um canal de notificação"
+    },
+    "delete-channel": {
+      "en": "Delete a notification channel",
+      "zh": "删除通知渠道",
+      "ja": "通知チャネルを削除する",
+      "ko": "알림 채널 삭제",
+      "es": "Eliminar un canal de notificación",
+      "ru": "Удалить канал уведомлений",
+      "pt-BR": "Excluir um canal de notificação"
+    },
+    "send-channel-code": {
+      "en": "Send a new verification code",
+      "zh": "重新发送验证码",
+      "ja": "確認コードを再送信する",
+      "ko": "인증 코드 다시 보내기",
+      "es": "Enviar un nuevo código de verificación",
+      "ru": "Отправить новый код подтверждения",
+      "pt-BR": "Enviar um novo código de verificação"
+    },
+    "verify-channel": {
+      "en": "Verify an email channel",
+      "zh": "验证邮箱渠道",
+      "ja": "メールの通知チャネルを確認する",
+      "ko": "이메일 채널 인증",
+      "es": "Verificar un canal de correo",
+      "ru": "Подтвердить канал электронной почты",
+      "pt-BR": "Verificar um canal de e-mail"
+    },
+    "test-channel": {
+      "en": "Send a test notification",
+      "zh": "发送测试通知",
+      "ja": "テスト通知を送信する",
+      "ko": "테스트 알림 보내기",
+      "es": "Enviar una notificación de prueba",
+      "ru": "Отправить тестовое уведомление",
+      "pt-BR": "Enviar uma notificação de teste"
+    },
+    "get-usage": {
+      "en": "Get your allowance",
+      "zh": "获取额度",
+      "ja": "利用枠を取得する",
+      "ko": "이용 한도 가져오기",
+      "es": "Obtener tu cuota",
+      "ru": "Получить квоту",
+      "pt-BR": "Obter sua cota"
+    },
+    "list-credits": {
+      "en": "List your test credits",
+      "zh": "列出测速积分",
+      "ja": "テストクレジットを一覧表示する",
+      "ko": "테스트 크레딧 목록",
+      "es": "Listar tus créditos para pruebas",
+      "ru": "Список кредитов на тесты",
+      "pt-BR": "Listar seus créditos de teste"
+    },
+    "export-credits": {
+      "en": "Export your test credits",
+      "zh": "导出测速积分",
+      "ja": "テストクレジットをエクスポートする",
+      "ko": "테스트 크레딧 내보내기",
+      "es": "Exportar tus créditos para pruebas",
+      "ru": "Экспортировать кредиты на тесты",
+      "pt-BR": "Exportar seus créditos de teste"
+    },
+    "get-contributor-level": {
+      "en": "Get your contributor level",
+      "zh": "获取贡献者等级",
+      "ja": "ノード提供者レベルを取得する",
+      "ko": "노드 기여자 레벨 가져오기",
+      "es": "Obtener tu nivel de colaborador",
+      "ru": "Получить уровень оператора узла",
+      "pt-BR": "Obter seu nível de colaborador"
+    },
+    "get-referral": {
+      "en": "Get your invitation link",
+      "zh": "获取邀请链接",
+      "ja": "招待リンクを取得する",
+      "ko": "초대 링크 가져오기",
+      "es": "Obtener tu enlace de invitación",
+      "ru": "Получить ссылку-приглашение",
+      "pt-BR": "Obter seu link de convite"
+    },
+    "list-appeals": {
+      "en": "List your appeals",
+      "zh": "列出你的申诉",
+      "ja": "異議申し立てを一覧表示する",
+      "ko": "이의 신청 목록",
+      "es": "Listar tus apelaciones",
+      "ru": "Список ваших апелляций",
+      "pt-BR": "Listar seus recursos"
+    },
+    "get-community-profile": {
+      "en": "Get how you appear in the community",
+      "zh": "获取社区展示设置",
+      "ja": "コミュニティでの公開設定を取得する",
+      "ko": "커뮤니티 공개 설정 가져오기",
+      "es": "Obtener tus ajustes de visibilidad en la comunidad",
+      "ru": "Получить настройки видимости в сообществе",
+      "pt-BR": "Obter suas configurações de visibilidade na comunidade"
+    },
+    "community-gaps": {
+      "en": "Get where nodes are needed",
+      "zh": "获取节点缺口",
+      "ja": "ノードが不足している場所を取得する",
+      "ko": "노드가 필요한 지역 가져오기",
+      "es": "Obtener dónde faltan nodos",
+      "ru": "Получить места, где не хватает узлов",
+      "pt-BR": "Obter onde faltam nós"
+    },
+    "community-gap-history": {
+      "en": "Get the history of a place",
+      "zh": "获取某地的缺口历史",
+      "ja": "ある場所の履歴を取得する",
+      "ko": "한 지역의 기록 가져오기",
+      "es": "Obtener el historial de un lugar",
+      "ru": "Получить историю места",
+      "pt-BR": "Obter o histórico de um local"
+    },
+    "community-reports": {
+      "en": "List the monthly reports",
+      "zh": "列出社区月报",
+      "ja": "月次レポートを一覧表示する",
+      "ko": "월간 보고서 목록",
+      "es": "Listar los informes mensuales",
+      "ru": "Список ежемесячных отчетов",
+      "pt-BR": "Listar os relatórios mensais"
+    },
+    "community-report": {
+      "en": "Get a monthly report",
+      "zh": "获取社区月报",
+      "ja": "月次レポートを取得する",
+      "ko": "월간 보고서 가져오기",
+      "es": "Obtener un informe mensual",
+      "ru": "Получить ежемесячный отчет",
+      "pt-BR": "Obter um relatório mensal"
+    },
+    "community-ranking": {
+      "en": "Get the community ranking",
+      "zh": "获取社区排行",
+      "ja": "コミュニティランキングを取得する",
+      "ko": "커뮤니티 순위 가져오기",
+      "es": "Obtener la clasificación de la comunidad",
+      "ru": "Получить рейтинг сообщества",
+      "pt-BR": "Obter o ranking da comunidade"
+    },
+    "community-honours": {
+      "en": "Get the hosts of high levels",
+      "zh": "获取高等级贡献者",
+      "ja": "高レベルのノード提供者を取得する",
+      "ko": "높은 레벨의 기여자 가져오기",
+      "es": "Obtener los colaboradores de niveles altos",
+      "ru": "Получить операторов высоких уровней",
+      "pt-BR": "Obter os colaboradores de níveis altos"
+    },
+    "community-thanks": {
+      "en": "Get the thanked hosts and rewards",
+      "zh": "获取感谢名单和奖励",
+      "ja": "謝辞の一覧と報酬を取得する",
+      "ko": "감사 명단과 보상 가져오기",
+      "es": "Obtener los agradecimientos y las recompensas",
+      "ru": "Получить благодарности и награды",
+      "pt-BR": "Obter os agradecimentos e as recompensas"
+    },
+    "list-announcements": {
+      "en": "List the site notices",
+      "zh": "列出网站公告",
+      "ja": "サイトのお知らせを一覧表示する",
+      "ko": "사이트 공지 목록",
+      "es": "Listar los avisos del sitio",
+      "ru": "Список объявлений сайта",
+      "pt-BR": "Listar os avisos do site"
+    },
+    "get-site": {
+      "en": "Get the site settings",
+      "zh": "获取网站设置",
+      "ja": "サイトの設定を取得する",
+      "ko": "사이트 설정 가져오기",
+      "es": "Obtener los ajustes del sitio",
+      "ru": "Получить настройки сайта",
+      "pt-BR": "Obter as configurações do site"
+    },
+    "list-domains": {
+      "en": "List your domains",
+      "zh": "列出你的域名",
+      "ja": "自分のドメインを一覧表示する",
+      "ko": "내 도메인 목록",
+      "es": "Listar tus dominios",
+      "ru": "Список ваших доменов",
+      "pt-BR": "Listar seus domínios"
+    }
+  }
+}

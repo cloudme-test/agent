@@ -12,11 +12,11 @@ hero:
       text: Open API
       link: ./api/
     - theme: alt
-      text: Run a node
+      text: Contribute a node
       link: ./nodes/install
 features:
   - title: Many test types
-    details: HTTP, PING, TCPing, continuous PING, DNS, encrypted DNS (DoH, DoT), traceroute, MTR, CDN, hijacking and pollution checks, IPv6 readiness.
+    details: HTTP, ping, TCPing, continuous ping, DNS, encrypted DNS (DoH, DoT), traceroute, MTR, CDN, hijack check, IPv6 readiness, resolver comparison, TLS check.
   - title: Node addresses stay private
     details: The website, the open API and shared links never show node IPs.
   - title: Open API

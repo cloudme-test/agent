@@ -1,24 +1,64 @@
+---
+outline: 2
+---
 # Instalar un nodo
 
-Regístrate en [www.cloud.me](https://www.cloud.me/), verifica tu correo electrónico, abre «Aportar un nodo» en el área de miembros,
-lee y acepta las [reglas de los nodos](./rules) y obtén un **token de instalación de un solo uso**. El token es válido durante 24 horas
-y solo se puede usar una vez. Los scripts de instalación (Linux, OpenWrt, Merlin) lo eliminan de la configuración tras la primera
-conexión del nodo. Si el script deja de esperar antes de que el nodo se conecte, te indica dónde sigue guardado el token y cómo eliminarlo.
-Si introduces el token directamente en la configuración (paquetes deb / rpm o página de LuCI), permanece guardado hasta que lo elimines.
-En las secciones siguientes se indica dónde se guarda y cómo eliminarlo.
+[Obtener un token de instalación](https://www.cloud.me/es/account/contribute){.cmt-get-token}
 
-## Linux (systemd) {#linux-systemd}
+Regístrate en [www.cloud.me](https://www.cloud.me/es/), verifica tu correo electrónico, abre «Aportar un nodo» en Mi cuenta,
+lee y acepta las [reglas de los nodos](./rules) y obtén un **token de instalación de un solo uso**. El token es válido durante 24 horas
+y solo se puede usar una vez. Ponlo en lugar de `YOUR_TOKEN` en los comandos de abajo.
+
+<!-- open-source: on -->
+El software para nodos es de código abierto: [github.com/cloudme-test/agent](https://github.com/cloudme-test/agent).
+<!-- open-source: end -->
+
+## Elige el método para tu dispositivo {#choose}
+
+| Tu dispositivo | Cómo instalarlo |
+|---|---|
+| Linux con systemd | [Un solo comando](#linux) |
+| Linux, si prefieres apt o dnf | [Paquete deb o rpm](#packages) |
+| Equipo con Docker | [docker run](#docker) o [Docker Compose](#compose) |
+| Equipo con Podman | [Con root](#podman) o [sin root](#podman-rootless) |
+| Router con OpenWrt o ImmortalWrt | [Script de instalación](#openwrt) |
+| Router ASUS con Asuswrt-Merlin | [Script de instalación](#merlin) |
+| Teléfono Android con root | [Módulo](#android) |
+
+Los scripts de instalación (Linux, OpenWrt, Merlin) eliminan el token de la configuración tras la primera conexión del nodo. Si el script
+deja de esperar antes de que el nodo se conecte, te indica dónde sigue guardado el token y cómo eliminarlo. Un token que hayas introducido tú
+(paquetes, contenedores, página de LuCI) permanece guardado hasta que lo elimines: cada método de abajo incluye ese paso.
+
+## Linux (systemd) {#linux}
+
+Necesitas acceso como root y un sistema con systemd. El agente se ejecuta con su propio usuario `cloudme-test`, con `CAP_NET_RAW` como
+único privilegio, y [se actualiza automáticamente](./upgrades) mediante paquetes firmados.
+
+### Instalar {#linux-install}
 
 ```sh
 curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --token YOUR_TOKEN
 ```
 
-Necesitas acceso como root y un sistema con systemd. El agente se ejecuta con su propio usuario `cloudme-test`, con `CAP_NET_RAW` como
-único privilegio, y se actualiza automáticamente mediante paquetes firmados. Para desinstalarlo, ejecuta el siguiente comando.
+### Comprobar {#linux-check}
+
+El script te avisa cuando el nodo se ha conectado. Más adelante, `cloudme-test-agent status` muestra `"connected": true` si el nodo está en
+línea, y `sudo journalctl -u cloudme-test` muestra el registro.
+
+### Eliminar el token {#linux-token}
+
+Lo hace el script. Si dejó de esperar antes de que el nodo se conectara, vuelve a ejecutar el comando de instalación sin `--token YOUR_TOKEN`
+cuando el nodo esté en línea.
+
+### Desinstalar {#linux-uninstall}
+
+Se eliminan todos los archivos, incluida la identidad del nodo.
 
 ```sh
 curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --uninstall
 ```
+
+### Dónde están los archivos {#linux-files}
 
 Los archivos se guardan en las mismas ubicaciones con el script y con los paquetes.
 
@@ -29,9 +69,11 @@ Los archivos se guardan en las mismas ubicaciones con el script y con los paquet
   archivos de `/var/lib` debe montarse sin `noexec`. Si se monta con esa opción, fallarán todas las actualizaciones.
 - `/run/cloudme-test/status.json` contiene el estado actual.
 
-### Repositorios de paquetes (deb / rpm) {#package-repositories-deb-rpm}
+## Paquetes deb / rpm {#packages}
 
-Puedes instalar los paquetes como alternativa. Elige un solo método de instalación, ya sea con el script de una sola línea que se muestra arriba o con los paquetes.
+Usa los paquetes o el script de arriba, no ambos.
+
+### Instalar {#packages-install}
 
 Debian / Ubuntu:
 
@@ -49,20 +91,50 @@ sudo curl -fsSL -o /etc/yum.repos.d/cloudme-test.repo https://www.cloud.me/dl/rp
 sudo dnf install cloudme-test-agent
 ```
 
-Después, añade el token a `/etc/cloudme-test/agent.conf` en una línea con el formato `CMT_TOKEN=YOUR_TOKEN` y ejecuta
-`sudo systemctl restart cloudme-test` (el paquete habilita e inicia el servicio, que se queda a la espera si falta el token).
-La línea permanece en el archivo hasta que la elimines. Cuando el nodo aparezca en «Mis nodos» en el área de miembros, bórrala con
-`sudo sed -i '/^CMT_TOKEN=/d' /etc/cloudme-test/agent.conf`.
+Después, añade el token y reinicia el servicio (el paquete ya lo ha iniciado y, sin token, se queda a la espera):
 
-Si instalas el agente mediante un paquete, también se actualiza automáticamente y comprueba las firmas. Descarga las nuevas versiones
-en `/var/lib/cloudme-test/bin` y las ejecuta desde allí, sin usar apt / dnf. En este caso también debes montar `/var/lib` sin `noexec`. Una
-actualización del paquete con apt / dnf sustituye `/usr/bin/cloudme-test-agent`. El agente inicia la más reciente de las dos versiones.
+```sh
+echo 'CMT_TOKEN=YOUR_TOKEN' | sudo tee -a /etc/cloudme-test/agent.conf >/dev/null
+sudo systemctl restart cloudme-test
+```
+
+### Comprobar {#packages-check}
+
+`cloudme-test-agent status` muestra `"connected": true` si el nodo está en línea, y `sudo journalctl -u cloudme-test` muestra el registro.
+
+### Eliminar el token {#packages-token}
+
+Cuando el nodo aparezca en «Mis nodos», dentro de Mi cuenta:
+
+```sh
+sudo sed -i '/^CMT_TOKEN=/d' /etc/cloudme-test/agent.conf
+```
+
+### Desinstalar {#packages-uninstall}
+
+Se eliminan todos los archivos, incluida la identidad del nodo.
+
+Debian / Ubuntu:
+
+```sh
+sudo apt remove cloudme-test-agent
+```
+
+RHEL / AlmaLinux / Rocky / Fedora:
+
+```sh
+sudo dnf remove cloudme-test-agent
+```
 
 <!-- open-source: on -->
 ## Docker {#docker}
 
+Imagen: `ghcr.io/cloudme-test/agent` (amd64, arm64, armv7). Código fuente: [github.com/cloudme-test/agent](https://github.com/cloudme-test/agent).
+
+### Instalar {#docker-install}
+
 ```sh
-docker run -d --restart=always --network host \
+docker run -d --name cloudme-test-agent --restart=always --network host \
   --cap-drop=ALL --cap-add=NET_RAW --security-opt=no-new-privileges \
   -e TOKEN=YOUR_TOKEN -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
 ```
@@ -73,13 +145,42 @@ con la misma imagen. Usa un volumen con nombre (como `cmt-data` en el ejemplo an
 el propietario de un volumen nuevo. Si tienes que montar un directorio del host en `/data`, ejecuta primero `sudo chown 377:377` sobre ese directorio. No le asignes el modo 0777.
 En un host con SELinux, añade `:Z` al montaje (`-v /srv/cloudme-test:/data:Z`).
 
-El token permanece en la configuración del contenedor (puedes verlo con `docker inspect`). Cuando el nodo aparezca en el área de
-miembros, vuelve a crear el contenedor sin `-e TOKEN` (la identidad se guarda en el volumen). Ejecuta `docker rm -f <container>` y, a
-continuación, el comando anterior sin `-e TOKEN=...`.
+### Comprobar {#docker-check}
 
-### Docker Compose {#docker-compose}
+```sh
+docker exec cloudme-test-agent /usr/bin/cloudme-test-agent status
+```
 
-Los mismos ajustes en un archivo `compose.yaml`:
+`"connected": true` significa que el nodo está en línea. El registro: `docker logs cloudme-test-agent`.
+
+### Eliminar el token {#docker-token}
+
+El token permanece en la configuración del contenedor (puedes verlo con `docker inspect`). Cuando el nodo aparezca en Mi cuenta, vuelve a crear
+el contenedor sin el token; la identidad está en el volumen:
+
+```sh
+docker rm -f cloudme-test-agent
+docker run -d --name cloudme-test-agent --restart=always --network host \
+  --cap-drop=ALL --cap-add=NET_RAW --security-opt=no-new-privileges \
+  -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
+```
+
+### Desinstalar {#docker-uninstall}
+
+El volumen contiene la identidad del nodo.
+
+```sh
+docker rm -f cloudme-test-agent
+docker volume rm cmt-data
+```
+
+Un contenedor iniciado sin `--name` tiene un nombre asignado por Docker: búscalo con `docker ps` y úsalo en lugar de `cloudme-test-agent`.
+
+## Docker Compose {#compose}
+
+### Instalar {#compose-install}
+
+Guarda este contenido como `compose.yaml`:
 
 ```yaml
 services:
@@ -98,20 +199,46 @@ volumes:
   cmt-data:
 ```
 
-Inícialo en el directorio del archivo con `TOKEN=YOUR_TOKEN docker compose up -d`. Cuando el nodo aparezca en el área de
-miembros, ejecuta de nuevo `docker compose up -d` sin `TOKEN=...`: Compose vuelve a crear el contenedor sin el token y la
-identidad permanece en el volumen.
+Inícialo en el directorio del archivo:
+
+```sh
+TOKEN=YOUR_TOKEN docker compose up -d
+```
 
 Compose llama al volumen `<project>_cmt-data` (`<project>` es el nombre del proyecto de Compose, por defecto el del
 directorio). No es el volumen `cmt-data` de `docker run`, así que al pasar de uno a otro se empieza con una identidad de
-nodo nueva. Para desinstalar, ejecuta `docker compose down -v` en el mismo directorio (elimina el contenedor y el volumen,
-que contiene la identidad del nodo).
+nodo nueva.
 
-## Podman {#podman}
+### Comprobar {#compose-check}
 
-La misma imagen funciona con Podman. Con root, el nodo puede hacerlo todo; sin root, no puede ejecutar traceroute ni MTR.
+```sh
+docker compose exec agent /usr/bin/cloudme-test-agent status
+```
 
-### Con root (recomendado) {#podman-rootful}
+`"connected": true` significa que el nodo está en línea. El registro: `docker compose logs agent`.
+
+### Eliminar el token {#compose-token}
+
+Cuando el nodo aparezca en Mi cuenta, ejecuta de nuevo el comando sin `TOKEN=...`. Compose vuelve a crear el contenedor sin el token y la
+identidad permanece en el volumen:
+
+```sh
+docker compose up -d
+```
+
+### Desinstalar {#compose-uninstall}
+
+En el mismo directorio (elimina el contenedor y el volumen, que contiene la identidad del nodo):
+
+```sh
+docker compose down -v
+```
+
+## Podman (con root) {#podman}
+
+La misma imagen funciona con Podman. Con root, el nodo puede hacerlo todo; [sin root](#podman-rootless), no puede ejecutar traceroute ni MTR.
+
+### Instalar {#podman-install}
 
 Podman 4.4 o posterior ejecuta el nodo como un servicio de systemd a partir de un archivo Quadlet. Guarda el token en un archivo que solo root pueda leer:
 
@@ -152,13 +279,37 @@ sudo systemctl start cloudme-test-agent
 ```
 
 La sección `[Install]` lo inicia en cada arranque (`systemctl enable` no funciona con un servicio generado por Quadlet). Tras una
-actualización, el agente termina y systemd lo inicia de nuevo con la versión nueva, que se conserva en el volumen `cmt-data`. Cuando el nodo
-aparezca en el área de miembros, elimina el token y reinicia el servicio (la identidad se guarda en el volumen):
+actualización, el agente termina y systemd lo inicia de nuevo con la versión nueva, que se conserva en el volumen `cmt-data`.
+
+### Comprobar {#podman-check}
+
+```sh
+sudo podman exec cloudme-test-agent /usr/bin/cloudme-test-agent status
+```
+
+`"connected": true` significa que el nodo está en línea. El registro: `sudo journalctl -u cloudme-test-agent`.
+
+### Eliminar el token {#podman-token}
+
+Cuando el nodo aparezca en Mi cuenta, elimina el token y reinicia el servicio (la identidad está en el volumen):
 
 ```sh
 sudo sed -i '/^TOKEN=/d' /etc/cloudme-test/agent.env
 sudo systemctl restart cloudme-test-agent
 ```
+
+### Desinstalar {#podman-uninstall}
+
+El volumen contiene la identidad del nodo.
+
+```sh
+sudo systemctl stop cloudme-test-agent
+sudo rm /etc/containers/systemd/cloudme-test-agent.container /etc/cloudme-test/agent.env
+sudo systemctl daemon-reload
+sudo podman volume rm cmt-data
+```
+
+### Sin systemd {#podman-single}
 
 Sin systemd, basta un solo comando con las mismas opciones que en Docker. El contenedor se reinicia tras una actualización, pero no
 se inicia de nuevo cuando se reinicia la máquina:
@@ -169,11 +320,14 @@ sudo podman run -d --name cloudme-test-agent --restart=always --network host \
   -e TOKEN=YOUR_TOKEN -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
 ```
 
-Para desinstalar, ejecuta `sudo systemctl stop cloudme-test-agent`, elimina los dos archivos (`/etc/containers/systemd/cloudme-test-agent.container`
-y `/etc/cloudme-test/agent.env`), ejecuta `sudo systemctl daemon-reload` y, por último, `sudo podman volume rm cmt-data` (el volumen contiene
-la identidad del nodo).
+Para desinstalarlo:
 
-### Sin root (limitado) {#podman-rootless}
+```sh
+sudo podman rm -f cloudme-test-agent
+sudo podman volume rm cmt-data
+```
+
+## Podman sin root (limitado) {#podman-rootless}
 
 Un usuario sin root también puede ejecutar el nodo, pero con menos funciones: **sin traceroute ni MTR** (Podman sin root no da un socket sin procesar),
 y PING funciona solo si el kernel permite que el grupo del contenedor use sockets de ping. Compruébalo:
@@ -189,6 +343,8 @@ Los dos números deben incluir el grupo con el que se ejecuta el contenedor en e
 echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/90-cloudme-test-ping.conf
 sudo sysctl --system
 ```
+
+### Instalar {#podman-rootless-install}
 
 Como ese usuario, guarda el token junto a la misma unidad Quadlet en `~/.config/containers/systemd/`; solo cambia el archivo del token:
 
@@ -235,21 +391,47 @@ sudo loginctl enable-linger "$USER"
 que requieren un administrador; `systemctl --user` debe ejecutarse en la propia sesión de inicio de sesión de ese usuario,
 no después de `su` ni de `sudo -u`, porque así no llega al systemd de ese usuario.
 
-Cuando el nodo aparezca en el área de miembros, elimina el token (`sed -i '/^TOKEN=/d' ~/.config/containers/systemd/cloudme-test-agent.env`)
-y ejecuta `systemctl --user restart cloudme-test-agent`. «Mis nodos» indica que el nodo no puede ejecutar traceroute ni MTR; si lo ejecutas
-con root como se explica arriba, podrá hacerlo.
-
 Un directorio del host en lugar del volumen con nombre debe pertenecer al uid 377 dentro del espacio de nombres de ese usuario: ejecuta
 `podman unshare chown 377:377 <directory>` como ese usuario (un simple `chown 377:377` se lo asigna a otro usuario). En un host con
 SELinux, añade `:Z` (`Volume=/srv/cloudme-test:/data:Z`).
 
-Para desinstalar, ejecuta como ese usuario `systemctl --user stop cloudme-test-agent`, elimina los dos archivos
-(`~/.config/containers/systemd/cloudme-test-agent.container` y `~/.config/containers/systemd/cloudme-test-agent.env`),
-ejecuta `systemctl --user daemon-reload` y, por último, `podman volume rm cmt-data` (el volumen contiene la identidad del nodo).
+### Comprobar {#podman-rootless-check}
+
+```sh
+podman exec cloudme-test-agent /usr/bin/cloudme-test-agent status
+```
+
+`"connected": true` significa que el nodo está en línea. El registro: `journalctl --user -u cloudme-test-agent`.
+
+«Mis nodos» indica que el nodo no puede ejecutar traceroute ni MTR; si lo ejecutas [con root](#podman), podrá hacerlo.
+
+### Eliminar el token {#podman-rootless-token}
+
+Cuando el nodo aparezca en Mi cuenta, elimina el token y reinicia el servicio:
+
+```sh
+sed -i '/^TOKEN=/d' ~/.config/containers/systemd/cloudme-test-agent.env
+systemctl --user restart cloudme-test-agent
+```
+
+### Desinstalar {#podman-rootless-uninstall}
+
+Ejecútalo como ese usuario. El volumen contiene la identidad del nodo.
+
+```sh
+systemctl --user stop cloudme-test-agent
+rm ~/.config/containers/systemd/cloudme-test-agent.container ~/.config/containers/systemd/cloudme-test-agent.env
+systemctl --user daemon-reload
+podman volume rm cmt-data
+```
 
 <!-- open-source: end -->
 
 ## OpenWrt {#openwrt}
+
+### Instalar {#openwrt-install}
+
+Ejecútalo en el router por SSH, como root:
 
 ```sh
 wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --token YOUR_TOKEN
@@ -260,10 +442,37 @@ Según el espacio libre, el script elige la versión que se conserva en la memor
 El agente se ejecuta con su propio usuario `cloudme-test` en un entorno ujail, con `CAP_NET_RAW` como único privilegio. La versión en
 memoria comprueba la firma de la versión publicada del programa cada vez que lo descarga al arrancar.
 
-El token se guarda en `/etc/config/cloudme-test` (modo 0600, con acceso de lectura exclusivo para root). Si introduces el token en la página
-de LuCI, permanece guardado hasta que vacíes el campo o ejecutes `uci delete cloudme-test.main.token; uci commit cloudme-test`.
+### Comprobar {#openwrt-check}
 
-## Asuswrt-Merlin {#asuswrt-merlin}
+```sh
+cat /tmp/cloudme-test/status.json
+```
+
+`"connected": true` significa que el nodo está en línea. El registro: `logread -e cloudme-test`. Con `--luci`, la página Services > Cloud.me Test muestra lo mismo.
+
+### Eliminar el token {#openwrt-token}
+
+Lo hace el script. Si dejó de esperar antes de que el nodo se conectara, o si introdujiste el token en la página de LuCI (permanece hasta que vacíes el campo):
+
+```sh
+uci delete cloudme-test.main.token
+uci commit cloudme-test
+```
+
+### Desinstalar {#openwrt-uninstall}
+
+Se eliminan los paquetes, el repositorio con sus claves y todos los archivos.
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --uninstall
+```
+
+## Asuswrt-Merlin {#merlin}
+
+### Instalar {#merlin-install}
+
+Ejecútalo por SSH con la cuenta de administrador del router. El router debe tener una CPU ARMv7 o ARM64 y JFFS activado (Administration > System >
+Persistent JFFS2 partition).
 
 ```sh
 curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --token YOUR_TOKEN
@@ -272,18 +481,41 @@ curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --token YOUR_TOK
 En Asuswrt-Merlin, el agente se ejecuta como root porque el firmware carece de cuentas de usuario dedicadas y de separación de privilegios
 para los complementos. Conserva el propietario y el modo que el firmware asigna a `/jffs` (root, 0755). No amplíes los permisos.
 
-## Teléfonos Android (con root)
+### Comprobar {#merlin-check}
+
+```sh
+/jffs/addons/cloudme-test/cloudme-test.sh status
+```
+
+`"connected": true` significa que el nodo está en línea. El registro: `/tmp/cloudme-test/agent.log`.
+
+### Eliminar el token {#merlin-token}
+
+Lo hace el script. Si dejó de esperar antes de que el nodo se conectara, vuelve a ejecutar el comando de instalación sin `--token YOUR_TOKEN`
+cuando el nodo esté en línea.
+
+### Desinstalar {#merlin-uninstall}
+
+Se eliminan todos los archivos y la línea de `/jffs/scripts/services-start` que inicia el nodo en cada arranque.
+
+```sh
+curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --uninstall
+```
+
+## Teléfonos Android (con root) {#android}
 
 Para medir redes de datos móviles, necesitas un teléfono con root (Magisk, KernelSU o APatch) y Android 8.0 o posterior.
 
-El nodo de Android está en el canal estable desde la versión v2.0.0. Antes estaba en el canal beta y el módulo escribía `CMT_CHANNEL=beta` en `agent.conf`, con `# CMT_CHANNEL_SET_BY=installer` en la línea inmediatamente anterior. El módulo v2.0.0 y los posteriores eliminan esas dos líneas. Si instalaste uno anterior, vuelve a descargar el módulo e instálalo encima del antiguo. El teléfono seguirá siendo el mismo nodo. Si configuras el canal manualmente en `agent.conf`, se conserva tu elección.
+Configuración, batería, tráfico, DNS y problemas conocidos: [Nodos Android](./android).
+
+### Instalar {#android-install}
 
 1. Descarga el módulo [cloudme-test-android.zip](https://www.cloud.me/dl/android/cloudme-test-android.zip), instálalo desde el almacenamiento en
    «Módulos» de Magisk (o de KernelSU o APatch) y reinicia el teléfono. El módulo incluye los programas para arm64 y armv7. El instalador conserva
    el que corresponde a la CPU del teléfono y lo verifica con las sumas de comprobación incluidas en el paquete.
    Como Magisk no verifica la firma del módulo, tras descargar el archivo ZIP compara su suma de comprobación SHA-256 (`sha256sum cloudme-test-android.zip`) con la indicada en [SHA256SUMS](https://www.cloud.me/dl/android/SHA256SUMS).
 2. Puedes vincular el teléfono de dos formas.
-   - **Archivo del token** — Obtén un token de instalación en el área de miembros y toca «Descargar archivo del token». El navegador guarda
+   - **Archivo del token** — Obtén un token de instalación en Mi cuenta y toca «Descargar archivo del token». El navegador guarda
      `cloudme-test-token.txt` en la carpeta «Descargas» del teléfono. El módulo lee el archivo al arrancar el teléfono, cada cierto tiempo y al
      tocar el botón «Acción» del módulo en Magisk. El archivo debe contener exactamente un token de instalación y se elimina en cuanto se lee,
      sea cual sea su contenido. Ten en cuenta que las aplicaciones con el permiso «Acceso a todos los archivos» pueden leer los archivos de
@@ -294,92 +526,33 @@ El nodo de Android está en el canal estable desde la versión v2.0.0. Antes est
      su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh bind YOUR_TOKEN'
      ```
 
-   El token se elimina de la configuración en cuanto se conecta el nodo o el servidor central rechaza el token.
+### Comprobar {#android-check}
 
-El nodo se ejecuta como root y guarda todos sus archivos en `/data/adb/cloudme-test`, un directorio accesible solo para root. Así se conserva
-la identidad del nodo al actualizar el módulo.
+Toca el botón «Acción» del módulo en Magisk o ejecuta:
 
-- `module.conf` contiene la configuración del módulo. Con `ONLY_CELLULAR=1` (valor predeterminado), el nodo funciona solo con datos móviles,
-  se detiene al conectarse a Wi-Fi y se vuelve a iniciar con datos móviles. Mantén ese valor si ya hay otro nodo en funcionamiento en casa
-  (un router, un ordenador u otro teléfono). Con `ONLY_CELLULAR=0`, el teléfono compartiría la dirección IPv4 de ese nodo en la red Wi-Fi de casa.
-  Si dos nodos comparten una dirección IPv4, pasan a revisión manual. `WAKELOCK=charging` (valor predeterminado) mantiene el teléfono
-  activo mientras se carga. `always` lo mantiene activo todo el tiempo (consume más batería). `off` no lo mantiene activo y el nodo queda
-  sin conexión cuando se apaga la pantalla. Cuando cambies la configuración, ejecuta `su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh restart'`.
-- `agent.conf` e `identity.json` contienen la configuración y la identidad del nodo. `run/` contiene su estado y sus registros (`agent.log`,
-  `supervisor.log`). `bin/` contiene los programas descargados por las actualizaciones automáticas.
+```sh
+su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh status'
+```
 
-Con la batería y la pantalla apagada, el teléfono entra en suspensión como siempre. A partir de la versión v2.0.0, el nodo lo despierta
-un instante cada 25 segundos aproximadamente para mantener la conexión, y también para realizar sus pruebas, por lo que sigue en línea.
-Las versiones anteriores pasaban desconectadas la mayor parte de ese tiempo. Esto consume algo de batería. Con `WAKELOCK=off`, el nodo
-no despierta el teléfono y se desconecta cada vez que este entra en suspensión. Con `WAKELOCK=always`, el teléfono no entra en
-suspensión en ningún momento, lo que aumenta notablemente el consumo de batería.
+### Eliminar el token {#android-token}
 
-Para consultar el estado, toca el botón «Acción» del módulo en Magisk o ejecuta
-`su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh status'`.
-La línea `network:` de la salida termina con `private_dns=`, que solo informa
-de si el teléfono está usando DNS privado en esa red en ese momento (`off`,
-`opportunistic`, `hostname`). Con el modo «Automático» seleccionado, muestra
-`off` mientras los servidores DNS de la red no admitan DNS sobre TLS.
+Lo hace el módulo: el token se elimina de la configuración en cuanto se conecta el nodo o el servidor central rechaza el token.
 
-Al actualizar el módulo, se conserva `/data/adb/cloudme-test/module.conf`
-tal como está, con los cambios que hayas hecho. El archivo se copia ahí solo
-la primera vez que se instala el módulo. Los ajustes y las notas de la nueva
-versión están en la copia del archivo que incluye el propio módulo,
-`/data/adb/modules/cloudme-test/module.conf`.
+### Desinstalar {#android-uninstall}
 
-De forma predeterminada, un nodo Android usa hasta **2 GB** de tráfico al mes. Puedes cambiar el límite en «Mis nodos», en el área de miembros,
-hasta 30 GB. De forma predeterminada, no hay límite diario.
-
-El nodo resuelve nombres con los servidores DNS de la red actual (la del operador) y no usa el «DNS privado» del teléfono. Esto se aplica en
-cualquier modo, incluido «Nombre de host del proveedor de DNS privado». Tanto las consultas DNS del propio nodo como las pruebas de DNS con
-«Resolvedor del nodo» usan los servidores DNS de la red sin recurrir al servidor DNS privado. El nodo solo usa los servidores para los que la
-red tiene una ruta (en una red móvil que solo admite IPv4, el nodo sigue resolviendo nombres aunque el operador indique primero servidores IPv6).
-Si no puede acceder a un servidor, el nodo consulta al siguiente y, en sus propias consultas DNS, también lo hace si un servidor no responde.
-Si la red no proporciona servidores DNS o ninguno de ellos responde, el nodo usa resolvedores públicos (223.5.5.5, 1.1.1.1) solo para sus
-propias conexiones con el servidor central. Las mediciones no usan esos resolvedores como alternativa.
-
-Para desinstalar el nodo, elimina el módulo en Magisk y reinicia el teléfono. Se elimina todo el directorio `/data/adb/cloudme-test`, incluida
-la identidad del nodo. Después, elimina el nodo en el área de miembros.
-
-### Problemas conocidos (Android) {#known-issues-android}
-
-- Si fallan todos los servidores DNS del operador, las consultas DNS del propio nodo usan resolvedores públicos durante 2 minutos. Si la red
-  bloquea esos resolvedores, el nodo puede tardar hasta 2 minutos más en volver a conectarse, y aún más mientras el teléfono está en reposo.
+Elimina el módulo en Magisk y reinicia el teléfono. Se elimina todo el directorio `/data/adb/cloudme-test`, incluida la identidad del nodo.
 
 ## Después de la instalación {#after-installing}
 
-- El nodo aparece en «Mis nodos», en el área de miembros. Los nodos nuevos pasan por una **prueba de 1 hora** que se evalúa automáticamente.
+- El nodo aparece en «Mis nodos», dentro de Mi cuenta. Los nodos nuevos pasan por un **período de prueba de 1 hora** que se evalúa automáticamente.
   Si el nodo supera la prueba, recibe tareas reales durante un período de observación. Los créditos que gane durante ese período
   se abonan al terminar la observación (consulta las [reglas de los nodos](./rules)).
-- Puedes establecer límites de tráfico diarios y mensuales y horarios de actividad, pausar el nodo en cualquier momento o desinstalarlo (lo que elimina todos los archivos).
+- Puedes establecer límites de tráfico diarios y mensuales y un horario de funcionamiento, pausar el nodo en cualquier momento o desinstalarlo (lo que elimina todos los archivos).
 - El nodo solo establece conexiones salientes y no escucha en ningún puerto.
+- Para dejar de aportar un nodo, desinstálalo primero en el dispositivo y después elimínalo en «Mis nodos», dentro de Mi cuenta. El nodo eliminado desaparece de
+  la lista, no recibe más tareas y no puede volver a conectarse; sus créditos pendientes se comprueban como siempre. Para volver a usar un nodo en ese dispositivo, necesitas un token nuevo.
 
 ## Actualizaciones automáticas {#automatic-upgrades}
 
-El nodo descarga las versiones nuevas, comprueba su firma y las instala automáticamente. Solo inicia un programa actualizado si cada
-directorio de la ruta, desde el directorio raíz hasta el de actualización, pertenece a root o al usuario del nodo y carece de permisos
-de escritura para su grupo y para otros usuarios (como excepción, un directorio por encima del de actualización puede pertenecer a root
-y tener activado el bit pegajoso, como `/tmp`). Si estas condiciones no se cumplen, el nodo sigue ejecutando la versión actual sin instalar
-ni iniciar la nueva. En «Mis nodos», en el área de miembros, la actualización figura como fallida. `cloudme-test-agent status` muestra
-`unsafe_bin_dir` (`download_failed` en versiones anteriores) y el registro identifica el directorio inseguro.
-
-- En **Asuswrt-Merlin**, el directorio de actualización es `/jffs/addons/cloudme-test/bin` y el nodo se ejecuta como root. De forma
-  predeterminada, los directorios `/jffs` y `/jffs/addons` del firmware pertenecen a root y tienen el modo 0755, una configuración válida.
-  No cambies el modo de `/jffs`, `/jffs/addons` ni `/jffs/addons/cloudme-test` a 0777 o 0775, ni les asignes otro propietario.
-<!-- open-source: on -->
-- En **Docker**, usa un volumen con nombre, como `-v cmt-data:/data`. El contenedor solo ve el punto de montaje, así que los directorios
-  del host que están por encima quedan fuera de la comprobación. Se comprueban `/`, `/data` y `/data/bin` dentro del contenedor.
-  Si haces un montaje por enlace de un directorio del host en `/data`, ese directorio debe pertenecer a root o al usuario con el que se
-  ejecuta el nodo en el contenedor y carecer de permisos de escritura para su grupo y para otros usuarios (se rechazan los modos 0777 y 0775).
-  La excepción es un directorio que pertenece a root y tiene activado el bit pegajoso, como `/tmp` con el modo 1777.
-- En **Podman**, lo mismo que en Docker. Con Podman sin root, «el usuario con el que se ejecuta el nodo en el contenedor» de un directorio del host es
-  el uid 377 dentro del espacio de nombres de tu usuario: asígnale el directorio con `podman unshare chown 377:377 <directory>`.
-<!-- open-source: end -->
-- En **OpenWrt**, el script de inicio crea `/tmp/cloudme-test` y asigna su propiedad al usuario `cloudme-test` sin que tengas que intervenir.
-- En **Android**, el directorio de actualización es `/data/adb/cloudme-test/bin` y el nodo se ejecuta como root. Por la configuración
-  predeterminada del sistema, `/data` pertenece al usuario `system` (uid 1000) y tiene permiso de escritura para su grupo (0771). El nodo
-  permite ese acceso de escritura del grupo solo en ese directorio. Sigue rechazando directorios en los que puedan escribir otros usuarios
-  y comprueba cada directorio por debajo de `/data` como se describe arriba.
-
-Si una versión presenta un problema, solo podemos revertir la actualización en los nodos que la instalaron hace menos de 7 días. Para los
-demás, publicamos una nueva versión corregida que los nodos instalan como de costumbre.
+El nodo instala las versiones nuevas automáticamente, tras comprobar su firma. Si «Mis nodos» muestra una actualización fallida o si quieres montar un
+directorio propio, consulta [Actualizaciones y permisos de directorios](./upgrades).

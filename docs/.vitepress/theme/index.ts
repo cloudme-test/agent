@@ -1,12 +1,14 @@
 // The default theme with the site's look: the site's colours and fonts (brand.gen.css, generated
 // from its design tokens), Japanese spacing and the type scale (custom.css), the site's footer under every page (the layout-bottom
-// slot), and VitePress's hard-coded English accessible names in the page's language. Stylesheets, a component rendered at build time
-// and code bundled into the theme: no inline script, so the edge's CSP hashes of the docs stay as they are.
-import { defineComponent, h, onMounted, watch } from 'vue'
+// slot), the site's three-way switch of the theme (theme-choice.ts), a heading that keeps its place (hold-heading.ts), and VitePress's hard-coded English accessible names in the page's language.
+// Stylesheets, components and code bundled into the theme: no inline script here (the start script for the theme is config.mts transformHead's).
+import { defineComponent, h, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useData, useRoute, withBase, type Theme } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import type { DocsThemeConfig } from '../config.mts'
 import SiteFooter from './SiteFooter.vue'
+import { holdHeading } from './hold-heading.ts'
+import { followTheme } from './theme-choice.ts'
 import './brand.gen.css'
 import './custom.css'
 
@@ -42,11 +44,14 @@ function useNavNames(): void {
   watch(() => route.path, apply, { flush: 'post' })
 }
 
-/** VitePress's layout with the site's footer in its layout-bottom slot, and the names above. */
+/** VitePress's layout with the site's footer in its layout-bottom slot, the site's theme and the names above. */
 const Layout = defineComponent({
   name: 'CmtLayout',
   setup() {
     useNavNames()
+    let stop: (() => void)[] = []
+    onMounted(() => { stop = [followTheme(), holdHeading()] })
+    onBeforeUnmount(() => stop.forEach((f) => f()))
     return () => h(DefaultTheme.Layout, null, { 'layout-bottom': () => h(SiteFooter) })
   },
 })

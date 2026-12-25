@@ -108,6 +108,8 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
    (272 in 272), and ru (308) and pt-BR (285) scroll in their box as they did. From 768 px the column does not wrap, so every name is on one line (the box, 688 px at 768, holds the widest name,
    ru's 369 px, and the descriptions); Chromium breaks at a <wbr> in a nowrap cell too, so the Japanese labels' <wbr> (jaMarkCell) are switched off there. docs-audit.spec.ts, "tools table at". */
 .vp-doc h1 + table :is(th, td):first-child { word-break: keep-all; }
+/* In Chinese the browser breaks a name after a comma too (加密 DNS（DoH、 / DoT）): the column keeps the room of that bracket on a phone. */
+@media (max-width: 767px) { .vp-doc:lang(zh) h1 + table :is(th, td):first-child { min-width: 144px; } }
 /* With the Korean descriptions kept whole at word boundaries, the two columns need 277 px in the 272 px box at 320.
    Use 12 px of inline padding instead of VitePress's 16 on phones so the words fit without scrolling. */
 @media (max-width: 767px) {
@@ -117,8 +119,30 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
   .vp-doc h1 + table :is(th, td):first-child { white-space: nowrap; }
   .vp-doc h1 + table :is(th, td):first-child wbr { display: none; }
 }
-.vp-doc [class*='language-'] > span.lang { line-height: 16px; }
-/* A fence with no language (webmasters.md) is a bare <pre> with none of VitePress's block rules: its code was the 16 px of the text around it. 13/20 as the blocks with a language. */
+/* A code block: a strip of 40 px above the code holds its language and the copy button, so that the button is there without a pointer (VitePress shows it
+   when the mouse is over the block: on a touch screen nothing said that a command can be copied) and never lies over the end of a long line. With a mouse it
+   is quiet until the block is pointed at. The button's name and the word after a copy are the page's language's (config.mts). */
+.vp-doc [class*='language-'] { padding-top: 40px; }
+.vp-doc [class*='language-'] pre { padding-top: 0; padding-bottom: 16px; }
+.vp-doc [class*='language-'] > span.lang { top: 12px; right: auto; left: 24px; line-height: 16px; }
+.vp-doc [class*='language-']:hover > button.copy + span.lang, .vp-doc [class*='language-'] > button.copy:focus + span.lang { opacity: 1; }
+.vp-doc [class*='language-'] > button.copy { top: 0; right: 8px; border-color: transparent; border-radius: 8px; background-color: transparent; opacity: 0.6; }
+.vp-doc [class*='language-'] > button.copy.copied, .vp-doc [class*='language-'] > button.copy:hover.copied { border-radius: 8px; border-color: transparent; background-color: transparent; }
+.vp-doc [class*='language-'] > button.copy.copied::before, .vp-doc [class*='language-'] > button.copy:hover.copied::before { top: 0; border: 0; padding: 0 4px; height: 38px;
+  line-height: 16px; background-color: transparent; content: attr(data-done); }
+@media (hover: none) { .vp-doc [class*='language-'] > button.copy { opacity: 1; } }
+/* A link to a heading from another page: Safari makes its own jump after VitePress's and put the heading at the window's top, under the header. With these margins it
+   stops where VitePress stops: the text of the heading at 134 px (the header's 64, the bar under it on a phone, and some room), so a heading with 24 px of padding above
+   its text at 110. */
+.vp-doc :is(h1, h3, h4) { scroll-margin-top: 134px; }
+.vp-doc h2, .vp-doc .cmt-old-id { scroll-margin-top: 110px; }
+/* An id a heading had before (config.mts): at the heading's top corner and with that padding, so that a link to it stops where a link to the heading does, in every engine. */
+.vp-doc .cmt-old-id { position: absolute; top: 0; left: 0; padding-top: 24px; }
+/* The link to the install token at the top of the install page: the site's primary button (40 high, corners of 8, 14/20 at 500). */
+.vp-doc a.cmt-get-token { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 40px; padding: 2px 16px; border-radius: 8px; font-size: 14px; line-height: 20px; font-weight: 500;
+  text-decoration: none; color: var(--vp-button-brand-text); background-color: var(--vp-button-brand-bg); }
+.vp-doc a.cmt-get-token:hover { color: var(--vp-button-brand-hover-text); background-color: var(--vp-button-brand-hover-bg); }
+/* A fence with no language is a bare <pre> with none of VitePress's block rules: its code was the 16 px of the text around it. 13/20 as the blocks with a language. */
 .vp-doc pre > code { font-size: 13px; line-height: 20px; }
 /* A link in the text has the weight of the text around it, 400 or 600 in bold: 16 px has no 500 on the scale, and the colour and the underline mark it (VitePress: 500). */
 .vp-doc a { font-weight: inherit; }
@@ -196,3 +220,15 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
   .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Placeholder, .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Keys { display: none; }
 }
 @media (min-width: 960px) and (max-width: 1279px) { .VPNavBar .VPNavBarSearch { padding-left: 8px; } }
+
+/* The API reference (scripts/gen-api.mjs): its cells start at the top, a request stays on one line, and the text of a field keeps enough room on a phone, where
+   the table scrolls sideways in its box, that a row is no column of single words. */
+.cmt-reference .vp-doc td { vertical-align: top; }
+.cmt-reference .vp-doc td code { white-space: nowrap; }
+.cmt-reference .vp-doc td:first-child { min-width: 132px; }
+.cmt-reference .vp-doc td:nth-child(3) { min-width: 240px; }
+
+/* guide/levels: a level's name and its reward, a medal's name, each on one line. Chinese and Japanese ones broke after every character on a phone; there
+   the table is as wide as it must be and scrolls in its own box, as VitePress has it. */
+.vp-doc h2#levels + table td:is(:first-child, :nth-child(3)), .vp-doc h2#medals + table td:first-child { white-space: nowrap; }
+@media (max-width: 767px) { .vp-doc h2#levels + table td:is(:nth-child(2), :nth-child(4)), .vp-doc h2#medals + table td:nth-child(n + 2) { min-width: 152px; } }

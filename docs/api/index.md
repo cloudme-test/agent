@@ -4,9 +4,9 @@ The website and the open API share the same endpoints under `/api/v1`; see the [
 
 ## Authentication
 
-- Create keys in the member center under "API keys", at most 5 per account. A key is shown in full only once;
+- Create keys in My account under "API keys", at most 5 per account. A key is shown in full only once;
   the server stores a hash.
-- Scopes: read only, start tests, manage monitors, manage nodes. A key can be bound to an IP allowlist.
+- Permissions: read only, run tests, manage monitors, manage nodes. A key can be bound to an IP allowlist.
 - Send it with every request:
 
 ```http
@@ -15,10 +15,37 @@ Authorization: Bearer <your API key>
 
 API calls do not need two-step verification. Guests cannot use the API.
 
+## First test in three commands {#first-test}
+
+Create a key with the permission "Run tests" first. Step 1 answers with the `id` of the test; put it in place of `TEST_ID`.
+
+```sh
+export CMT_API_KEY=cmt_...
+
+# 1. Start it
+curl https://www.cloud.me/api/v1/tests \
+  -H "Authorization: Bearer $CMT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"kind": "ping", "targets": ["example.com"],
+       "selection": {"regions": ["country:JP"], "count": 5}}'
+
+# 2. Follow the results as they come
+curl -N https://www.cloud.me/api/v1/tests/TEST_ID/events \
+  -H "Authorization: Bearer $CMT_API_KEY"
+
+# 3. Save them as a table
+curl -o results.csv 'https://www.cloud.me/api/v1/tests/TEST_ID/export?format=csv' \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+Every operation with its fields and an example is in the [reference](./reference).
+
 ## Quota
 
 - The API shares the 5-hour and 7-day point windows with the website; when either runs out, test credits are used.
 - There is also a per-minute request limit, 60 by default.
+- There is also a limit on [different hosts and ports](../guide/limits) within an hour. Over it a test answers 429 `too_many_hosts` or `too_many_ports`, and
+  `details.available_at` is when it can start.
+- Resetting your password revokes every API key, and so does changing it unless you choose to keep them. An email tells you.
 - Every response carries the remaining quota: `X-Quota-5h-Remaining`, `X-Quota-5h-Reset`, `X-Quota-7d-Remaining`, `X-Quota-7d-Reset`.
 
 ## Starting a test and live results
@@ -127,13 +154,15 @@ first view did. This is additive: no existing field changes.
 ## Adding nodes from a script
 
 A key with the scope "Manage nodes" can get install tokens and change your own nodes. Any other key gets 403 (`forbidden`)
-there. Give the scope only to keys that need it: whoever holds such a key can add nodes to your account.
+there. Give the scope only to keys that need it: whoever holds such a key can add nodes to your
+account and see the public addresses of your nodes.
 
 1. `POST /api/v1/account/node-tokens` returns an install token (`token`), which works once, until `expires_at`. By sending
    `"accept_rules": true` you confirm that you have read and accept the [node rules](../nodes/rules).
 2. Run the [installer](../nodes/install) with the token on the machine. Every node needs its own token.
 3. `GET /api/v1/account/nodes` lists your nodes; `PATCH /api/v1/account/nodes/{id}` pauses or resumes one (`paused`) and
-   changes its limits (`limits`) or its district (`district_geoname_id`).
+   changes its limits (`limits`) or its district (`district_geoname_id`). The list has each node's public addresses (`ipv4`, `ipv6`) for a key
+   with this scope. Removing a node is not possible with a key: do it in My account, signed in.
 
 ```sh
 curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \

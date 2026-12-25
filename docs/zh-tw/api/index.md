@@ -15,10 +15,36 @@ Authorization: Bearer <你的 API Key>
 
 呼叫 API 不需要兩步驟驗證。訪客不能使用 API。
 
+## 三條指令完成第一次測試 {#first-test}
+
+先建立一個帶「發起測試」權限的 API Key。第 1 步會回傳測試的 `id`，用它替換 `TEST_ID`。
+
+```sh
+export CMT_API_KEY=cmt_...
+
+# 1. 發起測試
+curl https://www.cloud.me/api/v1/tests \
+  -H "Authorization: Bearer $CMT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"kind": "ping", "targets": ["example.com"],
+       "selection": {"regions": ["country:JP"], "count": 5}}'
+
+# 2. 即時接收結果
+curl -N https://www.cloud.me/api/v1/tests/TEST_ID/events \
+  -H "Authorization: Bearer $CMT_API_KEY"
+
+# 3. 儲存為表格
+curl -o results.csv 'https://www.cloud.me/api/v1/tests/TEST_ID/export?format=csv' \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+每個介面的欄位和範例見[介面參考](./reference)。
+
 ## 額度
 
 - 與網頁共用 5 小時和 7 天兩個週期的點數；任一週期用完後改扣測速積分。
 - 另有每分鐘請求數限制，預設 60 次。
+- 一小時內能測的[不同主機和連接埠](../guide/limits)也有上限，超過時回傳 429 `too_many_hosts` 或 `too_many_ports`，`details.available_at` 是可以開始的時間。
+- 重設密碼後，全部 API Key 都會失效；修改密碼後也會，除非你選擇保留。我們會發郵件通知。
 - 每個回應都帶剩餘額度：`X-Quota-5h-Remaining`、`X-Quota-5h-Reset`、`X-Quota-7d-Remaining`、`X-Quota-7d-Reset`。
 
 ## 發起測試和即時結果
@@ -36,7 +62,7 @@ PING、持續 PING、路由追蹤和 MTR 沒寫位址族時預設 IPv4，要測 
 
 ## 加密 DNS 測試
 
-`kind` 為 `doh`（DNS over HTTPS）或 `dot`（DNS over TLS）時測的是解析器；測什麼、怎麼判定見[各工具和參數](../guide/tools#加密-dns)。目標是解析器：DoH 填 `https://` 網址，DoT 填 `主機[:埠]`（埠預設 853）。批次測試可以填多個解析器，對比測試填兩個。
+`kind` 為 `doh`（DNS over HTTPS）或 `dot`（DNS over TLS）時測的是解析器；測什麼、怎麼判定見[各工具和參數](../guide/tools#加密-dns)。目標是解析器：DoH 填 `https://` 網址，DoT 填 `主機[:連接埠]`（連接埠預設 853）。批次測試可以填多個解析器，對比測試填兩個。
 
 ```json
 {"kind": "doh", "mode": "batch",
@@ -48,8 +74,8 @@ PING、持續 PING、路由追蹤和 MTR 沒寫位址族時預設 IPv4，要測 
 - `"recursion": true` 開啟全程遞迴（不走快取）：每個節點查詢一個一次性網域，而不是 `name`。這一項由中心處理，節點看不到；伺服器沒有提供這個模式時報錯 `invalid_request`，`details.reason` 為 `recursion_unavailable`（是否提供見 `GET /api/v1/encdns/resolvers`）。監控不能用。
 - `name` 和 DNS 測試的目標一樣要過目標規則，包括站長的「不被測」申請。
 - 私人專用的解析器只派給官方節點，測試概要裡 `official_only` 為 `true`：路徑裡帶帳號編號或權杖、或者帶額外查詢參數的 DoH 網址，以及主機（或 `tls_name`）落在解析器服務按帳號分配的網域下、或者第一級標籤像權杖（16 位以上十六進位、UUID，或 20 位以上字母數字混排）的 DoH 或 DoT。
-- 結果：`result` 的結構見 `result-doh.json` / `result-dot.json`；測試的延遲取 `timing.cold_ms`，即含握手的首次查詢。`error_reason` 新增 `dns_malformed`（回的不是對應這次查詢的 DNS 報文）、`doh_status`（HTTP 狀態碼不是 200，跳轉也算）和 `doh_not_dns`（狀態碼 200，但正文不是 DNS 答案，常見於攔截頁）。`NXDOMAIN` 這類回應碼是結果，不算失敗。
-- `verdict`：`ok`、`blocked`、`intercepted`、`filtered` 或 `inconsistent`，原因碼在 `reasons` 裡（介面文案 `encdnsReason.<code>`）：`port_refused`、`ip_timeout`、`conn_reset`（TLS 之前連線被重置，1.3.1 起）、`sni_reset`（發出 TLS 伺服器名後被重置）、`http_blocked`（疑似攔截）；`cert_untrusted`、`cert_unknown_key`（疑似中間人）；`ede_blocked`、`nxdomain_vs_baseline`、`sinkhole_answer`（解析器過濾）；`outside_baseline`（答案不一致）。`ok` 表示答案核對過且一致；沒法核對的答案（記錄類型沒有基準、空答案、SERVFAIL）沒有 `verdict`。節點程式 1.3.0 起，`blocked` 還有兩個原因來自節點自己解析解析器主機名的結果（`result.bootstrap_class`）：`dns_poisoned`（被解析到私有網路地址，或解析到不屬於該解析器網路的公網地址、隨後連不上；解析到 198.18.0.0/15 這種代理的假地址不判定）和 `dns_failed`（這裡 NXDOMAIN 或 SERVFAIL，而其他網路的節點拿到了應答）。
+- 結果：`result` 的結構見 `result-doh.json` / `result-dot.json`；測試的延遲取 `timing.cold_ms`，即含交握的首次查詢。`error_reason` 新增 `dns_malformed`（回的不是對應這次查詢的 DNS 報文）、`doh_status`（HTTP 狀態碼不是 200，跳轉也算）和 `doh_not_dns`（狀態碼 200，但正文不是 DNS 答案，常見於攔截頁）。`NXDOMAIN` 這類回應碼是結果，不算失敗。
+- `verdict`：`ok`、`blocked`、`intercepted`、`filtered` 或 `inconsistent`，原因碼在 `reasons` 裡（介面文案 `encdnsReason.<code>`）：`port_refused`、`ip_timeout`、`conn_reset`（TLS 之前連線被重置，1.3.1 起）、`sni_reset`（發出 TLS 伺服器名後被重置）、`http_blocked`（疑似攔截）；`cert_untrusted`、`cert_unknown_key`（疑似中間人）；`ede_blocked`、`nxdomain_vs_baseline`、`sinkhole_answer`（解析器過濾）；`outside_baseline`（答案不一致）。`ok` 表示答案核對過且一致；沒法核對的答案（記錄類型沒有基準、空答案、SERVFAIL）沒有 `verdict`。節點程式 1.3.0 起，`blocked` 還有兩個原因來自節點自己解析解析器主機名的結果（`result.bootstrap_class`）：`dns_poisoned`（被解析到私有網路地址，或解析到不屬於該解析器網路的公網位址、隨後連不上；解析到 198.18.0.0/15 這種代理的假地址不判定）和 `dns_failed`（這裡 NXDOMAIN 或 SERVFAIL，而其他網路的節點拿到了回應）。
 - TLS 連線驗證不通過時，`result.tls.certs[]` 只保留 `not_before` 和 `not_after`（`subject`、`issuer` 為空，沒有 `sans`）；`verify_error` 和 `leaf_spki` 保留。
 - `answer_digest`：這個節點的答案屬於哪一組。`egress`（只在全程遞迴時有）：解析器為這個節點發出的查詢從哪裡到達我們的權威伺服器，給出 `asn`、`country_code`、`region_code` 和 `city_geoname_id`；出口在節點自己的網路裡時只有 `hidden: true`。不會給出 IP 位址。
 - `GET /api/v1/tests/{id}` 新增 `encdns.targets[]`，按解析器彙總這次測試的全部結果：`nodes`、`answered`、`median_cold_ms` 和 `median_reused_ms`（沒有時為 -1）、`checked`（能核對的答案數）和其中一致的 `consistent`、`verdicts` 和 `reasons`（計數）、`alt_svc_h3`、`health_score`（只用於展示）、`recursion`，以及 `answer_groups[]`（`digest`、`rcode`、排好序的 `"TYPE data"` 格式字串 `answers`，最多 20 條，以及 `nodes`）。
@@ -76,11 +102,11 @@ PING、持續 PING、路由追蹤和 MTR 沒寫位址族時預設 IPv4，要測 
 
 ## 用指令碼新增節點 {#adding-nodes-from-a-script}
 
-帶「管理節點」權限的 Key 可以領取安裝權杖、修改你自己的節點，其他 Key 呼叫這些介面返回 403（`forbidden`）。這個權限只給需要它的 Key：拿到這種 Key 的人都能往你的帳號里加節點。
+帶「管理節點」權限的 Key 可以領取安裝權杖、修改你自己的節點，其他 Key 呼叫這些介面回傳 403（`forbidden`）。這個權限只給需要它的 Key：拿到這種 Key 的人都能往你的帳號裡加節點，也能看到你的節點的公網位址。
 
-1. `POST /api/v1/account/node-tokens` 返回安裝權杖（`token`），只能用一次，`expires_at` 之前有效。傳送 `"accept_rules": true` 表示你已經閱讀並同意[節點規則](../nodes/rules)。
+1. `POST /api/v1/account/node-tokens` 回傳安裝權杖（`token`），只能用一次，`expires_at` 之前有效。傳送 `"accept_rules": true` 表示你已經閱讀並同意[節點規則](../nodes/rules)。
 2. 在要裝節點的機器上，帶著權杖執行[安裝指令碼](../nodes/install)。每個節點都要單獨領一個權杖。
-3. `GET /api/v1/account/nodes` 列出你的節點；`PATCH /api/v1/account/nodes/{id}` 暫停或恢復節點（`paused`），也可以改限額（`limits`）和細分地區（`district_geoname_id`）。
+3. `GET /api/v1/account/nodes` 列出你的節點；`PATCH /api/v1/account/nodes/{id}` 暫停或恢復節點（`paused`），也可以改限額（`limits`）和細分地區（`district_geoname_id`）。帶這個權限的 Key 在列表裡還能看到每個節點的公網位址（`ipv4`、`ipv6`）。移除節點不能用 Key，要登入會員中心操作。
 
 ```sh
 curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
@@ -88,19 +114,19 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
   -d '{"accept_rules": true}'
 ```
 
-電子郵件要先驗證。每個帳號每小時最多領 10 個權杖，超過返回 429（`rate_limited`）；新節點數量也有上限，見節點規則，達到上限時返回 409（`node_limit`），上限寫在 `details.limit` 裡。
+電子郵件要先驗證。每個帳號每小時最多領 10 個權杖，超過回傳 429（`rate_limited`）；新節點數量也有上限，見節點規則，達到上限時回傳 409（`node_limit`），上限寫在 `details.limit` 裡。
 
 ## 錯誤
 
-錯誤統一返回 `code`、`message_key`、`details`；文案按語言在網頁上顯示，程式請判斷 `code`。
+錯誤統一回傳 `code`、`message_key`、`details`；文案按語言在網頁上顯示，程式請判斷 `code`。
 
-`invalid_request` 用 `details.field` 指出是哪個輸入。查詢參數被格式檢查或時間範圍拒絕時寫作 `query.<名稱>`（如 `query.limit`、`query.from`），游標和其他篩選參數被伺服器自己的檢查拒絕時寫參數名本身（如 `cursor`）；路徑參數同理，寫作 `path.<名稱>` 或參數名本身。因兩個時間參數先後關係不對而被拒絕時，寫後一個參數（如監控圖表的 `from` 不早於 `to`，寫 `query.to`）。請求體欄位寫它在請求體裡的路徑，不帶 `body.` 前綴（如 `expires_at`、`selection.node_ids`、`targets[0]`），整個請求體有問題時是 `body`。參數和請求體裡的時間只接受 `0001-01-01T00:00:00Z` 至 `9999-12-31T23:59:59Z`（v1.5 起；超出時返回 `invalid_request`，`details.field` 指向該欄位）。
+`invalid_request` 用 `details.field` 指出是哪個輸入。查詢參數被格式檢查或時間範圍拒絕時寫作 `query.<名稱>`（如 `query.limit`、`query.from`），游標和其他篩選參數被伺服器自己的檢查拒絕時寫參數名本身（如 `cursor`）；路徑參數同理，寫作 `path.<名稱>` 或參數名本身。因兩個時間參數先後關係不對而被拒絕時，寫後一個參數（如監控圖表的 `from` 不早於 `to`，寫 `query.to`）。請求體欄位寫它在請求體裡的路徑，不帶 `body.` 前綴（如 `expires_at`、`selection.node_ids`、`targets[0]`），整個請求體有問題時是 `body`。參數和請求體裡的時間只接受 `0001-01-01T00:00:00Z` 至 `9999-12-31T23:59:59Z`（v1.5 起；超出時回傳 `invalid_request`，`details.field` 指向該欄位）。
 
 ## 節點忙
 
 每個節點同時最多跑 16 個任務（路由器 4 個，託管者可以調低）。
 
-- 發起測試時，沒有線上節點符合條件返回 `no_nodes_available`（503）；有符合條件的節點但都已滿返回 `nodes_busy`（503），`details.retry_after_sec` 和 `Retry-After` 頭告訴你幾秒後再試。
+- 發起測試時，沒有線上節點符合條件回傳 `no_nodes_available`（503）；有符合條件的節點但都已滿回傳 `nodes_busy`（503），`details.retry_after_sec` 和 `Retry-After` 頭告訴你幾秒後再試。
 - 中心的三個地區和定時監控（共四處）各自派任務，彼此新派的任務要等節點下一次回報（最多 25 秒）才看得到。幾處在這段時間裡同時把同一個節點派滿時，節點最多會多收到 3 倍上限的任務，多出來的由節點拒絕（`node_busy`）。被拒的任務是否補派由運維設定決定，預設不補派；開啟後，付費的隨機挑選、每個節點只跑一個任務時，被拒的任務在截止時間允許時改派一次，給另一個符合條件、有空位的節點（不會是已知屬於你的節點）；其他情況（指定的節點、你自己的節點）則等該節點下一次回報顯示有空位，再派給它一次。一個任務最多發 3 次。只有真正跑了的任務才扣點數；仍被拒絕的任務最後是 `rejected`，原因 `node_busy`，不扣點數。
 - 一次測試給每個節點同時發的任務比節點上限多時（例如 IPv6 支援度偵測一次最多約 16 個，路由器只接 4 個），隨機挑選在每個地區和電信業者的名額裡先選接得下的節點，沒有了才選這樣的節點；選取或指定了這樣的節點，它會跑得下的部分，其餘同樣按 `node_busy` 拒絕。
 

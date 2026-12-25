@@ -16,8 +16,10 @@ const year = String(new Date().getFullYear())
 const to = (href: string) => (href.startsWith('/') ? withBase(href) : href)
 // The site's pages are on the docs' own origin in production (https://www.cloud.me and .../docs/): VitePress's router takes a same-origin
 // link with no target and no extension for a page of the docs and shows the docs' home or 404. target="_self" leaves such a
-// link to the browser, as the header's (config.mts SAME_TAB); the docs' own links (/api/) stay with the router.
-const target = (href: string) => (href.startsWith('https://') ? '_self' : undefined)
+// link to the browser, as the header's (config.mts SAME_TAB); the docs' own links (/api/) stay with the router. The repository is another
+// site and opens in a new tab, as it does from the site's footer.
+const foreign = (href: string) => href === theme.value.siteFooter?.repo
+const target = (href: string) => (foreign(href) ? '_blank' : href.startsWith('https://') ? '_self' : undefined)
 /** A text with <wbr> where config.mts marked a break place (U+200B, Japanese: jaPhrases), and no other mark left in it. */
 const Words: FunctionalComponent<{ text: string }> = (props) => props.text.split('\u200b').flatMap((part, i) => (i ? [h('wbr'), part] : [part]))
 </script>
@@ -33,7 +35,7 @@ const Words: FunctionalComponent<{ text: string }> = (props) => props.text.split
         <div class="cmt-foot-groups">
           <section v-for="g in w.groups" :key="g.title" class="cmt-foot-group">
             <h2><Words :text="g.title" /></h2>
-            <ul><li v-for="l in g.links" :key="l.href"><a :href="to(l.href)" :target="target(l.href)"><Words :text="l.text" /></a></li></ul>
+            <ul><li v-for="l in g.links" :key="l.href"><a :href="to(l.href)" :target="target(l.href)" :rel="foreign(l.href) ? 'noopener noreferrer' : undefined"><Words :text="l.text" /></a></li></ul>
           </section>
         </div>
       </div>
@@ -61,6 +63,12 @@ const Words: FunctionalComponent<{ text: string }> = (props) => props.text.split
    BREAKPOINTS: media queries take no variable). */
 .cmt-foot-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-32); }
 .cmt-foot-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24) var(--space-16); }
+/* The tools, by far the longest group, across both columns with their links in two (as the site's on a phone), while the groups are two and two. */
+@media (max-width: 1279px) {
+  .cmt-foot-group:first-child { grid-column: 1 / -1; }
+  .cmt-foot-group:first-child ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8) var(--space-16); }
+  .cmt-foot-groups .cmt-foot-group:first-child li { margin-top: 0; }
+}
 @media (min-width: 768px) {
   .cmt-foot-top { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-48); }
   .cmt-foot-groups { column-gap: var(--space-24); }

@@ -968,7 +968,7 @@ func (a *agent) baseHello() proto.Hello {
 // versionGated are the kinds whose capabilities (proto.RequiredCapabilities
 // with default parameters) only say that this agent has the kind's code:
 // nothing else needs them.
-var versionGated = []proto.Kind{proto.KindDoH, proto.KindDoT, proto.KindDoQ, proto.KindTLS}
+var versionGated = []proto.Kind{proto.KindDoH, proto.KindDoT, proto.KindDoQ, proto.KindTLS, proto.KindAPI}
 
 // helloCaps is caps without the capabilities of the versionGated kinds the
 // owner's local CMT_ALLOWED_KINDS leaves out (allowed nil: every kind), so

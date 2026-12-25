@@ -6,7 +6,7 @@
 
 - マイアカウントの「API キー」で、1アカウントにつき最大5個のキーを作成できます。キーの値全体が表示されるのは1回だけです。
   サーバーはキーのハッシュを保存します。
-- スコープは読み取り専用、テストの開始、モニターの管理、ノードの管理です。キーごとに IP 許可リストを設定できます。
+- 権限は読み取り専用、テストの実行、監視の管理、ノードの管理です。キーごとに IP 許可リストを設定できます。
 - すべてのリクエストにキーを付けて送信してください。
 
 ```http
@@ -15,10 +15,36 @@ Authorization: Bearer <your API key>
 
 API の呼び出しに2段階認証は不要です。ゲストは API を利用できません。
 
+## 3つのコマンドで最初のテスト {#first-test}
+
+最初に「テストの実行」の権限を持つキーを作成します。手順1のレスポンスにテストの `id` が含まれるので、`TEST_ID` をその値に置き換えてください。
+
+```sh
+export CMT_API_KEY=cmt_...
+
+# 1. テストを開始する
+curl https://www.cloud.me/api/v1/tests \
+  -H "Authorization: Bearer $CMT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"kind": "ping", "targets": ["example.com"],
+       "selection": {"regions": ["country:JP"], "count": 5}}'
+
+# 2. 結果をリアルタイムで受信する
+curl -N https://www.cloud.me/api/v1/tests/TEST_ID/events \
+  -H "Authorization: Bearer $CMT_API_KEY"
+
+# 3. 表として保存する
+curl -o results.csv 'https://www.cloud.me/api/v1/tests/TEST_ID/export?format=csv' \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+各操作のフィールドと例は [リファレンス](./reference) にあります。
+
 ## 利用枠 {#quota}
 
 - API とウェブサイトで、ポイントの5時間枠と7日間枠を共用します。いずれかの枠でポイントを使い切ると、テスト用クレジットが消費されます。
 - 1分あたりのリクエスト数にも上限があり、デフォルトは60件です。
+- 1時間以内にテストできる[異なるホストとポート](../guide/limits)にも上限があります。上限を超えると、429 `too_many_hosts` または `too_many_ports` が返り、`details.available_at` に開始できる時刻が入ります。
+- パスワードを再設定すると、すべての API キーが失効します。パスワードを変更したときも、キーを残すことを選ばない限り失効します。失効するとメールでお知らせします。
 - すべてのレスポンスに、利用枠の残りに関するヘッダー `X-Quota-5h-Remaining`、`X-Quota-5h-Reset`、`X-Quota-7d-Remaining`、`X-Quota-7d-Reset` が含まれます。
 
 ## テストの開始と結果のリアルタイム取得 {#starting-a-test-and-live-results}
@@ -126,13 +152,14 @@ Ping、連続 Ping、トレースルート、MTR では、アドレスファミ�
 ## スクリプトからのノード追加 {#adding-nodes-from-a-script}
 
 「ノードの管理」スコープを付けたキーでは、インストール用トークンの取得と、自分のノードの変更ができます。それ以外のキーで呼び出すと 403（`forbidden`）が返ります。
-このキーを持つ人は誰でもあなたのアカウントにノードを追加できるため、必要なキーにだけ付けてください。
+このキーを持つ人は誰でも、あなたのアカウントにノードを追加し、ノードのパブリックアドレスを確認できるため、必要なキーにだけ付けてください。
 
 1. `POST /api/v1/account/node-tokens` はインストール用トークン（`token`）を返します。使用できるのは1回だけで、`expires_at` まで有効です。`"accept_rules": true` を送信すると、
    [ノードのルール](../nodes/rules)を読んで同意したことになります。
 2. ノードを設置するマシンで、トークンを指定して[インストーラー](../nodes/install)を実行します。トークンはノードごとに必要です。
 3. `GET /api/v1/account/nodes` は自分のノードの一覧を返します。`PATCH /api/v1/account/nodes/{id}` では、一時停止と再開（`paused`）、
-   上限（`limits`）、地区（`district_geoname_id`）を変更できます。
+   上限（`limits`）、地区（`district_geoname_id`）を変更できます。このスコープを付けたキーには、一覧に各ノードのパブリックアドレス（`ipv4`、`ipv6`）も返されます。
+   ノードの削除はキーではできません。ログインしてマイアカウントで行ってください。
 
 ```sh
 curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
@@ -151,7 +178,7 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 
 ## ノードの混雑 {#busy-nodes}
 
-1ノードが同時に実行できるタスクは最大16件です（ルーターは4件。ノードの運営者は上限をさらに低く設定できます）。
+1ノードが同時に実行できるタスクは最大16件です（ルーターは4件。ノードの運用者は上限をさらに低く設定できます）。
 
 - テストの開始時に、条件に一致するオンラインノードがなければ `no_nodes_available`（503）が、条件に一致するノードがあっても
   すべてが上限に達していれば `nodes_busy`（503）が返ります。`details.retry_after_sec` と `Retry-After` ヘッダーは再試行までの待ち時間を示します。

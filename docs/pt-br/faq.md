@@ -6,7 +6,7 @@
 
 **Os testes são indexados por mecanismos de busca?** Não. As páginas de resultados incluem `noindex` e só podem ser abertas pelos respectivos links.
 
-**Como faço para testar IPv6?** PING, traceroute e MTR usam IPv4 por padrão. Selecione IPv6 nos parâmetros ou use "Prontidão para IPv6".
+**Como faço para testar IPv6?** PING, traceroute e MTR usam IPv4 por padrão. Selecione IPv6 nos parâmetros ou use a ferramenta "IPv6".
 
 **Minha cota acabou.** Aguarde o reinício da janela ou use créditos de teste. Você ganha créditos ao operar um nó.
 

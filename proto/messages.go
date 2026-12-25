@@ -3,6 +3,7 @@ package proto
 import (
 	"encoding/json"
 	"math"
+	"slices"
 )
 
 // Platform is where the agent runs.
@@ -401,7 +402,8 @@ type Welcome struct {
 //
 // Zero values mean "use the agent default": HeartbeatSec 0 = 25 s,
 // MaxConcurrency 0 = 16 on servers / 4 on routers, MemLimitMB 0 = 48 MiB on
-// routers / none on servers. An empty AllowedKinds allows every kind.
+// routers / none on servers. An empty AllowedKinds allows every kind but the
+// OfficialOnlyKinds: those run only on a node whose config names them (Allows).
 //
 // The owner limits set in the member center travel here too, so nodes without a
 // local settings page (Asuswrt-Merlin) still honour them. The agent combines
@@ -439,6 +441,15 @@ type NodeConfig struct {
 	// gateway left the active list or a much faster gateway appeared, moves to
 	// another gateway at a random time.
 	GatewaysRev string `json:"gateways_rev,omitempty"`
+}
+
+// Allows reports whether the center lets the node run kind k: AllowedKinds names
+// it, or is empty and k is none of OfficialOnlyKinds.
+func (c NodeConfig) Allows(k Kind) bool {
+	if len(c.AllowedKinds) == 0 {
+		return !slices.Contains(OfficialOnlyKinds(), k)
+	}
+	return slices.Contains(c.AllowedKinds, k)
 }
 
 // Normalized returns c with nil required slices replaced by empty ones.

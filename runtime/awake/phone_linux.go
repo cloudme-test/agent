@@ -100,11 +100,7 @@ func (p *Phone) logLocked(err error) {
 
 // Asleep implements Keeper.
 func (p *Phone) Asleep() time.Duration {
-	var boot, mono unix.Timespec
-	if unix.ClockGettime(unix.CLOCK_MONOTONIC, &mono) != nil || unix.ClockGettime(unix.CLOCK_BOOTTIME, &boot) != nil {
-		return 0
-	}
-	return max(time.Duration(boot.Nano()-mono.Nano()), 0)
+	return slept()
 }
 
 type alarm struct {

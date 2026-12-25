@@ -44,6 +44,9 @@ type Options struct {
 	// Awake is the phone the agent runs on (package awake), nil elsewhere: it is
 	// held awake while a task runs.
 	Awake awake.Keeper
+	// OverdueGrace is how long a probe may go on after its time was up or it was
+	// cancelled before it is left behind (Manager.await); 0 = 5 s.
+	OverdueGrace time.Duration
 }
 
 const (
@@ -61,6 +64,13 @@ const (
 	// runs at most that long, and its result is not kept past now +
 	// maxDeadlineAhead + resultGrace.
 	maxDeadlineAhead = time.Hour
+	// firstSessionMargin is how far a task that may run only once must have been
+	// issued after the first session of this process began (staleLocked).
+	firstSessionMargin = 2 * time.Second
+	// sleptNoise is what the time asleep has to reach to count: it is the
+	// difference of two clocks read one after the other, which a busy machine
+	// can do a moment apart.
+	sleptNoise = time.Second
 )
 
 var errCancelled = errors.New("tasks: cancelled by the center")
@@ -75,17 +85,25 @@ type Manager struct {
 	srvMs    int64         // Challenge.ServerTimeMs of the current session
 	srvAt    time.Time     // local time (with monotonic reading) it arrived
 	srvSlept time.Duration // awake.Asleep at that time
+	firstMs  int64         // Challenge.ServerTimeMs of the first session of this process
 	running  map[string]context.CancelCauseFunc
 	recent   map[string]struct{}
 	recentQ  []string
-	paused   bool // Pause/Resume: a gateway migration is under way
-	closed   bool // Drain: the agent is shutting down; never reset
+	once     map[string]int64 // tasks that may run only once: task_id → issued_at_ms, until a copy would be stale
+	paused   bool             // Pause/Resume: a gateway migration is under way
+	closed   bool             // Drain: the agent is shutting down; never reset
 	// active counts accepted tasks whose goroutine has not finished, result
 	// delivery included (running only covers the execution). idle is closed when
 	// active drops to zero; it is replaced when the next task starts.
 	active int
 	idle   chan struct{}
+	// behind counts the probes left behind that have not returned (await).
+	behind int
 }
+
+// behindPerPlace bounds the probes left behind: this many for every task the
+// node may run at a time.
+const behindPerPlace = 4
 
 // NewManager returns a manager; Traffic, Load1, Now and Log may be nil.
 func NewManager(o Options) *Manager {
@@ -98,7 +116,11 @@ func NewManager(o Options) *Manager {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Manager{o: o, running: map[string]context.CancelCauseFunc{}, recent: map[string]struct{}{}}
+	if o.OverdueGrace <= 0 {
+		o.OverdueGrace = 5 * time.Second
+	}
+	return &Manager{o: o, running: map[string]context.CancelCauseFunc{}, recent: map[string]struct{}{},
+		once: map[string]int64{}}
 }
 
 // SetSender sets the current session; nil means disconnected. Every new
@@ -129,6 +151,9 @@ func (m *Manager) SetConfig(c proto.NodeConfig) {
 func (m *Manager) SetClock(serverTimeMs int64, at time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.srvAt.IsZero() {
+		m.firstMs = serverTimeMs
+	}
 	m.srvMs, m.srvAt, m.srvSlept = serverTimeMs, at, awake.Asleep(m.o.Awake)
 }
 
@@ -144,7 +169,11 @@ func (m *Manager) centerAtLocked(now time.Time) time.Time {
 	if m.srvAt.IsZero() {
 		return now
 	}
-	return time.UnixMilli(m.srvMs).Add(now.Sub(m.srvAt) + awake.Asleep(m.o.Awake) - m.srvSlept)
+	slept := awake.Asleep(m.o.Awake) - m.srvSlept
+	if slept < sleptNoise {
+		slept = 0
+	}
+	return time.UnixMilli(m.srvMs).Add(now.Sub(m.srvAt) + slept)
 }
 
 func (m *Manager) centerNow() time.Time {
@@ -174,6 +203,44 @@ func (m *Manager) rememberLocked(id string) {
 		delete(m.recent, m.recentQ[0])
 		m.recentQ = m.recentQ[1:]
 	}
+}
+
+// staleLocked returns why a task that may run only once (proto.Task.OnceIssued)
+// is not fresh, "" when it is. The agent knows by its task_id every task it has
+// been given since it started, so what is left is a copy of one that an earlier
+// process ran. Such a task was issued before this process had its first session.
+// Both times are the center's, so the node's clock plays no part; but they come
+// from two of its machines, and an agent can be back within a second, so a
+// moment after the first session (firstSessionMargin) counts as before it.
+//
+// A time well in the future shows that the clocks do not agree, and says
+// nothing about the age: refused too.
+func (m *Manager) staleLocked(issuedAtMs int64) string {
+	if m.srvAt.IsZero() {
+		return "the center's time is not known yet"
+	}
+	age := m.centerAtLocked(m.o.Now()).UnixMilli() - issuedAtMs
+	switch {
+	case issuedAtMs < m.firstMs+firstSessionMargin.Milliseconds():
+		return "issued before this agent was connected for the first time"
+	case age > proto.MaxOnceAgeMs:
+		return "issued too long ago"
+	case age < -proto.MaxOnceAgeMs:
+		return "issued in the future"
+	}
+	return ""
+}
+
+// rememberOnceLocked keeps the task_id of a fresh task until every copy of it is
+// stale: the window of recent tasks may be too short for that when many arrive.
+func (m *Manager) rememberOnceLocked(id string, issuedAtMs int64) {
+	over := m.centerAtLocked(m.o.Now()).UnixMilli() - 2*proto.MaxOnceAgeMs
+	for old, at := range m.once {
+		if at < over {
+			delete(m.once, old)
+		}
+	}
+	m.once[id] = issuedAtMs
 }
 
 // trunc cuts s to maxMessage bytes without splitting a UTF-8 sequence.
@@ -241,11 +308,17 @@ func (m *Manager) WaitIdle(ctx context.Context) bool {
 
 // Handle checks a task, acknowledges or refuses it and runs accepted tasks
 // asynchronously. Every task ends with exactly one result.
+//
+// That a task which may run only once is not fresh is said before anything else
+// (proto.CodeStaleTask), and asked again right before it starts: the center may
+// give a task that was refused as busy to another node, and this one may have
+// run here already.
 func (m *Manager) Handle(t proto.Task) {
 	if t.TaskID == "" {
 		m.o.Log.Warn("task without task_id ignored")
 		return
 	}
+	issued, once := t.OnceIssued()
 	m.mu.Lock()
 	if _, dup := m.running[t.TaskID]; dup {
 		m.mu.Unlock()
@@ -255,9 +328,23 @@ func (m *Manager) Handle(t proto.Task) {
 		m.mu.Unlock()
 		return
 	}
+	if _, dup := m.once[t.TaskID]; dup {
+		m.mu.Unlock()
+		return
+	}
 	m.rememberLocked(t.TaskID)
+	stale := ""
+	if once {
+		if stale = m.staleLocked(issued); stale == "" {
+			m.rememberOnceLocked(t.TaskID, issued)
+		}
+	}
 	why, cfg := m.refusalLocked(), m.cfg
 	m.mu.Unlock()
+	if stale != "" {
+		m.reject(t, proto.CodeStaleTask, stale)
+		return
+	}
 	if why != "" {
 		m.reject(t, proto.CodeNodeBusy, why)
 		return
@@ -270,7 +357,16 @@ func (m *Manager) Handle(t proto.Task) {
 	}
 
 	m.mu.Lock()
-	code, why, left := m.admitLocked(t)
+	var code proto.ErrorCode
+	var left time.Duration
+	if once {
+		if why = m.staleLocked(issued); why != "" {
+			code = proto.CodeStaleTask
+		}
+	}
+	if code == "" {
+		code, why, left = m.admitLocked(t)
+	}
 	if code != "" {
 		m.mu.Unlock()
 		m.reject(t, code, why)
@@ -290,14 +386,24 @@ func (m *Manager) Handle(t proto.Task) {
 }
 
 // check calls Runner.Check; a panic in it refuses the task with internal.
-func (m *Manager) check(t proto.Task, cfg proto.NodeConfig) (code proto.ErrorCode, why string) {
+func (m *Manager) check(t proto.Task, cfg proto.NodeConfig) (code proto.ErrorCode, msg string) {
 	defer func() {
 		if p := recover(); p != nil {
-			m.o.Log.Error("runner check panic", "task", t.TaskID, "panic", p, "stack", string(debug.Stack()))
-			code, why = proto.CodeInternal, fmt.Sprint("panic: ", p)
+			why := panicText(t.Kind, p)
+			m.o.Log.Error("runner check panic", "task", t.TaskID, "panic", why, "stack", string(debug.Stack()))
+			code, msg = proto.CodeInternal, "panic: "+why
 		}
 	}()
 	return m.o.Runner.Check(t, cfg)
+}
+
+// panicText is the value of a panic for the log and the result, which for a
+// confidential kind is left out: it may be part of a request.
+func panicText(k proto.Kind, v any) string {
+	if k.Confidential() {
+		return "(kind " + string(k) + ": not shown)"
+	}
+	return fmt.Sprint(v)
 }
 
 // admitLocked applies the checks that belong to the runtime: pause or restart,
@@ -342,7 +448,7 @@ func (m *Manager) run(parent context.Context, cancel context.CancelCauseFunc, le
 	gate := &emitGate{onLate: func() {
 		m.o.Log.Warn("runner emitted after Run returned; such progress is dropped", "task", t.TaskID)
 	}}
-	r := m.execute(ctx, t, cfg, gate)
+	r := m.await(ctx, t, cfg, gate)
 	// From here on a progress frame of this task would follow its result, which
 	// is a protocol violation. close waits for an emit that is sending right
 	// now, so every progress frame goes out before the result is delivered.
@@ -417,12 +523,57 @@ func (g *emitGate) close() {
 	g.mu.Unlock()
 }
 
+// await runs the task and returns its result. A runner must return soon after
+// ctx is done. One that does not is left behind after Options.OverdueGrace: the
+// task ends as its context says, without data, and its place is free again. What
+// the runner still does goes nowhere (emitGate, and nobody reads its result).
+// Only so many are left behind (behindPerPlace); beyond that a task keeps its
+// place until its runner returns.
+func (m *Manager) await(ctx context.Context, t proto.Task, cfg proto.NodeConfig, gate *emitGate) proto.Result {
+	done := make(chan proto.Result, 1)
+	go func() { done <- m.execute(ctx, t, cfg, gate) }()
+	select {
+	case r := <-done:
+		return r
+	case <-ctx.Done():
+	}
+	grace := time.NewTimer(m.o.OverdueGrace)
+	defer grace.Stop()
+	select {
+	case r := <-done:
+		return r
+	case <-grace.C:
+	}
+	limit := behindPerPlace * m.o.Limits.MaxConcurrency()
+	m.mu.Lock()
+	leave := m.behind < limit
+	if leave {
+		m.behind++
+	}
+	n := m.behind
+	m.mu.Unlock()
+	m.o.Log.Error("a probe goes on although its time is up", "task", t.TaskID, "kind", t.Kind, "left_behind", n, "gives_place_back", leave)
+	if !leave {
+		return <-done
+	}
+	go func() {
+		<-done
+		m.mu.Lock()
+		m.behind--
+		n := m.behind
+		m.mu.Unlock()
+		m.o.Log.Info("a probe that was left behind has returned", "task", t.TaskID, "kind", t.Kind, "left_behind", n)
+	}()
+	return proto.Result{Message: "the test did not end in time"}
+}
+
 // execute calls Runner.Run; a panic in it becomes failed/internal.
 func (m *Manager) execute(ctx context.Context, t proto.Task, cfg proto.NodeConfig, gate *emitGate) (r proto.Result) {
 	defer func() {
 		if p := recover(); p != nil {
-			m.o.Log.Error("executor panic", "task", t.TaskID, "panic", p, "stack", string(debug.Stack()))
-			r = proto.Result{Status: proto.StatusFailed, Code: proto.CodeInternal, Message: fmt.Sprint("panic: ", p)}
+			why := panicText(t.Kind, p)
+			m.o.Log.Error("executor panic", "task", t.TaskID, "panic", why, "stack", string(debug.Stack()))
+			r = proto.Result{Status: proto.StatusFailed, Code: proto.CodeInternal, Message: "panic: " + why}
 		}
 	}()
 	return m.o.Runner.Run(ctx, t, cfg, func(step int, data any) {
@@ -448,7 +599,7 @@ func (m *Manager) addTraffic(t proto.Task, r proto.Result) {
 	}
 	defer func() {
 		if p := recover(); p != nil {
-			m.o.Log.Error("traffic estimate panic", "task", t.TaskID, "panic", p, "stack", string(debug.Stack()))
+			m.o.Log.Error("traffic estimate panic", "task", t.TaskID, "panic", panicText(t.Kind, p), "stack", string(debug.Stack()))
 		}
 	}()
 	m.o.Limits.AddTraffic(m.o.Traffic(t, r))

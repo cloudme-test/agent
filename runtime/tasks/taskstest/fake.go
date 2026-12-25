@@ -5,7 +5,6 @@ package taskstest
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"sync"
 
 	"go.cloud.me/test-agent/proto"
@@ -13,7 +12,7 @@ import (
 )
 
 // Fake records the tasks it checks and runs. Check refuses an invalid
-// envelope (invalid_params), a kind outside cfg.AllowedKinds (unsupported) and
+// envelope (invalid_params), a kind that cfg does not allow (unsupported) and
 // the kinds in Refuse; CheckFn, when set, is consulted last (it may refuse
 // with its own code, or panic to test the runtime); Fn, when set, decides the
 // result of Run.
@@ -38,7 +37,7 @@ func (f *Fake) Check(t proto.Task, cfg proto.NodeConfig) (proto.ErrorCode, strin
 	if err := t.Validate(); err != nil {
 		return proto.CodeInvalidParams, err.Error()
 	}
-	if len(cfg.AllowedKinds) > 0 && !slices.Contains(cfg.AllowedKinds, t.Kind) {
+	if !cfg.Allows(t.Kind) {
 		return proto.CodeUnsupported, "kind not allowed"
 	}
 	if code != "" {
@@ -144,6 +143,9 @@ func SampleResult(k proto.Kind) any {
 			r.HTTP = &proto.EncDNSHTTP{Status: 200, Proto: "HTTP/2.0", ContentType: "application/dns-message", BodyBytes: 56}
 		}
 		return r
+	case proto.KindAPI:
+		return &proto.APIResult{HTTP: *SampleResult(proto.KindHTTP).(*proto.HTTPResult), Sent: true,
+			Checks: []proto.APICheckResult{{OK: true, Actual: "200"}}}
 	case proto.KindTLS:
 		v := true
 		return &proto.TLSCheckResult{Server: proto.TLSCheckServer{Host: "example.com", IP: ip, Port: 443, SNI: "example.com"},

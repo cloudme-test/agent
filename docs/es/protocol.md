@@ -77,14 +77,23 @@ por cada una de las demás versiones de TLS y ofrece solo esa versión en cada c
 `starttls` (`smtp`, `imap` o `pop3`), en cada conexión el agente pide primero al servidor de correo que inicie TLS. En SMTP, el agente se identifica
 como `www.cloud.me`, no envía correo, direcciones ni datos de inicio de sesión y se despide justo después de la negociación. El centro envía las tareas
 `starttls` solo a nodos oficiales y las tareas `tls` solo a agentes que declaran la capacidad `tls`. La configuración enumera los tipos que acepta el nodo
-(`allowed_kinds`, vacío para aceptarlos todos). El agente rechaza cualquier otro tipo e ignora los tipos de la lista que
+(`allowed_kinds`; una lista vacía equivale a todos los tipos salvo los exclusivos de los nodos oficiales, que deben indicarse). El agente rechaza cualquier otro tipo e ignora los tipos de la lista que
 desconoce.
+
+<!-- api-check: on -->
+**Comprobaciones de API.** Desde la versión 2.1.0, el agente también ejecuta `api`, una solicitud de un miembro a su propia API HTTP (el destino es la URL; el método, los encabezados, el cuerpo y
+las comprobaciones son parámetros). La capacidad es `api` y las compilaciones para routers no la tienen. El propio agente evalúa las comprobaciones e informa de si se cumple cada una,
+de si se envió la solicitud completa y, si se le pide, de los primeros 4 KB del texto de la respuesta. Una tarea cuya solicitud puede modificar datos lleva la marca `once`:
+el agente envía esa solicitud una vez como máximo y nunca la repite tras un error, y rechaza la tarea con `stale_task` si se emitió antes de que arrancara el agente o hace más de 15 segundos.
+<!-- api-check: end -->
 
 **Clasificación de los tipos de prueba.** El centro decide qué tipos se incluyen en la configuración de cada nodo. Los tipos predeterminados se ejecutan
 en todos los nodos cuyos propietarios no hayan restringido los tipos. Los nuevos tipos predeterminados llegan a esos nodos en cuanto sus agentes son compatibles con ellos. Si un
 propietario ha marcado tipos en la lista, la configuración conserva exactamente esa selección. Los tipos que requieren activación expresa se ejecutan en un nodo de la comunidad solo si su propietario
-los ha marcado. Los tipos exclusivos de los nodos oficiales nunca se ejecutan en nodos de la comunidad. Actualmente, todos los tipos son
-predeterminados (incluidos `doq` y `tls`). Las tareas que deben ejecutarse en nodos oficiales, como las
+los ha marcado. Los tipos exclusivos de los nodos oficiales nunca se ejecutan en nodos de la comunidad.
+Actualmente, todos los tipos son predeterminados (incluidos `doq` y `tls`). <!-- api-check: off -->
+Actualmente, `api` es el único tipo exclusivo de los nodos oficiales y todos los demás son predeterminados. <!-- api-check: on -->
+Las tareas que deben ejecutarse en nodos oficiales, como las
 que incluyen credenciales en una solicitud HTTP o en una URL de DoH, se asignan individualmente.
 
 Antes de ejecutar cualquier tarea, el agente comprueba el destino y rechaza las direcciones privadas, las reservadas y las de su propia red local

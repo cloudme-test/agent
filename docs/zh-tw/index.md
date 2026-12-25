@@ -3,7 +3,7 @@ layout: home
 hero:
   name: 雲測試
   text: 多節點網路測速
-  tagline: 從世界各地的節點同時測試網站、網域或 IP，即時返回結果
+  tagline: 從世界各地的節點同時測試網站、網域或 IP，即時回傳結果
   actions:
     - theme: brand
       text: 快速入門
@@ -16,7 +16,7 @@ hero:
       link: ./nodes/install
 features:
   - title: 多種測試
-    details: HTTP、PING、TCPing、持續 PING、DNS、加密 DNS（DoH、DoT）、路由追蹤、MTR、CDN、劫持與汙染偵測、IPv6 支援度偵測。
+    details: HTTP、PING、TCPing、持續 PING、DNS、加密 DNS（DoH、DoT）、路由追蹤、MTR、CDN、劫持偵測、IPv6 支援度偵測、解析器對比、TLS 偵測。
   - title: 不暴露節點位址
     details: 網頁、開放 API 和分享連結都不顯示節點 IP。
   - title: 開放 API

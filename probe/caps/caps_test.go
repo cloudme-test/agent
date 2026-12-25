@@ -56,7 +56,7 @@ func TestDetectInContainer(t *testing.T) {
 	}
 	// doh and dot say that this agent has the encrypted DNS probes, tls that
 	// it has the TLS inspection: always.
-	if !slices.Contains(none, proto.CapDoH) || !slices.Contains(none, proto.CapDoT) || !slices.Contains(none, proto.CapTLS) || !slices.IsSorted(none) {
+	if !slices.Contains(none, proto.CapDoH) || !slices.Contains(none, proto.CapDoT) || !slices.Contains(none, proto.CapTLS) || slices.Contains(none, proto.CapAPI) != HTTP3 || !slices.IsSorted(none) {
 		t.Errorf("doh, dot and tls must always be reported, sorted: %v", none)
 	}
 	// dns_synthetic: how this agent reports a synthetic system resolver answer; always.

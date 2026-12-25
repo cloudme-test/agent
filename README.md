@@ -72,7 +72,7 @@ every file, including the node identity).
 ### Docker
 
 ```sh
-docker run -d --restart=always --network host \
+docker run -d --name cloudme-test-agent --restart=always --network host \
   --cap-drop=ALL --cap-add=NET_RAW --security-opt=no-new-privileges \
   -e TOKEN=<token> -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
 ```
@@ -85,15 +85,16 @@ shows in `docker inspect`). Once the node shows up in the member center you can 
 the identity is in the volume, so recreate the container without `-e TOKEN`:
 
 ```sh
-docker rm -f <container>
-docker run -d --restart=always --network host \
+docker rm -f cloudme-test-agent
+docker run -d --name cloudme-test-agent --restart=always --network host \
   --cap-drop=ALL --cap-add=NET_RAW --security-opt=no-new-privileges \
   -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
 ```
 
-Uninstall: remove the container
-(`docker rm -f <container>`, see `docker ps`), then the volume (`docker volume rm cmt-data`),
-which holds the node identity.
+`docker exec cloudme-test-agent /usr/bin/cloudme-test-agent status` shows whether the node is connected.
+Uninstall: remove the container (`docker rm -f cloudme-test-agent`; a container started without
+`--name` has another name, see `docker ps`), then the volume (`docker volume rm cmt-data`), which
+holds the node identity.
 
 With Docker Compose, the same settings in a `compose.yaml`:
 

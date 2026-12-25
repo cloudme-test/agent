@@ -175,23 +175,32 @@ func base(task proto.Task) proto.Result {
 }
 
 // Check implements Runner. The order of the tests: task envelope, kinds the
-// node allows (AllowedKinds empty: all), ip_version, params, capabilities,
+// node allows (NodeConfig.Allows), ip_version, params, capabilities,
 // the node's own networks, the center blocklist, IP literals in the params.
 func (e *Executor) Check(task proto.Task, cfg proto.NodeConfig) (code proto.ErrorCode, msg string) {
 	defer func() {
 		if r := recover(); r != nil {
-			code, msg = proto.CodeInternal, core.SafeMessage(fmt.Errorf("panic: %v", r))
+			code, msg = proto.CodeInternal, panicMessage(task.Kind, r)
 		}
 	}()
 	_, _, code, msg = e.prepare(task, cfg)
 	return code, msg
 }
 
+// panicMessage is the Result.Message of a panic. That of a confidential kind
+// leaves the value out: it may be part of a request.
+func panicMessage(k proto.Kind, v any) string {
+	if k.Confidential() {
+		return "panic"
+	}
+	return core.SafeMessage(fmt.Errorf("panic: %v", v))
+}
+
 func (e *Executor) prepare(task proto.Task, cfg proto.NodeConfig) (proto.Params, netguard.Checker, proto.ErrorCode, string) {
 	if err := task.Validate(); err != nil {
 		return nil, nil, proto.CodeInvalidParams, core.SafeMessage(err)
 	}
-	if len(cfg.AllowedKinds) > 0 && !slices.Contains(cfg.AllowedKinds, task.Kind) {
+	if !cfg.Allows(task.Kind) {
 		return nil, nil, proto.CodeUnsupported, "kind " + string(task.Kind) + " is not allowed on this node"
 	}
 	if task.IPVersion != 0 && task.IPVersion != 4 && task.IPVersion != 6 {
@@ -277,6 +286,11 @@ func literalTargets(p proto.Params) []netip.Addr {
 		hosts = append(hosts, v.Host)
 	case *proto.TLSParams:
 		hosts = append(hosts, v.Host)
+	case *proto.APIParams:
+		if u, err := url.Parse(v.URL); err == nil {
+			hosts = append(hosts, u.Hostname())
+		}
+		hosts = append(hosts, v.ResolveIP)
 	}
 	var out []netip.Addr
 	for _, h := range hosts {
@@ -325,7 +339,7 @@ func (e *Executor) Run(ctx context.Context, task proto.Task, cfg proto.NodeConfi
 	defer func() {
 		if r := recover(); r != nil {
 			res.Status, res.Code, res.Reason = proto.StatusFailed, proto.CodeInternal, ""
-			res.Message = core.SafeMessage(fmt.Errorf("panic: %v", r))
+			res.Message = panicMessage(task.Kind, r)
 			res.Data = streamData(task.Kind)
 		}
 		res.FinishedUnixMs = time.Now().UnixMilli()
@@ -383,6 +397,8 @@ func finish(ctx context.Context, task proto.Task, res proto.Result, data json.Ra
 	// same moment.
 	if res.Code == proto.CodeBlockedByPolicy || netguard.IsBlocked(err) {
 		res.Message = blockedMessage
+	} else if task.Kind.Confidential() {
+		res.Message = apiMessage(err, res.Code, res.Reason)
 	} else {
 		res.Message = core.SafeMessage(err)
 	}
@@ -396,7 +412,7 @@ func finish(ctx context.Context, task proto.Task, res proto.Result, data json.Ra
 
 func fallbackCode(k proto.Kind) proto.ErrorCode {
 	switch k {
-	case proto.KindHTTP, proto.KindDoH:
+	case proto.KindHTTP, proto.KindDoH, proto.KindAPI:
 		return proto.CodeHTTPFailed
 	case proto.KindDNS, proto.KindPollution, proto.KindDoT, proto.KindDoQ:
 		return proto.CodeDNSFailed
@@ -431,10 +447,12 @@ func (e *Executor) dispatch(ctx context.Context, task proto.Task, cfg proto.Node
 	te := traceprobe.Env{Guard: guard, Resolver: e.o.Resolver, Family: fam, RoundInterval: e.o.RoundInterval}
 	de := dnsprobe.Env{Guard: guard, Family: fam, SystemDNS: e.o.SystemDNS, Port: e.o.DNSPortForTest}
 	sample := func(s proto.Sample) { progress(s) }
+	he := httpprobe.Env{Guard: guard, Resolver: e.o.Resolver, Family: fam, UserAgent: cfg.UserAgent, RootCAs: e.o.RootCAs}
 	switch v := p.(type) {
 	case *proto.HTTPParams:
-		he := httpprobe.Env{Guard: guard, Resolver: e.o.Resolver, Family: fam, UserAgent: cfg.UserAgent, RootCAs: e.o.RootCAs}
 		return encode(httpprobe.Run(ctx, he, *v))
+	case *proto.APIParams:
+		return encode(runAPI(ctx, he, task.TestID, *v))
 	case *proto.PingParams:
 		return encode(pingprobe.Ping(ctx, pe, *v))
 	case *proto.TCPingParams:

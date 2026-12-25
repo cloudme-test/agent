@@ -40,6 +40,14 @@
 // member of the test named in the frame (tests.node_ids) and drop the frame
 // otherwise.
 //
+// A task with params.once (KindAPI, agents 2.1.0 and later) runs at most once
+// even when copies of it arrive. Any task_id the agent has seen is ignored, but
+// a restart makes it forget them; so the agent also refuses, with status
+// rejected and CodeStaleTask, a copy that params.issued_at_ms shows to be older
+// than its own first session or than MaxOnceAgeMs, and every such task while it
+// has no center time. This refusal comes before any other, node_busy above all:
+// the center may give a task refused as busy to another node.
+//
 // Progress frames are live-only: they are forwarded on a best effort basis and
 // never persisted. The final result carries everything that must be kept; for
 // stream kinds it holds every per-second sample (StreamResult.Samples).

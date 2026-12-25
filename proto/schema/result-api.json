@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/api-result",
+  "$defs": {
+    "APICheckResult": {
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "actual": {
+          "type": "string"
+        },
+        "cut": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ok"
+      ]
+    },
+    "CertInfo": {
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "not_before": {
+          "type": "integer"
+        },
+        "not_after": {
+          "type": "integer"
+        },
+        "sans": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "subject",
+        "issuer",
+        "not_before",
+        "not_after"
+      ]
+    },
+    "HTTPHop": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "remote_ip": {
+          "type": "string"
+        },
+        "timing": {
+          "$ref": "#/$defs/HTTPTiming"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url",
+        "status",
+        "remote_ip",
+        "timing"
+      ]
+    },
+    "HTTPResult": {
+      "properties": {
+        "hops": {
+          "items": {
+            "$ref": "#/$defs/HTTPHop"
+          },
+          "type": "array"
+        },
+        "url": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "proto": {
+          "type": "string"
+        },
+        "remote_ip": {
+          "type": "string"
+        },
+        "timing": {
+          "$ref": "#/$defs/HTTPTiming"
+        },
+        "body_bytes": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "speed_bps": {
+          "type": "number"
+        },
+        "headers": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "tls": {
+          "$ref": "#/$defs/TLSInfo"
+        },
+        "body_sha256": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "matched_keywords": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url",
+        "status",
+        "proto",
+        "remote_ip",
+        "timing",
+        "body_bytes",
+        "truncated",
+        "speed_bps"
+      ]
+    },
+    "HTTPTiming": {
+      "properties": {
+        "dns_ms": {
+          "type": "number"
+        },
+        "connect_ms": {
+          "type": "number"
+        },
+        "tls_ms": {
+          "type": "number"
+        },
+        "ttfb_ms": {
+          "type": "number"
+        },
+        "download_ms": {
+          "type": "number"
+        },
+        "total_ms": {
+          "type": "number"
+        },
+        "tcp_rtt_us": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "dns_ms",
+        "connect_ms",
+        "tls_ms",
+        "ttfb_ms",
+        "download_ms",
+        "total_ms"
+      ]
+    },
+    "TLSInfo": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "cipher": {
+          "type": "string"
+        },
+        "alpn": {
+          "type": "string"
+        },
+        "certs": {
+          "items": {
+            "$ref": "#/$defs/CertInfo"
+          },
+          "type": "array"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "leaf_spki": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "cipher",
+        "certs"
+      ]
+    }
+  },
+  "properties": {
+    "http": {
+      "$ref": "#/$defs/HTTPResult"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/APICheckResult"
+      },
+      "type": "array"
+    },
+    "sent": {
+      "type": "boolean"
+    },
+    "excerpt": {
+      "type": "string"
+    },
+    "redirect_outside": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "http",
+    "checks",
+    "sent"
+  ]
+}

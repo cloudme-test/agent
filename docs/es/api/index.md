@@ -6,7 +6,7 @@ El sitio web y la API abierta comparten los mismos puntos de conexión con el pr
 
 - Crea claves en la sección «Claves de API» de Mi cuenta, con un máximo de 5 por cuenta. Cada clave se muestra completa
   una sola vez. El servidor almacena un valor hash.
-- Los permisos disponibles son el acceso de solo lectura, el inicio de pruebas, la gestión de monitores y la gestión de nodos. Puedes vincular una clave a una lista de direcciones IP permitidas.
+- Los permisos disponibles son el acceso de solo lectura, la ejecución de pruebas, la gestión de monitores y la gestión de nodos. Puedes vincular una clave a una lista de direcciones IP permitidas.
 - Envía la clave con cada solicitud.
 
 ```http
@@ -15,10 +15,36 @@ Authorization: Bearer <your API key>
 
 Las llamadas a la API no requieren verificación en dos pasos. Los usuarios invitados no pueden usar la API.
 
+## La primera prueba en tres comandos {#first-test}
+
+Crea primero una clave con el permiso «Ejecutar pruebas». El paso 1 devuelve el `id` de la prueba; escríbelo en lugar de `TEST_ID`.
+
+```sh
+export CMT_API_KEY=cmt_...
+
+# 1. Inicia la prueba
+curl https://www.cloud.me/api/v1/tests \
+  -H "Authorization: Bearer $CMT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"kind": "ping", "targets": ["example.com"],
+       "selection": {"regions": ["country:JP"], "count": 5}}'
+
+# 2. Recibe los resultados en directo
+curl -N https://www.cloud.me/api/v1/tests/TEST_ID/events \
+  -H "Authorization: Bearer $CMT_API_KEY"
+
+# 3. Guárdalos como tabla
+curl -o results.csv 'https://www.cloud.me/api/v1/tests/TEST_ID/export?format=csv' \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+En la [referencia](./reference) están todas las operaciones, con sus campos y un ejemplo.
+
 ## Cuota {#quota}
 
 - La API comparte con el sitio web la cuota de puntos de la ventana de 5 horas y la de la ventana de 7 días. Si se agotan los puntos de cualquiera de las dos, las pruebas consumen créditos.
 - También hay un límite de solicitudes por minuto, que por defecto es de 60.
+- También hay un límite de [hosts y puertos distintos](../guide/limits) por hora. Si una prueba lo supera, la respuesta es 429 `too_many_hosts` o `too_many_ports`, y `details.available_at` indica cuándo se podrá iniciar.
+- Al restablecer la contraseña se revocan todas las claves de API, y también al cambiarla, salvo que elijas conservarlas. Te avisamos por correo electrónico.
 - Cada respuesta indica la cuota restante mediante los encabezados `X-Quota-5h-Remaining`, `X-Quota-5h-Reset`, `X-Quota-7d-Remaining` y `X-Quota-7d-Reset`.
 
 ## Inicio de una prueba y resultados en tiempo real {#starting-a-test-and-live-results}
@@ -131,13 +157,15 @@ Para una prueba que aún no ha terminado, `GET /api/v1/tests/{id}` añade `node_
 ## Añadir nodos desde un script {#adding-nodes-from-a-script}
 
 Una clave con el permiso «Gestionar nodos» puede obtener tokens de instalación y modificar tus propios nodos. Las demás claves reciben 403 (`forbidden`)
-en esas llamadas. Concede el permiso solo a las claves que lo necesiten: quien tenga una de ellas puede añadir nodos a tu cuenta.
+en esas llamadas. Concede el permiso solo a las claves que lo necesiten: quien tenga una de ellas puede añadir nodos a tu cuenta
+y ver las direcciones públicas de tus nodos.
 
 1. `POST /api/v1/account/node-tokens` devuelve un token de instalación (`token`) que funciona una sola vez, hasta `expires_at`. Al enviar
    `"accept_rules": true` confirmas que has leído y aceptas las [reglas de los nodos](../nodes/rules).
 2. Ejecuta el [instalador](../nodes/install) con el token en la máquina. Cada nodo necesita su propio token.
 3. `GET /api/v1/account/nodes` muestra tus nodos. `PATCH /api/v1/account/nodes/{id}` pausa o reanuda un nodo (`paused`) y
-   cambia sus límites (`limits`) o su zona (`district_geoname_id`).
+   cambia sus límites (`limits`) o su zona (`district_geoname_id`). Con este permiso, la lista incluye las direcciones públicas de cada nodo
+   (`ipv4`, `ipv6`). Un nodo no se puede eliminar con una clave: hazlo en Mi cuenta, con la sesión iniciada.
 
 ```sh
 curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \

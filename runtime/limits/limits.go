@@ -187,7 +187,7 @@ func (l *Limits) LimitedBy() string {
 func (l *Limits) Check(kind proto.Kind) (proto.ErrorCode, string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.cfg.AllowedKinds) > 0 && !slices.Contains(l.cfg.AllowedKinds, kind) {
+	if !l.cfg.Allows(kind) {
 		return proto.CodeUnsupported, "kind not allowed by the center"
 	}
 	if l.o.Settings.AllowedKinds != nil && !slices.Contains(l.o.Settings.AllowedKinds, kind) {

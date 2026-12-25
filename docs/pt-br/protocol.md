@@ -77,14 +77,23 @@ oferecendo cada uma isoladamente, com no máximo seis negociações ao todo. Com
 ao servidor de e-mail para iniciar o TLS. No SMTP, o agente se identifica como `www.cloud.me`, não envia e-mails nem endereços, não faz login e se despede
 logo após a negociação. A central envia tarefas com `starttls` apenas a nós oficiais e tarefas do tipo `tls` apenas a agentes que informam a capacidade `tls`.
 A configuração lista os tipos que o nó aceita
-(se `allowed_kinds` estiver vazio, todos são aceitos). O agente recusa qualquer outro tipo e ignora os tipos da lista que
+(se `allowed_kinds` estiver vazio, são aceitos todos os tipos, exceto os exclusivos de nós oficiais, que precisam ser indicados). O agente recusa qualquer outro tipo e ignora os tipos da lista que
 não reconhece.
+
+<!-- api-check: on -->
+**Verificações de API.** A partir da versão 2.1.0, o agente também executa `api`, uma requisição de um membro à sua própria API HTTP (o destino é a URL; o método, os cabeçalhos, o corpo e
+as verificações são parâmetros). A capacidade é `api`, e as compilações para roteadores não a têm. O próprio agente avalia as verificações e informa se cada uma foi atendida,
+se a requisição foi enviada por inteiro e, se for pedido, os primeiros 4 KB do texto da resposta. Uma tarefa cuja requisição pode alterar dados traz a marca `once`:
+o agente envia essa requisição no máximo uma vez e nunca a repete depois de um erro, e recusa a tarefa com `stale_task` se ela foi emitida antes de o agente iniciar ou há mais de 15 segundos.
+<!-- api-check: end -->
 
 **Categorias de tipos de teste.** A central decide quais tipos entram na configuração de um nó. Os tipos padrão são executados em todos os nós cujos
 proprietários não restringiram os tipos, e um novo tipo padrão chega a esses nós assim que o agente oferece suporte a ele. Se o
 proprietário tiver selecionado tipos em uma lista, mantém exatamente essa seleção. Os tipos que exigem ativação explícita só são executados em um nó da comunidade
-quando seu proprietário os seleciona. Os tipos exclusivos de nós oficiais nunca são executados em nós da comunidade. Atualmente, todos os tipos são
-padrão (inclusive `doq` e `tls`). Tarefas que precisam ficar restritas a nós oficiais,
+quando seu proprietário os seleciona. Os tipos exclusivos de nós oficiais nunca são executados em nós da comunidade.
+Atualmente, todos os tipos são padrão (inclusive `doq` e `tls`). <!-- api-check: off -->
+Atualmente, `api` é o único tipo exclusivo de nós oficiais, e todos os outros são padrão. <!-- api-check: on -->
+Tarefas que precisam ficar restritas a nós oficiais,
 como requisições HTTP ou URLs DoH que contenham credenciais, são encaminhadas individualmente.
 
 Antes de executar qualquer tarefa, o agente verifica o destino e recusa endereços privados ou reservados e endereços na sua própria rede local

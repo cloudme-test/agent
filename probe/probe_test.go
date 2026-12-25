@@ -20,6 +20,7 @@ import (
 
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/netguard/netguardtest"
+	"go.cloud.me/test-agent/probe/caps"
 	"go.cloud.me/test-agent/probe/core"
 	"go.cloud.me/test-agent/probe/dnsprobe"
 	"go.cloud.me/test-agent/proto"
@@ -28,7 +29,7 @@ import (
 
 var lo = netip.MustParseAddr("127.0.0.1")
 
-var allCaps = []proto.Capability{proto.CapDNSTCP, proto.CapDoH, proto.CapDoT, proto.CapICMP4, proto.CapICMP6, proto.CapIPv4, proto.CapIPv6, proto.CapRawSocket, proto.CapTLS}
+var allCaps = []proto.Capability{proto.CapDNSTCP, proto.CapDoH, proto.CapDoT, proto.CapICMP4, proto.CapICMP6, proto.CapIPv4, proto.CapIPv6, proto.CapRawSocket, proto.CapTLS, proto.CapAPI}
 
 var cfg = proto.NodeConfig{HeartbeatSec: 25, MaxConcurrency: 16, MemLimitMB: 256,
 	AllowedKinds: proto.AllKinds(), PolicyVersion: 1, BlockedCIDRs: []string{}, UserAgent: "CloudMeTest/1.0 (+https://www.cloud.me/bot)"}
@@ -178,7 +179,7 @@ func listener(t *testing.T) int {
 var resultSchema = map[proto.Kind]string{
 	proto.KindHTTP: "result-http.json", proto.KindPing: "result-ping.json", proto.KindTCPing: "result-tcping.json",
 	proto.KindPingStream: "result-stream.json", proto.KindTCPingStream: "result-stream.json", proto.KindDNS: "result-dns.json",
-	proto.KindTrace: "result-trace.json", proto.KindMTR: "result-mtr.json", proto.KindPollution: "result-pollution.json",
+	proto.KindTrace: "result-trace.json", proto.KindMTR: "result-mtr.json", proto.KindPollution: "result-pollution.json", proto.KindAPI: "result-api.json",
 }
 
 var progressSchema = map[proto.Kind]string{
@@ -208,6 +209,13 @@ func TestRunEveryKindMatchesSchemas(t *testing.T) {
 		{proto.KindDNS, fmt.Sprintf(`{"name":"example.com","resolver":%q}`, dnsAddr), 0},
 		{proto.KindTrace, `{"host":"127.0.0.1","queries":2}`, 1},
 		{proto.KindMTR, `{"host":"127.0.0.1","rounds":2}`, 2},
+	}
+	if caps.HTTP3 { // the builds that have the API check
+		cases = append(cases, struct {
+			kind   proto.Kind
+			params string
+			steps  int
+		}{proto.KindAPI, fmt.Sprintf(`{"url":%q,"method":"OPTIONS","capture":true}`, srv.URL), 0})
 	}
 	e := loExec()
 	for _, c := range cases {
@@ -291,6 +299,8 @@ func TestRefusals(t *testing.T) {
 		{"no http3", task(proto.KindHTTP, `{"url":"https://example.com","http_version":"3"}`), cfg, proto.CodeUnsupported},
 		{"doh without the doh capability", task(proto.KindDoH, `{"url":"https://dns.example.com/dns-query","name":"example.com"}`), cfg, proto.CodeUnsupported},
 		{"dot without the dot capability", task(proto.KindDoT, `{"host":"dns.example.com","name":"example.com"}`), cfg, proto.CodeUnsupported},
+		{"api without the api capability", task(proto.KindAPI, `{"url":"https://api.example.com/"}`), cfg, proto.CodeUnsupported},
+		{"api, a write without once", task(proto.KindAPI, `{"url":"https://api.example.com/","method":"POST"}`), cfg, proto.CodeInvalidParams},
 		{"doh http url", task(proto.KindDoH, `{"url":"http://dns.example.com/dns-query","name":"example.com"}`), cfg, proto.CodeInvalidParams},
 		{"dot local name", task(proto.KindDoT, `{"host":"dns.example.com","name":"router.lan"}`), cfg, proto.CodeInvalidParams},
 		// The family comes from the IP literal in the params.
@@ -395,7 +405,15 @@ func TestMustBlockEveryKind(t *testing.T) {
 			bracket = "[" + h + "]"
 		}
 		_, litErr := netip.ParseAddr(h)
-		for _, tk := range []proto.Task{
+		var api []proto.Task
+		if caps.HTTP3 { // the builds that have the API check
+			api = []proto.Task{
+				task(proto.KindAPI, fmt.Sprintf(`{"url":"http://%s:%d/"}`, bracket, trapPort)),
+				task(proto.KindAPI, fmt.Sprintf(`{"url":"https://%s:%d/","method":"POST","body":"x","once":true,"issued_at_ms":1}`, bracket, trapPort)),
+				task(proto.KindAPI, fmt.Sprintf(`{"url":"https://api.example.com:%d/","resolve_ip":%q}`, trapPort, h)),
+			}
+		}
+		for _, tk := range append(api,
 			task(proto.KindHTTP, fmt.Sprintf(`{"url":"http://%s:%d/"}`, bracket, trapPort)),
 			task(proto.KindPing, fmt.Sprintf(`{"host":%q}`, h)),
 			task(proto.KindTCPing, fmt.Sprintf(`{"host":%q,"port":%d}`, h, trapPort)),
@@ -408,7 +426,7 @@ func TestMustBlockEveryKind(t *testing.T) {
 			task(proto.KindDoH, fmt.Sprintf(`{"url":"https://%s:%d/dns-query","name":"example.com"}`, bracket, trapPort)),
 			task(proto.KindDoH, fmt.Sprintf(`{"url":"https://dns.example.com:%d/dns-query","resolve_ip":%q,"name":"example.com"}`, trapPort, h)),
 			task(proto.KindDoT, fmt.Sprintf(`{"host":%q,"port":%d,"name":"example.com"}`, h, trapPort)),
-		} {
+		) {
 			code, msg := e.Check(tk, bl)
 			if code != "" {
 				if code != proto.CodeBlockedByPolicy && code != proto.CodeInvalidParams {
@@ -656,6 +674,30 @@ func TestEstimateBytes(t *testing.T) {
 		Queries: []proto.EncDNSQuery{{Ms: -1}}, TLS: &proto.EncDNSTLS{}, HTTP: &proto.EncDNSHTTP{Status: 200, BodyBytes: 65536}})
 	if got := EstimateBytes(tk, r); got != tlsHandshake+encQuery+65536 {
 		t.Errorf("doh, answer too large = %d", got)
+	}
+	// An API check: what the http kind counts, and the caller's headers and body
+	// once they were sent.
+	const post = `{"url":"https://example.com/","method":"POST","headers":[{"name":"X-A","value":"12345"}],"body":"0123456789","once":true,"issued_at_ms":1}`
+	tk, r = mk(proto.KindAPI, post, proto.APIResult{HTTP: proto.HTTPResult{URL: "https://example.com/", BodyBytes: 100}, Sent: true})
+	if got := EstimateBytes(tk, r); got != 100+httpExchange+tlsHandshake+3+5+4+10 {
+		t.Errorf("api = %d", got)
+	}
+	tk, r = mk(proto.KindAPI, post, proto.APIResult{HTTP: proto.HTTPResult{URL: "https://example.com/"}})
+	if got := EstimateBytes(tk, r); got != httpExchange+tlsHandshake {
+		t.Errorf("api, not sent = %d", got)
+	}
+	tk, r = mk(proto.KindAPI, post, proto.APIResult{})
+	r.Status, r.Code = proto.StatusFailed, proto.CodeDNSFailed
+	if got := EstimateBytes(tk, r); got != dnsExchange {
+		t.Errorf("api, no such name = %d", got)
+	}
+	r.Code = proto.CodeBlockedByPolicy
+	if got := EstimateBytes(tk, r); got != 0 {
+		t.Errorf("api, blocked = %d", got)
+	}
+	r.Status, r.Code, r.Data = proto.StatusFailed, proto.CodeInternal, nil
+	if got := EstimateBytes(tk, r); got != httpExchange+tlsHandshake+3+5+4+10 {
+		t.Errorf("api, no data = %d", got)
 	}
 	// No TLS session: nothing was sent, whatever the queries say.
 	tk, r = mk(proto.KindDoH, `{"url":"https://dns.example.com/","name":"example.com"}`, proto.EncDNSResult{

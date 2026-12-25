@@ -2,18 +2,20 @@
 
 | Herramienta | Qué mide |
 |---|---|
-| Velocidad web (HTTP) | Una solicitud desde cada nodo. Se registran los tiempos de resolución DNS, conexión y negociación TLS, el tiempo hasta el primer byte, el tiempo total, el código de estado y las redirecciones. El total abarca solo el último salto. El tiempo de cada redirección se indica por separado |
+| Sitio web (HTTP) | Una solicitud desde cada nodo. Se registran los tiempos de resolución DNS, conexión y negociación TLS, el tiempo hasta el primer byte, el tiempo total, el código de estado y las redirecciones. El total abarca solo el último salto. El tiempo de cada redirección se indica por separado |
+| Comprobación de API | Una solicitud propia (método, encabezados, autenticación, cuerpo) a tu API HTTP. Indica si la respuesta supera tus comprobaciones de código de estado, tiempo, encabezados, texto y campos JSON (consulta [Comprobación de API](./api-check)) | <!-- api-check: on -->
 | Ping | Tiempo de ida y vuelta y pérdida de paquetes ICMP |
 | Ping continuo | Envía solicitudes de eco ICMP a intervalos fijos hasta que pulses Detener |
 | TCPing | Tiempo que tarda en establecerse una conexión TCP con un puerto |
-| Consulta DNS | Lo que devuelve el resolvedor local de cada nodo, con un máximo de 256 registros por sección. Si una respuesta apunta a la propia red del nodo, solo se indica que está oculta |
-| traceroute | Cada salto hasta el destino |
+| DNS | Lo que devuelve el resolvedor local de cada nodo, con un máximo de 256 registros por sección. Si una respuesta apunta a la propia red del nodo, solo se indica que está oculta |
+| Traceroute | Cada salto hasta el destino |
 | MTR | traceroute con mediciones de pérdida de paquetes, latencia y variación de la latencia por salto |
-| Prueba de CDN | A qué CDN pertenecen las direcciones observadas en cada ubicación |
-| Detección de secuestro y contaminación | Si se han manipulado las respuestas DNS o el contenido de la página |
-| Preparación para IPv6 | Si el destino se resuelve, acepta conexiones y sirve páginas completas por IPv6. La compatibilidad puede ser total, parcial o nula |
+| CDN | A qué CDN pertenecen las direcciones observadas en cada ubicación |
+| Detección de secuestro | Si se han manipulado las respuestas DNS o el contenido de la página |
+| IPv6 | Si el destino se resuelve, acepta conexiones y sirve páginas completas por IPv6. La compatibilidad puede ser total, parcial o nula |
 | DNS cifrado (DoH, DoT) | Cada nodo envía consultas DNS a un resolvedor mediante DNS sobre HTTPS o DNS sobre TLS. La prueba registra los tiempos de conexión, de negociación TLS, de la primera consulta y de las consultas en la conexión abierta, además del certificado y la respuesta. También comprueba si el acceso al resolvedor está bloqueado, si se intercepta la conexión o si el resolvedor filtra la respuesta (consulta [DNS cifrado](#encrypted-dns)) |
-| Comprobación TLS | Cada nodo comprueba la configuración TLS de un servidor. Se registran la versión, el conjunto de cifrado, ALPN y el intercambio de claves negociados, la cadena de certificados y el resultado de su validación, la respuesta OCSP adjunta, las marcas de tiempo de transparencia de certificados, HSTS y cuáles de las versiones TLS 1.0 a 1.3 acepta el servidor. También se pueden comprobar servidores de correo con STARTTLS (consulta [Comprobación TLS](#tls-check)) |
+| Comparación de resolvedores | Cada nodo consulta el mismo nombre en varios resolvedores. Se comparan la velocidad y la concordancia de las respuestas |
+| TLS | Cada nodo comprueba la configuración TLS de un servidor. Se registran la versión, el conjunto de cifrado, ALPN y el intercambio de claves negociados, la cadena de certificados y el resultado de su validación, la respuesta OCSP adjunta, las marcas de tiempo de transparencia de certificados, HSTS y cuáles de las versiones TLS 1.0 a 1.3 acepta el servidor. También se pueden comprobar servidores de correo con STARTTLS (consulta [Comprobación TLS](#tls-check)) |
 
 La prueba de preparación para IPv6 aún no se puede usar en monitores.
 

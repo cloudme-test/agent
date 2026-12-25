@@ -1,24 +1,64 @@
+---
+outline: 2
+---
 # Instalar um nó
 
-Crie uma conta em [www.cloud.me](https://www.cloud.me/), confirme seu endereço de e-mail e abra a opção "Contribuir com um nó" na área de membros. Leia e
-aceite as [regras dos nós](./rules) e obtenha um **token de instalação de uso único**. O token é válido por 24 horas e só pode ser usado uma vez. Os
-scripts de instalação (Linux, OpenWrt, Merlin) removem o token da configuração assim que o nó se conecta pela primeira vez. Se o script
-parar de esperar antes disso, ele informa onde o token continua armazenado e como removê-lo. Se você inserir o token na
-configuração por conta própria (nos pacotes deb / rpm ou na página do LuCI), ele não será removido automaticamente. Cada seção abaixo indica onde ele
-fica e como removê-lo.
+[Obter um token de instalação](https://www.cloud.me/pt-br/account/contribute){.cmt-get-token}
 
-## Linux (systemd) {#linux-systemd}
+Crie uma conta em [www.cloud.me](https://www.cloud.me/pt-br/), verifique seu e-mail e abra a opção "Contribuir com um nó" em Minha conta. Leia e
+aceite as [regras dos nós](./rules) e obtenha um **token de instalação de uso único**. O token é válido por 24 horas e só pode ser usado uma vez.
+Coloque-o no lugar de `YOUR_TOKEN` nos comandos abaixo.
+
+<!-- open-source: on -->
+O software do nó é de código aberto: [github.com/cloudme-test/agent](https://github.com/cloudme-test/agent).
+<!-- open-source: end -->
+
+## Escolha a forma de instalar no seu dispositivo {#choose}
+
+| Seu dispositivo | Como instalar |
+|---|---|
+| Linux com systemd | [Um único comando](#linux) |
+| Linux, se você prefere apt ou dnf | [Pacote deb ou rpm](#packages) |
+| Máquina com Docker | [docker run](#docker) ou [Docker Compose](#compose) |
+| Máquina com Podman | [Com root](#podman) ou [sem root](#podman-rootless) |
+| Roteador com OpenWrt ou ImmortalWrt | [Script de instalação](#openwrt) |
+| Roteador ASUS com Asuswrt-Merlin | [Script de instalação](#merlin) |
+| Celular Android com acesso root | [Módulo](#android) |
+
+Os scripts de instalação (Linux, OpenWrt, Merlin) removem o token da configuração assim que o nó se conecta pela primeira vez. Se o script
+parar de esperar antes disso, ele informa onde o token continua armazenado e como removê-lo. Um token que você mesmo inseriu (pacotes, contêineres,
+página do LuCI) permanece até que você o remova: cada forma de instalação abaixo tem uma etapa para isso.
+
+## Linux (systemd) {#linux}
+
+Requer root e systemd. O agente é executado como o usuário dedicado `cloudme-test`, tem `CAP_NET_RAW` como único privilégio e
+[se atualiza automaticamente](./upgrades) com pacotes assinados.
+
+### Instalar {#linux-install}
 
 ```sh
 curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --token YOUR_TOKEN
 ```
 
-A instalação requer root e systemd. O agente é executado como o usuário dedicado `cloudme-test`, tem `CAP_NET_RAW` como único privilégio e se atualiza
-automaticamente com pacotes assinados. Para desinstalar, execute o comando abaixo.
+### Verificar {#linux-check}
+
+O script avisa quando o nó se conecta. Depois, `cloudme-test-agent status` mostra `"connected": true` quando o nó está online, e
+`sudo journalctl -u cloudme-test` mostra o log.
+
+### Remover o token {#linux-token}
+
+O script faz isso. Se ele parou de esperar antes de o nó se conectar, execute o comando de instalação mais uma vez, sem `--token YOUR_TOKEN`,
+quando o nó estiver online.
+
+### Desinstalar {#linux-uninstall}
+
+Todos os arquivos são excluídos, inclusive a identidade do nó.
 
 ```sh
 curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --uninstall
 ```
+
+### Onde ficam os arquivos {#linux-files}
 
 O script e os pacotes usam os mesmos locais para os arquivos.
 
@@ -29,9 +69,11 @@ O script e os pacotes usam os mesmos locais para os arquivos.
   sem `noexec`. Com essa opção, todas as atualizações falham.
 - O arquivo `/run/cloudme-test/status.json` contém o status atual.
 
-### Repositórios de pacotes (deb / rpm) {#package-repositories-deb-rpm}
+## Pacotes deb / rpm {#packages}
 
-Você também pode instalar o agente pelos pacotes. Escolha apenas um dos dois métodos de instalação, o script de uma linha acima ou os pacotes.
+Use os pacotes ou o script acima, não os dois.
+
+### Instalar {#packages-install}
 
 Debian / Ubuntu
 
@@ -49,20 +91,50 @@ sudo curl -fsSL -o /etc/yum.repos.d/cloudme-test.repo https://www.cloud.me/dl/rp
 sudo dnf install cloudme-test-agent
 ```
 
-Depois, adicione uma linha com o token ao arquivo `/etc/cloudme-test/agent.conf` no formato `CMT_TOKEN=YOUR_TOKEN` e execute
-`sudo systemctl restart cloudme-test` (o pacote habilita e inicia o serviço, que fica à espera do token enquanto nenhum estiver configurado). A linha
-permanece no arquivo até que você a remova. Assim que o nó aparecer em "Meus nós" na área de membros, exclua a linha com
-`sudo sed -i '/^CMT_TOKEN=/d' /etc/cloudme-test/agent.conf`.
+Depois, adicione o token e reinicie o serviço (o pacote já o iniciou; sem um token, ele apenas espera):
 
-O agente instalado por pacote também se atualiza automaticamente, com verificação de assinatura. As novas versões são baixadas para `/var/lib/cloudme-test/bin`
-e executadas de lá, sem passar pelo apt / dnf. Por isso, aqui também é preciso montar `/var/lib` sem `noexec`. Uma atualização do pacote via apt / dnf
-substitui `/usr/bin/cloudme-test-agent`. O agente inicia a mais recente das duas versões.
+```sh
+echo 'CMT_TOKEN=YOUR_TOKEN' | sudo tee -a /etc/cloudme-test/agent.conf >/dev/null
+sudo systemctl restart cloudme-test
+```
+
+### Verificar {#packages-check}
+
+`cloudme-test-agent status` mostra `"connected": true` quando o nó está online, e `sudo journalctl -u cloudme-test` mostra o log.
+
+### Remover o token {#packages-token}
+
+Assim que o nó aparecer em "Meus nós", em Minha conta:
+
+```sh
+sudo sed -i '/^CMT_TOKEN=/d' /etc/cloudme-test/agent.conf
+```
+
+### Desinstalar {#packages-uninstall}
+
+Todos os arquivos são excluídos, inclusive a identidade do nó.
+
+Debian / Ubuntu
+
+```sh
+sudo apt remove cloudme-test-agent
+```
+
+RHEL / AlmaLinux / Rocky / Fedora
+
+```sh
+sudo dnf remove cloudme-test-agent
+```
 
 <!-- open-source: on -->
 ## Docker {#docker}
 
+Imagem: `ghcr.io/cloudme-test/agent` (amd64, arm64, armv7). Código-fonte: [github.com/cloudme-test/agent](https://github.com/cloudme-test/agent).
+
+### Instalar {#docker-install}
+
 ```sh
-docker run -d --restart=always --network host \
+docker run -d --name cloudme-test-agent --restart=always --network host \
   --cap-drop=ALL --cap-add=NET_RAW --security-opt=no-new-privileges \
   -e TOKEN=YOUR_TOKEN -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
 ```
@@ -73,13 +145,42 @@ imagem. Use um volume nomeado (como `cmt-data` acima). Um volume novo passa a pe
 diretório do host em `/data`, execute `sudo chown 377:377` nesse diretório antes da montagem. Não use o modo 0777.
 Em um host com SELinux, adicione `:Z` à montagem (`-v /srv/cloudme-test:/data:Z`).
 
-O token permanece nas configurações do contêiner (você pode vê-lo com `docker inspect`). Assim que o nó aparecer na área de membros,
-recrie o contêiner sem `-e TOKEN` (a identidade fica no volume). Execute `docker rm -f <container>` e depois o comando
-acima sem `-e TOKEN=...`.
+### Verificar {#docker-check}
 
-### Docker Compose {#docker-compose}
+```sh
+docker exec cloudme-test-agent /usr/bin/cloudme-test-agent status
+```
 
-As mesmas configurações em um arquivo `compose.yaml`:
+`"connected": true` significa que o nó está online. O log: `docker logs cloudme-test-agent`.
+
+### Remover o token {#docker-token}
+
+O token permanece nas configurações do contêiner (você pode vê-lo com `docker inspect`). Assim que o nó aparecer em Minha conta, recrie o
+contêiner sem o token; a identidade fica no volume:
+
+```sh
+docker rm -f cloudme-test-agent
+docker run -d --name cloudme-test-agent --restart=always --network host \
+  --cap-drop=ALL --cap-add=NET_RAW --security-opt=no-new-privileges \
+  -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
+```
+
+### Desinstalar {#docker-uninstall}
+
+O volume contém a identidade do nó.
+
+```sh
+docker rm -f cloudme-test-agent
+docker volume rm cmt-data
+```
+
+Um contêiner iniciado sem `--name` recebe um nome do Docker: veja-o com `docker ps` e use-o no lugar de `cloudme-test-agent`.
+
+## Docker Compose {#compose}
+
+### Instalar {#compose-install}
+
+Salve este conteúdo como `compose.yaml`:
 
 ```yaml
 services:
@@ -98,20 +199,46 @@ volumes:
   cmt-data:
 ```
 
-Inicie o nó no diretório do arquivo com `TOKEN=YOUR_TOKEN docker compose up -d`. Assim que o nó aparecer na área de
-membros, execute `docker compose up -d` de novo, sem `TOKEN=...`: o Compose recria o contêiner sem o token, e a
-identidade continua no volume.
+Inicie o nó no diretório do arquivo:
+
+```sh
+TOKEN=YOUR_TOKEN docker compose up -d
+```
 
 O Compose dá ao volume o nome `<project>_cmt-data` (`<project>` é o nome do projeto do Compose, por padrão o nome do
 diretório). Esse não é o volume `cmt-data` do `docker run`, então alternar entre os dois começa com uma identidade de nó
-nova. Para desinstalar, execute `docker compose down -v` no mesmo diretório (remove o contêiner e o volume, que contém a
-identidade do nó).
+nova.
 
-## Podman {#podman}
+### Verificar {#compose-check}
 
-A mesma imagem funciona no Podman. Com root, o nó faz tudo; sem root, ele não consegue executar traceroute nem MTR.
+```sh
+docker compose exec agent /usr/bin/cloudme-test-agent status
+```
 
-### Com root (recomendado) {#podman-rootful}
+`"connected": true` significa que o nó está online. O log: `docker compose logs agent`.
+
+### Remover o token {#compose-token}
+
+Assim que o nó aparecer em Minha conta, execute o comando de novo, sem `TOKEN=...`. O Compose recria o contêiner sem o token, e a identidade
+continua no volume:
+
+```sh
+docker compose up -d
+```
+
+### Desinstalar {#compose-uninstall}
+
+No mesmo diretório (remove o contêiner e o volume, que contém a identidade do nó):
+
+```sh
+docker compose down -v
+```
+
+## Podman (com root) {#podman}
+
+A mesma imagem funciona no Podman. Com root, o nó faz tudo; [sem root](#podman-rootless), ele não consegue executar traceroute nem MTR.
+
+### Instalar {#podman-install}
 
 O Podman 4.4 ou posterior executa o nó como um serviço do systemd a partir de um arquivo Quadlet. Guarde o token em um arquivo que só o root possa ler:
 
@@ -152,13 +279,37 @@ sudo systemctl start cloudme-test-agent
 ```
 
 A seção `[Install]` inicia o nó a cada boot (`systemctl enable` não funciona em um serviço gerado pelo Quadlet). Depois de uma
-atualização, o agente é encerrado e o systemd o inicia de novo já na versão nova, que fica no volume `cmt-data`. Assim que o nó
-aparecer na área de membros, remova o token e reinicie o serviço (a identidade fica no volume):
+atualização, o agente é encerrado e o systemd o inicia de novo já na versão nova, que fica no volume `cmt-data`.
+
+### Verificar {#podman-check}
+
+```sh
+sudo podman exec cloudme-test-agent /usr/bin/cloudme-test-agent status
+```
+
+`"connected": true` significa que o nó está online. O log: `sudo journalctl -u cloudme-test-agent`.
+
+### Remover o token {#podman-token}
+
+Assim que o nó aparecer em Minha conta, remova o token e reinicie o serviço (a identidade fica no volume):
 
 ```sh
 sudo sed -i '/^TOKEN=/d' /etc/cloudme-test/agent.env
 sudo systemctl restart cloudme-test-agent
 ```
+
+### Desinstalar {#podman-uninstall}
+
+O volume contém a identidade do nó.
+
+```sh
+sudo systemctl stop cloudme-test-agent
+sudo rm /etc/containers/systemd/cloudme-test-agent.container /etc/cloudme-test/agent.env
+sudo systemctl daemon-reload
+sudo podman volume rm cmt-data
+```
+
+### Sem o systemd {#podman-single}
 
 Sem o systemd, basta um único comando, com as mesmas opções do Docker. O contêiner é reiniciado após uma atualização, mas não volta
 sozinho depois que a máquina é reiniciada:
@@ -169,11 +320,14 @@ sudo podman run -d --name cloudme-test-agent --restart=always --network host \
   -e TOKEN=YOUR_TOKEN -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
 ```
 
-Para desinstalar, execute `sudo systemctl stop cloudme-test-agent`, apague os dois arquivos (`/etc/containers/systemd/cloudme-test-agent.container`
-e `/etc/cloudme-test/agent.env`), execute `sudo systemctl daemon-reload` e, por fim, `sudo podman volume rm cmt-data` (o volume contém
-a identidade do nó).
+Para desinstalar:
 
-### Sem root (limitado) {#podman-rootless}
+```sh
+sudo podman rm -f cloudme-test-agent
+sudo podman volume rm cmt-data
+```
+
+## Podman sem root (limitado) {#podman-rootless}
 
 Um usuário sem root também pode executar o nó, mas com menos recursos: **sem traceroute e sem MTR** (o Podman sem root não fornece socket bruto),
 e o PING só funciona quando o kernel permite que o grupo do contêiner use sockets de ping. Verifique:
@@ -189,6 +343,8 @@ Os dois números devem incluir o grupo com o qual o contêiner é executado no h
 echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/90-cloudme-test-ping.conf
 sudo sysctl --system
 ```
+
+### Instalar {#podman-rootless-install}
 
 Como esse usuário, coloque o token ao lado da mesma unidade Quadlet em `~/.config/containers/systemd/`; só o arquivo do token é diferente:
 
@@ -235,21 +391,47 @@ sudo loginctl enable-linger "$USER"
 exigem um administrador; `systemctl --user` deve ser executado na própria sessão de login desse usuário, não depois de
 `su` nem de `sudo -u`, pois assim não alcança o systemd desse usuário.
 
-Assim que o nó aparecer na área de membros, remova o token (`sed -i '/^TOKEN=/d' ~/.config/containers/systemd/cloudme-test-agent.env`)
-e execute `systemctl --user restart cloudme-test-agent`. "Meus nós" informa que o nó não pode executar traceroute nem MTR; executá-lo
-com root, como acima, acrescenta esses recursos.
-
 Um diretório do host no lugar do volume nomeado deve pertencer ao UID 377 dentro do namespace desse usuário: execute
 `podman unshare chown 377:377 <directory>` como esse usuário (um `chown 377:377` simples atribui o diretório a outro usuário). Em um host com
 SELinux, adicione `:Z` (`Volume=/srv/cloudme-test:/data:Z`).
 
-Para desinstalar, como esse usuário execute `systemctl --user stop cloudme-test-agent`, apague os dois arquivos
-(`~/.config/containers/systemd/cloudme-test-agent.container` e `~/.config/containers/systemd/cloudme-test-agent.env`),
-execute `systemctl --user daemon-reload` e, por fim, `podman volume rm cmt-data` (o volume contém a identidade do nó).
+### Verificar {#podman-rootless-check}
+
+```sh
+podman exec cloudme-test-agent /usr/bin/cloudme-test-agent status
+```
+
+`"connected": true` significa que o nó está online. O log: `journalctl --user -u cloudme-test-agent`.
+
+"Meus nós" informa que o nó não pode executar traceroute nem MTR; executá-lo [com root](#podman) acrescenta esses recursos.
+
+### Remover o token {#podman-rootless-token}
+
+Assim que o nó aparecer em Minha conta, remova o token e reinicie o serviço:
+
+```sh
+sed -i '/^TOKEN=/d' ~/.config/containers/systemd/cloudme-test-agent.env
+systemctl --user restart cloudme-test-agent
+```
+
+### Desinstalar {#podman-rootless-uninstall}
+
+Execute como esse usuário. O volume contém a identidade do nó.
+
+```sh
+systemctl --user stop cloudme-test-agent
+rm ~/.config/containers/systemd/cloudme-test-agent.container ~/.config/containers/systemd/cloudme-test-agent.env
+systemctl --user daemon-reload
+podman volume rm cmt-data
+```
 
 <!-- open-source: end -->
 
 ## OpenWrt {#openwrt}
+
+### Instalar {#openwrt-install}
+
+Execute no roteador por SSH, como root:
 
 ```sh
 wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --token YOUR_TOKEN
@@ -260,10 +442,37 @@ Conforme o espaço livre, o script escolhe entre a versão que fica na memória 
 `cloudme-test` em um ambiente ujail, com `CAP_NET_RAW` como único privilégio. No modo em RAM, a assinatura da versão publicada do programa é verificada
 sempre que ele é baixado durante a inicialização.
 
-O token é armazenado em `/etc/config/cloudme-test` (modo 0600, com permissão de leitura apenas para root). Um token inserido na página do LuCI fica na configuração
-até que você limpe o campo ou execute `uci delete cloudme-test.main.token; uci commit cloudme-test`.
+### Verificar {#openwrt-check}
 
-## Asuswrt-Merlin {#asuswrt-merlin}
+```sh
+cat /tmp/cloudme-test/status.json
+```
+
+`"connected": true` significa que o nó está online. O log: `logread -e cloudme-test`. Com `--luci`, a página Services > Cloud.me Test mostra o mesmo.
+
+### Remover o token {#openwrt-token}
+
+O script faz isso. Se ele parou de esperar antes de o nó se conectar, ou se você inseriu o token na página do LuCI (ele fica até você limpar o campo):
+
+```sh
+uci delete cloudme-test.main.token
+uci commit cloudme-test
+```
+
+### Desinstalar {#openwrt-uninstall}
+
+Os pacotes, o repositório com suas chaves e todos os arquivos são removidos.
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --uninstall
+```
+
+## Asuswrt-Merlin {#merlin}
+
+### Instalar {#merlin-install}
+
+Execute por SSH com a conta de administrador do roteador. O roteador precisa ter CPU ARMv7 ou ARM64 e o JFFS ativado (Administration > System >
+Persistent JFFS2 partition).
 
 ```sh
 curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --token YOUR_TOKEN
@@ -272,18 +481,41 @@ curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --token YOUR_TOK
 No Asuswrt-Merlin, o agente é executado como root porque o firmware não oferece usuários dedicados nem separação de privilégios para complementos. Mantenha
 `/jffs` com o proprietário e o modo definidos pelo firmware (root, 0755), sem ampliar o acesso ao diretório.
 
-## Celulares Android (com acesso root)
+### Verificar {#merlin-check}
+
+```sh
+/jffs/addons/cloudme-test/cloudme-test.sh status
+```
+
+`"connected": true` significa que o nó está online. O log: `/tmp/cloudme-test/agent.log`.
+
+### Remover o token {#merlin-token}
+
+O script faz isso. Se ele parou de esperar antes de o nó se conectar, execute o comando de instalação mais uma vez, sem `--token YOUR_TOKEN`,
+quando o nó estiver online.
+
+### Desinstalar {#merlin-uninstall}
+
+Todos os arquivos são removidos, assim como a linha de `/jffs/scripts/services-start` que inicia o nó a cada boot.
+
+```sh
+curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --uninstall
+```
+
+## Celulares Android (com acesso root) {#android}
 
 Para medir redes de dados móveis, você precisa de um celular com acesso root (Magisk, KernelSU ou APatch) e Android 8.0 ou posterior.
 
-O nó Android está no canal estável desde a versão v2.0.0. Antes disso, ele ficava no canal beta, e o módulo gravava `CMT_CHANNEL=beta` no arquivo `agent.conf`, com `# CMT_CHANNEL_SET_BY=installer` na linha logo acima. O módulo v2.0.0 e os posteriores removem essas duas linhas. Se você instalou um módulo anterior, baixe o módulo de novo e instale-o por cima do antigo. O celular continua sendo o mesmo nó. O módulo preserva o canal que você tiver configurado manualmente no `agent.conf`.
+Configurações, bateria, tráfego, DNS e problemas conhecidos: [Nós Android](./android).
+
+### Instalar {#android-install}
 
 1. Baixe o módulo [cloudme-test-android.zip](https://www.cloud.me/dl/android/cloudme-test-android.zip), instale-o a partir do armazenamento em
    "Módulos" no Magisk (ou no KernelSU ou APatch) e reinicie o celular. O módulo inclui os programas para arm64 e armv7. O instalador mantém
    apenas o programa correspondente à CPU do celular e confere sua integridade com as somas de verificação do pacote.
    Como o Magisk não verifica a assinatura do módulo, após baixar o arquivo ZIP, compare sua soma de verificação SHA-256 (`sha256sum cloudme-test-android.zip`) com a indicada em [SHA256SUMS](https://www.cloud.me/dl/android/SHA256SUMS).
 2. Você pode vincular o celular de duas formas.
-   - **Arquivo do token** — Obtenha um token de instalação na área de membros e toque em "Baixar arquivo do token". O navegador salva
+   - **Arquivo do token** — Obtenha um token de instalação em Minha conta e toque em "Baixar arquivo do token". O navegador salva
      `cloudme-test-token.txt` na pasta "Downloads" do celular. O módulo lê o arquivo na inicialização, de tempos em tempos e quando você
      toca no botão "Ação" do módulo no Magisk. O arquivo precisa conter exatamente um token de instalação. O módulo o apaga assim que
      termina de lê-lo, independentemente do conteúdo. Aplicativos com a permissão "Acesso a todos os arquivos" podem ler os arquivos
@@ -294,94 +526,33 @@ O nó Android está no canal estável desde a versão v2.0.0. Antes disso, ele f
      su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh bind YOUR_TOKEN'
      ```
 
-   Assim que o nó se conecta ou o servidor central rejeita o token, o token é removido da configuração.
+### Verificar {#android-check}
 
-O nó é executado como root e mantém todos os arquivos em `/data/adb/cloudme-test`, com acesso apenas para root. Assim, a identidade do nó
-é preservada quando o módulo é atualizado.
+Toque no botão "Ação" do módulo no Magisk ou execute:
 
-- `module.conf` contém as configurações do módulo. Com `ONLY_CELLULAR=1` (padrão), o nó funciona apenas com dados móveis, para quando
-  o celular se conecta ao Wi-Fi e volta a funcionar com dados móveis. Mantenha esse valor se já houver outro nó funcionando em casa
-  (um roteador, um computador ou outro celular). Com `ONLY_CELLULAR=0`, o celular compartilharia o endereço IPv4 desse nó no Wi-Fi de
-  casa, e dois nós no mesmo endereço IPv4 são encaminhados para análise manual. `WAKELOCK=charging` (padrão) mantém o celular ativo
-  durante o carregamento. `always` mantém o celular ativo o tempo todo (consome mais bateria). Com `off`, o celular pode entrar em
-  suspensão e o nó fica offline quando a tela se apaga. Depois de mudar a configuração, execute
-  `su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh restart'`.
-- `agent.conf` e `identity.json` contêm as configurações e a identidade do nó. `run/` contém o status e os logs (`agent.log`,
-  `supervisor.log`). `bin/` contém os programas baixados pelas atualizações automáticas.
+```sh
+su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh status'
+```
 
-Na bateria e com a tela apagada, o celular entra em suspensão normalmente. A partir da versão v2.0.0, o nó o desperta por um
-instante a cada 25 segundos, aproximadamente, para manter a conexão, e também para executar os testes. Assim, ele permanece online.
-As versões anteriores ficavam offline na maior parte desse tempo. Isso consome um pouco de bateria. Com `WAKELOCK=off`, o nó não
-desperta o celular e fica offline sempre que ele entra em suspensão. Com `WAKELOCK=always`, o celular nunca entra em suspensão,
-o que aumenta de forma perceptível o consumo de bateria.
+### Remover o token {#android-token}
 
-Para verificar o status, toque no botão "Ação" do módulo no Magisk ou execute
-`su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh status'`.
-A linha `network:` termina com `private_dns=`, que indica se o celular está
-usando DNS particular nessa rede no momento (`off`, `opportunistic`,
-`hostname`), mesmo quando esse estado difere da opção selecionada. Com a
-opção "Automático", o valor exibido é `off` enquanto os servidores DNS da
-rede não oferecerem suporte a DNS sobre TLS.
+O módulo faz isso: assim que o nó se conecta ou o servidor central rejeita o token, o token é removido da configuração.
 
-Uma atualização do módulo preserva `/data/adb/cloudme-test/module.conf`,
-incluindo suas alterações, pois o arquivo só é copiado para esse local na
-primeira instalação do módulo. As configurações e observações da nova versão
-estão na cópia do arquivo que fica no diretório do módulo,
-`/data/adb/modules/cloudme-test/module.conf`.
+### Desinstalar {#android-uninstall}
 
-Por padrão, um nó Android usa até **2 GB** de tráfego por mês. Você pode alterar o limite em "Meus nós" na área de membros, até o
-máximo de 30 GB. Por padrão, não há limite diário.
-
-O nó resolve nomes usando os servidores DNS da rede atual (da operadora) e não usa o "DNS particular" do celular. Isso vale para
-qualquer modo. Mesmo no modo "Nome do host do provedor de DNS particular", as consultas DNS do próprio nó e os testes de DNS com a
-opção "Resolvedor do nó" usam os servidores DNS da rede, sem consultar o servidor DNS particular. O nó usa apenas os servidores DNS
-para os quais a rede tem rota (em uma rede móvel que só oferece IPv4, ele resolve nomes mesmo que a operadora liste primeiro os
-servidores IPv6). Se um servidor estiver inacessível, o nó consulta o próximo e, nas próprias consultas, faz o mesmo se um servidor
-não responder. Se a rede não informar nenhum servidor DNS ou se nenhum deles responder, o nó usa resolvedores públicos
-(223.5.5.5, 1.1.1.1) apenas nas próprias conexões com o servidor central. As medições não usam esses resolvedores como alternativa.
-
-Para desinstalar, remova o módulo no Magisk e reinicie o celular. O diretório `/data/adb/cloudme-test` é excluído junto com a identidade do nó.
-Depois, exclua o nó na área de membros.
-
-### Problemas conhecidos (Android) {#known-issues-android}
-
-- Se todos os servidores DNS da operadora falharem, as consultas DNS do próprio nó passam a usar resolvedores públicos por 2 minutos.
-  Se a rede bloquear esses resolvedores, a reconexão pode levar até 2 minutos a mais. Com o celular em suspensão, pode demorar ainda mais.
+Remova o módulo no Magisk e reinicie o celular. O diretório `/data/adb/cloudme-test` é excluído junto com a identidade do nó.
 
 ## Após a instalação {#after-installing}
 
-- O nó aparece em "Meus nós" na área de membros. Cada nó novo passa por um **período de teste de 1 hora**, com avaliação automática. Se for aprovado,
-  o nó executa tarefas reais durante um período de monitoramento. Os créditos que ele ganhar nesse período são pagos ao fim do
-  monitoramento (consulte as [regras dos nós](./rules)).
+- O nó aparece em "Meus nós" em Minha conta. Cada nó novo passa por uma **fase experimental de 1 hora**, com análise automática. Se for aprovado,
+  o nó executa tarefas reais durante um período de observação. Os créditos que ele ganhar nesse período são pagos ao fim do
+  período de observação (consulte as [regras dos nós](./rules)).
 - Você pode definir limites diários e mensais de tráfego e horários de funcionamento, pausar o nó a qualquer momento ou desinstalá-lo (o que remove todos os arquivos).
 - O nó só estabelece conexões de saída e não escuta em nenhuma porta.
+- Para deixar de contribuir com um nó, primeiro desinstale-o do dispositivo e depois remova-o em "Meus nós", em Minha conta. O nó removido sai da lista, não recebe
+  mais tarefas e não pode se conectar de novo; os créditos pendentes são verificados como sempre. Para voltar a executar um nó nesse dispositivo, use um token novo.
 
 ## Atualizações automáticas {#automatic-upgrades}
 
-O nó baixa as novas versões, verifica suas assinaturas e as instala automaticamente. Para iniciar um programa atualizado, o nó exige que
-todos os diretórios, desde a raiz até o diretório de atualização, pertençam a root ou ao usuário do próprio nó e que
-o grupo e os demais usuários não tenham permissão de escrita nesses diretórios (um diretório acima do diretório de atualização
-é aceito como exceção se pertencer a root e tiver o sticky bit ativado, como `/tmp`). Se algum diretório não atender a esses requisitos, o nó mantém a versão atual
-em execução, sem instalar nem iniciar a nova versão. Nesse caso, "Meus nós" na área de membros indica que a atualização falhou,
-`cloudme-test-agent status` exibe `unsafe_bin_dir` (versões mais antigas exibem `download_failed`) e o log identifica o diretório inseguro.
-
-- No **Asuswrt-Merlin**, o diretório de atualização é `/jffs/addons/cloudme-test/bin` e o nó é executado como root. Na configuração padrão do
-  firmware, `/jffs` e `/jffs/addons` pertencem a root e têm modo 0755, o que atende aos requisitos. Não atribua o modo 0777 ou 0775 a `/jffs`,
-  `/jffs/addons` ou `/jffs/addons/cloudme-test`, nem transfira a propriedade desses diretórios para outro usuário.
-<!-- open-source: on -->
-- No **Docker**, use um volume nomeado, como `-v cmt-data:/data`. O contêiner só vê o ponto de montagem, sem acesso aos diretórios do
-  host acima dele. Os caminhos verificados são `/`, `/data` e `/data/bin` no contêiner. Assim, se você fizer uma montagem bind de um
-  diretório do host em `/data`, esse diretório deve pertencer a root ou ao usuário com o qual o nó é executado no contêiner e
-  não pode permitir escrita pelo grupo nem por outros usuários (os modos 0777 e 0775 são rejeitados). A exceção é um diretório com sticky bit ativado que pertença
-  a root (como `/tmp` com modo 1777).
-- No **Podman**, vale o mesmo que no Docker. Com o Podman sem root, "o usuário com o qual o nó é executado no contêiner" em um diretório do host é
-  o UID 377 dentro do namespace do seu usuário: atribua o diretório a ele com `podman unshare chown 377:377 <directory>`.
-<!-- open-source: end -->
-- No **OpenWrt**, o script de inicialização cria `/tmp/cloudme-test` e define o usuário `cloudme-test` como proprietário do diretório. Você não precisa fazer nada.
-- No **Android**, o diretório de atualização é `/data/adb/cloudme-test/bin` e o nó é executado como root. Por padrão no Android,
-  `/data` pertence ao usuário `system` (uid 1000) e o grupo tem permissão de escrita (0771). O nó aceita essa permissão para o grupo
-  apenas nesse diretório. Diretórios em que outros usuários podem escrever continuam sendo rejeitados. Todos os diretórios abaixo de
-  `/data` são verificados conforme descrito acima.
-
-Se uma versão apresentar um problema, só podemos reverter a atualização nos nós que instalaram essa versão há menos de 7 dias. Para os demais,
-publicamos uma nova versão corrigida, que os nós instalam normalmente.
+O nó instala as novas versões automaticamente, depois de verificar a assinatura. Se "Meus nós" mostrar que uma atualização falhou, ou se você quiser montar um
+diretório próprio, consulte [Atualizações e permissões de diretórios](./upgrades).

@@ -4,10 +4,27 @@
 
 Cloud.me Test의 모든 HTTP 테스트 요청에는 다음 User-Agent가 포함됩니다.
 
-    CloudMeTest/<version> (+https://www.cloud.me/bot)
+```txt
+CloudMeTest/<version> (+https://www.cloud.me/bot)
+```
 
 사용자가 별도의 User-Agent를 지정해도 이 식별자는 그대로 포함되며, 지정한 값은 그 뒤에만 덧붙습니다.
 자원봉사자가 운영하는 노드와 공식 노드가 여러 지역에서 요청을 보내므로 고정된 IP 목록이 없습니다.
+
+<!-- api-check: off -->
+요청은 사용자가 테스트를 시작하거나 사용자가 설정한 모니터가 실행될 때만 전송됩니다. 노드는 자체적으로 웹페이지를 크롤링하지 않으며 페이지 콘텐츠를 반환하지 않습니다.
+HTTP 테스트는 GET 또는 HEAD만 사용하고, 리디렉션을 최대 5회 따르며, 본문을 최대 2 MB까지 다운로드합니다. 양식은 제출하지 않습니다.
+<!-- api-check: end -->
+<!-- api-check: on -->
+요청은 사용자가 테스트를 시작하거나 사용자가 설정한 모니터가 실행될 때만 전송됩니다. 노드는 자체적으로 웹페이지를 크롤링하지 않습니다.
+HTTP 테스트는 GET 또는 HEAD만 사용하고, 리디렉션을 최대 5회 따르며, 본문을 최대 2 MB까지 다운로드합니다. 양식은 제출하지 않으며 페이지 콘텐츠도 반환하지 않습니다.
+
+**API 검사**에서는 회원이 직접 정한 요청을 공식 노드에서만 보낼 수 있습니다. 회원이 확인하지 않은 도메인에는 본문이 없는 GET, HEAD, OPTIONS 요청만 보낼 수 있습니다.
+응답의 본문은 반환하지 않으며, 회원이 확인하는 JSON 필드의 값만 하나에 최대 256바이트까지 반환합니다. POST, PUT, PATCH, DELETE는 회원이
+TXT 레코드 `_cloudme-test-verify.<도메인>` 또는 파일 `/.well-known/cloudme-test-verify.txt`로 직접 확인한 도메인에만, HTTPS로만 보냅니다.
+이러한 요청의 User-Agent는 항상 저희 식별자이며 바꿀 수 없습니다. 테스트의 ID가 담긴 `X-CloudMe-Test` 헤더도 포함됩니다.
+도메인에 대한 테스트 제외 신청은 API 검사에도 적용되며, 회원이 확인한 도메인이라도 마찬가지입니다.
+<!-- api-check: end -->
 
 **DNS 리졸버**의 경우 암호화 DNS 테스트는 일반 DNS 클라이언트와 마찬가지로 사용자가 지정한 리졸버에 쿼리를 보냅니다.
 HTTPS(DoH)에서는 각 쿼리에 동일한 User-Agent가 포함됩니다. `application/dns-message` 형식의 `POST`, `?dns=`를 포함한 `GET` 또는
@@ -26,10 +43,12 @@ DoT 요청에는 Ping, TCPing, 트레이스라우트와 마찬가지로 User-Age
 
 - **서버에서 차단**하려면 User-Agent에 `CloudMeTest/`가 포함된 요청을 거부하세요. 예를 들어 nginx에서는 다음과 같이 설정할 수 있습니다.
 
-      if ($http_user_agent ~ "CloudMeTest/") { return 403; }
+  ```nginx
+  if ($http_user_agent ~ "CloudMeTest/") { return 403; }
+  ```
 
 - **테스트 제외 신청**을 하려면 DNS TXT 레코드 `_cloudme-test.<your domain>`이나
-  `/.well-known/cloudme-test.txt` 경로의 파일로 도메인 소유권을 증명한 뒤 내 계정에서 신청하세요. 승인되면
+  `/.well-known/cloudme-test.txt` 경로의 파일로 도메인 소유권을 증명한 뒤 [테스트 옵트아웃](https://www.cloud.me/ko/optout) 페이지에서 신청하세요. 승인되면
   해당 도메인을 테스트에서 완전히 제외하거나 테스트 빈도를 제한할 수 있습니다. 리졸버의 경우 User-Agent가 없는 DoT에도 신청 내용이 적용됩니다.
   DoH URL이나 DoT 호스트가 해당 도메인에 속하는 암호화 DNS 테스트가 적용 대상입니다. 신청 내용은 테스트에서 조회하는 이름에도 적용됩니다.
   암호화 DNS 테스트는 제외된 도메인에 속한 이름을 조회할 수 없습니다.
@@ -37,7 +56,7 @@ DoT 요청에는 Ping, TCPing, 트레이스라우트와 마찬가지로 User-Age
 ## 서비스 자체 제한 {#our-own-limits}
 
 누가 테스트를 시작하든 기본적으로 대상 하나당 노드 작업은 분당 최대 3,000개, 동시에 최대 600개로 제한됩니다. 연속 Ping에는
-더 낮은 한도가 적용됩니다. 암호화 DNS 테스트에서는 리졸버의 호스트가 대상입니다.
+더 낮은 한도가, 일부 대규모 사이트와 CDN 제공업체의 테스트 도메인에는 더 높은 한도가 적용됩니다. 암호화 DNS 테스트에서는 리졸버의 호스트가 대상입니다.
 
 ## 악용 신고 {#report-abuse}
 

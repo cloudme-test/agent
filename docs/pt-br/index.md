@@ -12,11 +12,11 @@ hero:
       text: API aberta
       link: ./api/
     - theme: alt
-      text: Executar um nó
+      text: Contribuir com um nó
       link: ./nodes/install
 features:
   - title: Vários tipos de teste
-    details: HTTP, Ping, TCPing, Ping contínuo, DNS, DNS criptografado (DoH, DoT), traceroute, MTR, CDN, verificações de sequestro e poluição e prontidão para IPv6.
+    details: HTTP, Ping, TCPing, Ping contínuo, DNS, DNS criptografado (DoH, DoT), traceroute, MTR, CDN, verificação de sequestro, prontidão para IPv6, comparação de resolvedores e verificação de TLS.
   - title: Os endereços dos nós permanecem privados
     details: O site, a API aberta e os links compartilhados nunca exibem os endereços IP dos nós.
   - title: API aberta

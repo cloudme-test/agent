@@ -1,0 +1,39 @@
+# Upgrades and directory permissions
+
+The node downloads new versions, checks their signature and installs them by itself. Requirements on directory
+permissions: the node starts an upgraded program only when every directory from the root down to the upgrade directory
+belongs to root or to the node's own user and is not writable by its group or by others (a directory above the upgrade
+directory may also be a sticky directory owned by root, such as `/tmp`). Otherwise it installs and starts
+nothing and keeps running the current version; "My nodes" in My account shows the upgrade as failed,
+`cloudme-test-agent status` shows `unsafe_bin_dir` (older versions show `download_failed`), and the log names the directory that is not safe.
+
+## What each way of installing needs {#directories}
+
+- **Asuswrt-Merlin**: the upgrade directory is `/jffs/addons/cloudme-test/bin` and the node runs as root. By default the
+  firmware's `/jffs` and `/jffs/addons` belong to root with mode 0755, which is fine; do not change `/jffs`,
+  `/jffs/addons` or `/jffs/addons/cloudme-test` to 0777 or 0775, or give them to another user.
+<!-- open-source: on -->
+- **Docker**: use a named volume, for example `-v cmt-data:/data`. The container sees only the mount point, not the
+  host directories above it: what is checked is the container's `/`, `/data` and `/data/bin`. So if you bind-mount a
+  host directory on `/data`, that directory must belong to root or to the user the node runs as in the container and
+  must not be writable by its group or by others (0777 and 0775 are refused); the exception is a sticky directory owned
+  by root (such as `/tmp` with mode 1777).
+- **Podman**: the same as Docker. With rootless Podman, "the user the node runs as in the container" of a host directory is
+  uid 377 inside your user's namespace: give the directory to it with `podman unshare chown 377:377 <directory>`.
+<!-- open-source: end -->
+- **OpenWrt**: the init script creates `/tmp/cloudme-test` and hands it to the `cloudme-test` user; nothing to do.
+- **Android**: the upgrade directory is `/data/adb/cloudme-test/bin` and the node runs as root. Android's `/data`
+  belongs to the `system` user (uid 1000) and is writable by its group (0771), as the system sets it up; for that one
+  directory the node accepts this. A directory others can write is still refused, and every directory below `/data`
+  is checked as described above.
+
+## deb / rpm packages {#packages}
+
+A package install upgrades itself as well (signature-checked): new versions are downloaded into `/var/lib/cloudme-test/bin`
+and run from there, not through apt / dnf, so here too `/var/lib` must not be mounted `noexec`. An apt / dnf upgrade of the
+package replaces `/usr/bin/cloudme-test-agent`; the agent starts whichever of the two is newer.
+
+## When a version has a problem {#rollback}
+
+If a version has a problem, we can roll back only the nodes that installed it less than 7 days ago; for the others we
+publish a fixed new version, which the nodes install as usual.

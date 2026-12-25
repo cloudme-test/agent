@@ -13,8 +13,10 @@ import (
 func TestWithoutAPhone(t *testing.T) {
 	awake.Hold(nil, time.Hour)()
 	awake.Touch(nil, time.Hour)
-	if d := awake.Asleep(nil); d != 0 {
-		t.Errorf("asleep %v", d)
+	// Whatever this machine has slept, it did not sleep just now.
+	before := awake.Asleep(nil)
+	if d := awake.Asleep(nil) - before; before < 0 || d > 50*time.Millisecond || d < -50*time.Millisecond {
+		t.Errorf("asleep %v, then %v more", before, d)
 	}
 	t0 := time.Now()
 	if err := awake.Sleep(context.Background(), nil, 30*time.Millisecond); err != nil || time.Since(t0) < 30*time.Millisecond {

@@ -14,10 +14,36 @@ Authorization: Bearer <你的 API Key>
 
 调用 API 不需要两步验证。游客不能使用 API。
 
+## 三条命令完成第一次测试 {#first-test}
+
+先创建一个带「发起测试」权限的 API Key。第 1 步会返回测试的 `id`，用它替换 `TEST_ID`。
+
+```sh
+export CMT_API_KEY=cmt_...
+
+# 1. 发起测试
+curl https://www.cloud.me/api/v1/tests \
+  -H "Authorization: Bearer $CMT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"kind": "ping", "targets": ["example.com"],
+       "selection": {"regions": ["country:JP"], "count": 5}}'
+
+# 2. 实时接收结果
+curl -N https://www.cloud.me/api/v1/tests/TEST_ID/events \
+  -H "Authorization: Bearer $CMT_API_KEY"
+
+# 3. 保存为表格
+curl -o results.csv 'https://www.cloud.me/api/v1/tests/TEST_ID/export?format=csv' \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+每个接口的字段和示例见[接口参考](./reference)。
+
 ## 额度
 
 - 与网页共用 5 小时和 7 天两个窗口的点数；任一窗口用完后改扣测速积分。
 - 另有每分钟请求数限制，默认 60 次。
+- 一小时内能测的[不同主机和端口](../guide/limits)也有上限，超过时返回 429 `too_many_hosts` 或 `too_many_ports`，`details.available_at` 是可以开始的时间。
+- 重设密码后，全部 API Key 都会失效；修改密码后也会，除非你选择保留。我们会发邮件通知。
 - 每个响应都带剩余额度：`X-Quota-5h-Remaining`、`X-Quota-5h-Reset`、`X-Quota-7d-Remaining`、`X-Quota-7d-Reset`。
 
 ## 发起测试和实时结果
@@ -75,11 +101,11 @@ PING、持续 PING、路由追踪和 MTR 没写地址族时默认 IPv4，要测 
 
 ## 用脚本添加节点 {#adding-nodes-from-a-script}
 
-带「管理节点」权限的 Key 可以领取安装令牌、修改你自己的节点，其他 Key 调用这些接口返回 403（`forbidden`）。这个权限只给需要它的 Key：拿到这种 Key 的人都能往你的账号里加节点。
+带「管理节点」权限的 Key 可以领取安装令牌、修改你自己的节点，其他 Key 调用这些接口返回 403（`forbidden`）。这个权限只给需要它的 Key：拿到这种 Key 的人都能往你的账号里加节点，也能看到你的节点的公网地址。
 
 1. `POST /api/v1/account/node-tokens` 返回安装令牌（`token`），只能用一次，`expires_at` 之前有效。发送 `"accept_rules": true` 表示你已经阅读并同意[节点规则](../nodes/rules)。
 2. 在要装节点的机器上，带着令牌运行[安装脚本](../nodes/install)。每个节点都要单独领一个令牌。
-3. `GET /api/v1/account/nodes` 列出你的节点；`PATCH /api/v1/account/nodes/{id}` 暂停或恢复节点（`paused`），也可以改限额（`limits`）和细分地区（`district_geoname_id`）。
+3. `GET /api/v1/account/nodes` 列出你的节点；`PATCH /api/v1/account/nodes/{id}` 暂停或恢复节点（`paused`），也可以改限额（`limits`）和细分地区（`district_geoname_id`）。带这个权限的 Key 在列表里还能看到每个节点的公网地址（`ipv4`、`ipv6`）。移除节点不能用 Key，要登录会员中心操作。
 
 ```sh
 curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \

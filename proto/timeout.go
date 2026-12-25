@@ -14,6 +14,7 @@ import "time"
 //	ping/tcping streams  duration_sec + 5 s
 //	doh, dot, doq        params.timeout_ms (≤ 15 s, every query included)
 //	tls                  params.timeout_ms (≤ 30 s, every handshake included)
+//	api                  params.timeout_ms (≤ 30 s, redirects included)
 func TaskTimeout(p Params) time.Duration {
 	sec := func(n int) time.Duration { return time.Duration(n) * time.Second }
 	switch v := p.(type) {
@@ -24,6 +25,8 @@ func TaskTimeout(p Params) time.Duration {
 	case *DoTParams:
 		return time.Duration(v.TimeoutMs) * time.Millisecond
 	case *TLSParams:
+		return time.Duration(v.TimeoutMs) * time.Millisecond
+	case *APIParams:
 		return time.Duration(v.TimeoutMs) * time.Millisecond
 	case *PingParams:
 		return sec(v.Count + 5)

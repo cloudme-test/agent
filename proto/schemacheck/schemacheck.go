@@ -590,7 +590,7 @@ var resultSchemas = map[proto.Kind]string{
 	proto.KindPingStream: "result-stream.json", proto.KindTCPingStream: "result-stream.json",
 	proto.KindDNS: "result-dns.json", proto.KindTrace: "result-trace.json", proto.KindMTR: "result-mtr.json",
 	proto.KindPollution: "result-pollution.json", proto.KindDoH: "result-doh.json", proto.KindDoT: "result-dot.json",
-	proto.KindDoQ: "result-doq.json", proto.KindTLS: "result-tls.json",
+	proto.KindDoQ: "result-doq.json", proto.KindTLS: "result-tls.json", proto.KindAPI: "result-api.json",
 }
 
 var progressSchemas = map[proto.Kind]string{

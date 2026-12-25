@@ -68,6 +68,28 @@ func TestKinds(t *testing.T) {
 	}
 }
 
+// A center that sends no list lets the node run every kind but those for
+// official nodes only.
+func TestKindsWithoutAList(t *testing.T) {
+	c := &clock{time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)}
+	l, _ := newLimits(t, settings.Settings{}, c)
+	for _, cfg := range []proto.NodeConfig{{}, {AllowedKinds: []proto.Kind{}}} {
+		l.SetConfig(cfg)
+		for _, k := range proto.DefaultKinds() {
+			if code, _ := l.Check(k); code != "" {
+				t.Errorf("%s: %s", k, code)
+			}
+		}
+		if code, _ := l.Check(proto.KindAPI); code != proto.CodeUnsupported {
+			t.Errorf("api: %q", code)
+		}
+	}
+	l.SetConfig(proto.NodeConfig{AllowedKinds: proto.AllKinds()})
+	if code, _ := l.Check(proto.KindAPI); code != "" {
+		t.Errorf("api, named: %s", code)
+	}
+}
+
 func TestWindows(t *testing.T) {
 	c := &clock{time.Date(2026, 12, 2, 16, 0, 0, 0, time.UTC)} // 00:00 at +08:00
 	l, _ := newLimits(t, settings.Settings{UTCOffsetMin: offset(480),

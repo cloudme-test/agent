@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.cloud.me/test-agent/netguard"
@@ -185,12 +186,20 @@ type hop struct {
 	tlsMu    sync.Mutex
 	verifyEr error
 	noH2     bool // http_version 2 over TLS, but the server did not negotiate h2
+	wire     wire // what went out of a Call's request
 }
 
 // errNoH2 ends a task with http_version "2" whose server does not speak
 // HTTP/2 over TLS. It is not a certificate failure, so it never goes into
 // verifyEr.
 var errNoH2 = errors.New("server does not support HTTP/2")
+
+var errH3Plain = errors.New("HTTP/3 needs an https URL")
+
+// errRedirectMethod ends a task whose next redirect names another method in its
+// query (proto.QueryNamesMethod). The address is a server's, but the request is
+// the probe's, and it only reads.
+var errRedirectMethod = errors.New("the redirect names another method in its query")
 
 func (h *hop) tlsResult() *proto.TLSInfo {
 	h.tlsMu.Lock()
@@ -271,7 +280,7 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 		// HTTP/3 exists only over TLS. Every hop passes here, so a redirect to
 		// http:// ends the task too, before the host is resolved or anything is
 		// sent. Without fetchH3 the fallback below reports unsupported instead.
-		return nil, core.Failf(proto.StatusFailed, proto.CodeHTTPFailed, "HTTP/3 needs an https URL")
+		return nil, core.Fail(proto.StatusFailed, proto.CodeHTTPFailed, errH3Plain)
 	}
 	port, err := portOf(u)
 	if err != nil {
@@ -332,14 +341,22 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 		switch {
 		case strings.EqualFold(hd.Name, "User-Agent"):
 			userUA = hd.Value
-		case dropCredentials && (strings.EqualFold(hd.Name, "Cookie") || strings.EqualFold(hd.Name, "Authorization")):
+		case dropCredentials && (p.call != nil && !p.call.travels(hd.Name) || strings.EqualFold(hd.Name, "Cookie") || strings.EqualFold(hd.Name, "Authorization")):
 			// credentials stay with the origin they were meant for (see credentialsFollow)
 		default:
 			req.Header.Add(hd.Name, hd.Value)
 		}
 	}
+	if p.call != nil {
+		userUA = p.call.userAgent(userUA)
+	}
 	req.Header.Set("User-Agent", p.env.userAgent(userUA))
 
+	if p.call != nil {
+		resp, err := p.call.exchange(ctx, p, h, req, tlsCfg)
+		h.resp = resp
+		return h, p.wrapErr(h, err)
+	}
 	if p.params.HTTPVersion == "3" {
 		if fetchH3 == nil {
 			// Check already refused it (no http3 capability); this is a fallback.
@@ -350,27 +367,14 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 		return h, p.wrapErr(h, err)
 	}
 
+	task := ctx
+	var dials atomic.Int32 // one for each attempt: there are no keep-alives
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			h.m.enter(core.PhaseConnect)
-			h.m.set(&h.m.connStart)
-			c, err := netguard.Dialer(p.env.Guard).DialContext(ctx, "tcp", netip.AddrPortFrom(h.ip, uint16(h.port)).String())
-			h.m.set(&h.m.connDone)
-			if err != nil {
-				return nil, err
+			if dials.Add(1) > core.MaxAttempts {
+				return nil, core.Refused()
 			}
-			h.m.connected(c)
-			if afterConnect != nil {
-				afterConnect(c)
-			}
-			// The connect phase lasts until the first bytes are written: the
-			// ClientHello (the transport starts the handshake next) or the
-			// request (core.OnFirstWrite).
-			next := core.PhaseHTTP
-			if u.Scheme == "https" {
-				next = core.PhaseTLS
-			}
-			return core.OnFirstWrite(c, func() { h.m.advance(core.PhaseConnect, next) }), nil
+			return p.dial(ctx, task, h)
 		},
 		TLSClientConfig:        tlsCfg,
 		Protocols:              Protocols(p.params.HTTPVersion, u.Scheme),
@@ -380,9 +384,47 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 		Proxy:                  nil, // never use proxy environment variables
 	}
 	defer tr.CloseIdleConnections()
-	trace := &httptrace.ClientTrace{
+	resp, err := tr.RoundTrip(req.WithContext(httptrace.WithClientTrace(ctx, h.trace())))
+	if err == nil {
+		h.m.set(&h.m.firstByte) // fallback if the trace hook did not fire
+		if resp.TLS != nil {
+			h.setTLS(*resp.TLS, nil)
+		}
+	}
+	h.resp = resp
+	return h, p.wrapErr(h, err)
+}
+
+// dial opens the TCP connection of h, to the one address the guard has checked,
+// and marks the phases. The connection ends with task, the task's context; ctx
+// is the dial's own.
+func (p *prober) dial(ctx, task context.Context, h *hop) (net.Conn, error) {
+	h.m.enter(core.PhaseConnect)
+	h.m.set(&h.m.connStart)
+	c, err := netguard.Dialer(p.env.Guard).DialContext(ctx, "tcp", netip.AddrPortFrom(h.ip, uint16(h.port)).String())
+	h.m.set(&h.m.connDone)
+	if err != nil {
+		return nil, err
+	}
+	h.m.connected(c)
+	if afterConnect != nil {
+		afterConnect(c)
+	}
+	// The connect phase lasts until the first bytes are written: the
+	// ClientHello (the transport starts the handshake next) or the
+	// request (core.OnFirstWrite).
+	next := core.PhaseHTTP
+	if h.url.Scheme == "https" {
+		next = core.PhaseTLS
+	}
+	return core.OnFirstWrite(core.EndWith(task, c), func() { h.m.advance(core.PhaseConnect, next) }), nil
+}
+
+// trace marks the phases the transport reports.
+func (h *hop) trace() *httptrace.ClientTrace {
+	return &httptrace.ClientTrace{
 		TLSHandshakeStart: func() {
-			h.m.set(&h.m.tlsStart) // the TLS phase starts with the ClientHello written (DialContext)
+			h.m.set(&h.m.tlsStart) // the TLS phase starts with the ClientHello written (dial)
 		},
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
 			h.m.set(&h.m.tlsDone)
@@ -392,15 +434,6 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 		},
 		GotFirstResponseByte: func() { h.m.set(&h.m.firstByte) },
 	}
-	resp, err := tr.RoundTrip(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
-	if err == nil {
-		h.m.set(&h.m.firstByte) // fallback if the trace hook did not fire
-		if resp.TLS != nil {
-			h.setTLS(*resp.TLS, nil)
-		}
-	}
-	h.resp = resp
-	return h, p.wrapErr(h, err)
 }
 
 // wrapErr turns the error of one exchange into the task's error, marked with
@@ -435,6 +468,25 @@ func (p *prober) wrapErr(h *hop, err error) error {
 type prober struct {
 	env    Env
 	params proto.HTTPParams
+	call   variant // nil: the http kind
+	last   *hop    // the exchange that ran last
+}
+
+// variant is what another kind of request (Call) does in its own way. It is an
+// interface so that builds without such a kind do not link the code of it.
+type variant interface {
+	// exchange sends req, the request of h, and returns the response.
+	exchange(ctx context.Context, p *prober, h *hop, req *http.Request, tlsCfg *tls.Config) (*http.Response, error)
+	// userAgent is what follows the agent's own User-Agent, given what the
+	// headers of the task say.
+	userAgent(given string) string
+	// travels reports whether a header goes along to another origin.
+	travels(name string) bool
+	// follows reports whether a redirect is to be followed, target where to.
+	follows(cur *url.URL, location string) bool
+	target(cur *url.URL, location string) (*url.URL, error)
+	// keep takes the last response's body and returns it.
+	keep(body io.ReadCloser) io.ReadCloser
 }
 
 func isRedirect(code int) bool {
@@ -472,11 +524,17 @@ func credentialsFollow(from, to *url.URL) bool {
 
 // Run executes KindHTTP. Every hop resolves its host again and goes through
 // the guard; up to MaxRedirects redirects are followed, and a redirect
-// beyond the limit is reported as the final response. On failure after the
+// beyond the limit is reported as the final response. One whose query names
+// another method is not followed and fails the task. On failure after the
 // first connection attempt a partial result (hops so far, remote IP, timing,
 // TLS chain) is returned with the error. Timing is the last hop's; earlier
 // hops carry their own in Hops.
 func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, error) {
+	return (&prober{env: env, params: p}).run(ctx)
+}
+
+func (pr *prober) run(ctx context.Context) (*proto.HTTPResult, error) {
+	p := pr.params
 	cur, err := url.Parse(p.URL)
 	if err != nil {
 		return nil, core.Fail(proto.StatusFailed, proto.CodeInvalidParams, err)
@@ -488,7 +546,6 @@ func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, e
 		}
 	}
 	origHost := lowerASCII(cur.Hostname())
-	pr := &prober{env: env, params: p}
 	res := &proto.HTTPResult{}
 	method := p.Method
 	// The task's Cookie and Authorization follow a redirect only while
@@ -497,7 +554,7 @@ func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, e
 	dropCredentials := false
 	prev := cur
 	for n := 0; ; n++ {
-		if n > 0 && !dropCredentials && !credentialsFollow(prev, cur) {
+		if n > 0 && !dropCredentials && (!credentialsFollow(prev, cur) || pr.call != nil && prev.Scheme != cur.Scheme) {
 			dropCredentials = true
 		}
 		// resolve_ip belongs to the name the task asked for.
@@ -506,6 +563,7 @@ func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, e
 			pin = pinned
 		}
 		h, err := pr.do(ctx, method, cur, pin, dropCredentials)
+		pr.last = h
 		if err != nil {
 			blocked := netguard.IsBlocked(err)
 			if blocked {
@@ -531,7 +589,7 @@ func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, e
 		}
 		resp := h.resp
 		loc := resp.Header.Get("Location")
-		if isRedirect(resp.StatusCode) && loc != "" && n < p.MaxRedirects {
+		if isRedirect(resp.StatusCode) && loc != "" && n < p.MaxRedirects && (pr.call == nil || pr.call.follows(cur, loc)) {
 			resp.Body.Close()
 			h.m.set(&h.m.bodyEnd)
 			res.Hops = append(res.Hops, proto.HTTPHop{URL: cur.String(), Status: resp.StatusCode, RemoteIP: h.ip.String(), Timing: h.m.timing()})
@@ -542,9 +600,18 @@ func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, e
 				return res, core.Failf(proto.StatusFailed, proto.CodeHTTPFailed, "redirect location of %d bytes exceeds %d", len(loc), maxURLBytes)
 			}
 			next, err := cur.Parse(loc)
-			if err != nil || (next.Scheme != "http" && next.Scheme != "https") || next.User != nil || next.Hostname() == "" {
+			if pr.call != nil {
+				if next, err = pr.call.target(cur, loc); err != nil {
+					res.URL = cur.String() // loc is the server's text, whatever it is
+					return res, core.Fail(proto.StatusFailed, proto.CodeHTTPFailed, err)
+				}
+			} else if err != nil || (next.Scheme != "http" && next.Scheme != "https") || next.User != nil || next.Hostname() == "" {
 				res.URL = loc
 				return res, core.Failf(proto.StatusFailed, proto.CodeHTTPFailed, "unusable redirect location %q", loc)
+			}
+			if proto.QueryNamesMethod(next.RawQuery) {
+				res.URL = cur.String()
+				return res, core.Fail(proto.StatusFailed, proto.CodeHTTPFailed, errRedirectMethod)
 			}
 			next.Fragment = ""
 			if size := len(next.String()); size > maxURLBytes {
@@ -556,6 +623,9 @@ func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, e
 			}
 			prev, cur = cur, next // credentialsFollow compares hop with hop
 			continue
+		}
+		if pr.call != nil {
+			resp.Body = pr.call.keep(resp.Body)
 		}
 		return finish(res, h, cur, method, p.Keywords)
 	}

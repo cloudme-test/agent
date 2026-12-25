@@ -12,11 +12,11 @@ hero:
       text: Открытый API
       link: ./api/
     - theme: alt
-      text: Запустить узел
+      text: Предоставить узел
       link: ./nodes/install
 features:
   - title: Много видов тестов
-    details: HTTP, PING, TCPing, непрерывный ping, DNS, DNS с шифрованием (DoH, DoT), трассировка, MTR, CDN, проверки на перехват и загрязнение, готовность к IPv6.
+    details: HTTP, ping, TCPing, непрерывный ping, DNS, шифрованный DNS (DoH, DoT), трассировка, MTR, CDN, проверка на перехват, готовность к IPv6, сравнение резолверов, проверка TLS.
   - title: Адреса узлов не раскрываются
     details: IP-адреса узлов никогда не отображаются на сайте, в открытом API и по ссылкам для общего доступа.
   - title: Открытый API

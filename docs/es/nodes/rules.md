@@ -3,7 +3,7 @@
 ## Qué pruebas ejecuta el nodo {#what-runs}
 
 El nodo ejecuta pruebas de velocidad web, Ping, TCPing, DNS, DNS cifrado (DoH, DoT), comprobación TLS, traceroute, MTR y otras similares
-sobre los destinos que eligen los usuarios. En Mi cuenta puedes limitar el tráfico del nodo, su horario de actividad y los tipos de prueba. **Para obtener créditos
+sobre los destinos que eligen los usuarios. En Mi cuenta puedes limitar el tráfico del nodo, su horario de funcionamiento y los tipos de prueba. **Para obtener créditos
 y que tu nodo se apruebe automáticamente, permite las pruebas de HTTP, DNS y TCPing**. Si un nodo bloquea alguno de esos tipos de prueba, no obtiene créditos y solo
 puede aprobarse manualmente.
 
@@ -26,7 +26,7 @@ La comprobación TLS también es un tipo de prueba predeterminado. A partir de l
 o no incluyas `tls` en `CMT_ALLOWED_KINDS`). Cada tarea realiza como máximo seis negociaciones TLS con el servidor que indique el usuario. Su
 variante STARTTLS, que se comunica con servidores de correo, solo se ejecuta en nuestros nodos oficiales y nunca en el tuyo.
 
-## Incorporación y período de prueba {#joining-and-the-trial}
+## Incorporación y período de prueba {#trial}
 
 - Se comprueba automáticamente el tipo de red (de centro de datos, doméstica o móvil) y si la salida a Internet pasa por una VPN o un proxy (en ese caso, las pruebas no miden la red
   local). Las salidas sospechosas pasan a revisión manual. También se comprueba que se respete el límite de un nodo por dirección IPv4 pública (salvo si la dirección IP pertenece a una red móvil, ver más abajo) (por bloque /64 en IPv6) y se verifican el reloj y las capacidades del nodo.
@@ -54,6 +54,9 @@ variante STARTTLS, que se comunica con servidores de correo, solo se ejecuta en 
 - Si durante el período de observación se detectan resultados falsificados, el nodo queda suspendido y pierde los créditos retenidos (se devuelven si la apelación se resuelve
   a tu favor). Si se detecta una ubicación físicamente imposible (algo que también puede deberse a un error en una base de datos de geolocalización de direcciones IP),
   el nodo queda suspendido y sus créditos siguen retenidos hasta que se resuelva una apelación o un administrador tome una decisión.
+
+## Límites de nodos nuevos {#limits}
+
 - Para calcular el límite de nodos nuevos por cuenta, se cuentan los nodos en período de prueba, los que esperan revisión sin haber entrado nunca en servicio y los que están en período de observación, además de
   los tokens de instalación sin usar. El límite es de 10 a la vez y sube a 20 una vez que uno de tus nodos ha completado su período de observación (o ha recibido la
   aprobación de un administrador) y tu cuenta no tiene ningún caso de fraude. Si se rechaza uno de tus nodos por
@@ -62,9 +65,9 @@ variante STARTTLS, que se comunica con servidores de correo, solo se ejecuta en 
 - Cuando muchos nodos de un mismo lugar entran en servicio automáticamente, los siguientes pasan a revisión manual. Actualmente, esto ocurre una vez que lo han hecho 2 nodos de un mismo bloque
   IPv4 /24 (/48 para nodos que solo usan IPv6) en un plazo de 7 días, o 10 nodos de una misma red de centro de datos (ASN) en un día.
 
-Las cifras de esta sección son las vigentes y pueden cambiar.
+Las cifras de esta sección y de la anterior son las vigentes y pueden cambiar.
 
-## Nodos en teléfonos Android
+## Nodos en teléfonos Android {#android-phone-nodes}
 
 Un teléfono Android con root puede servir de nodo (consulta cómo [instalar un nodo](./install)) y aportar
 mediciones de redes móviles. A estos nodos se les aplican además las siguientes reglas.
@@ -75,7 +78,7 @@ mediciones de redes móviles. A estos nodos se les aplican además las siguiente
   de centro de datos, de 1,5× a los de banda ancha residencial y de 2× a los de red móvil. El filtro
   «Red móvil» utiliza el mismo tipo. La red que indica el teléfono (datos móviles o Wi-Fi) y el uso de un
   emulador no influyen en el cálculo de los créditos ni en la selección de nodos. La red indicada se muestra
-  como nota en «Mis nodos», en el área de miembros. Si el teléfono pasa a otra red (por ejemplo, de banda
+  como nota en «Mis nodos», dentro de Mi cuenta. Si el teléfono pasa a otra red (por ejemplo, de banda
   ancha residencial a datos móviles), el tipo se determina según la nueva dirección IP.
 - El nombre del nodo de un teléfono indica su ubicación y el tipo «Teléfono», sin incluir el operador. Si
   cambia de red o de operador, el nodo conserva su nombre y su número. El operador actual se muestra por
@@ -115,7 +118,7 @@ Al alojar un nodo, aceptas los términos del servicio del sitio web, que estable
 - Las tareas que recibe tu nodo y sus datos de prueba (los destinos y parámetros de las tareas, el contenido de las solicitudes y las mediciones) solo pueden usarse para
   ejecutar esas tareas. **No los divulgues** (publicándolos, pasándoselos a otras personas o guardando copias y compartiéndolas) y **no
   los manipules** (cambiando cómo mide el nodo, falsificando los resultados o alterándolos).
-- Si incumples estas obligaciones, pierdes la autorización para alojar nodos (se desactivan tus nodos o se bloquea tu cuenta). Si nuestras
+- Si incumples estas obligaciones, pierdes la autorización para alojar nodos (se desactivan tus nodos o se suspende tu cuenta). Si nuestras
   comprobaciones confirman que hubo fraude, también se retiran los créditos correspondientes (todos los obtenidos desde 30 días antes de que se
   abriera el caso). Consulta los términos del servicio.
 
@@ -129,7 +132,8 @@ tasas de recompensa vigentes. Las pruebas que inicies tú y aquellas en las que 
 
 ## Privacidad {#privacy}
 
-La dirección IP de tu nodo solo es visible para ti y para los administradores. El sitio web, la API y los enlaces para compartir nunca muestran las direcciones IP de los nodos.
+La dirección IP de tu nodo solo es visible para ti y para los administradores: aparece en «Mis nodos», dentro de Mi cuenta, y en la API con una clave tuya que tenga el permiso
+«Gestionar nodos». Nadie más la ve, ni en el sitio web, ni en la API, ni en los enlaces para compartir.
 
 Si tu nodo solo admite algunos tipos de prueba, la lista pública de nodos (en el sitio web y a través de la API, siempre sin direcciones IP) muestra los que marcaste en Mi cuenta. Durante el período de observación, solo se muestran HTTP, DNS, TCPing y Ping.
 

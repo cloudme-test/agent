@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://go.cloud.me/test-agent/proto/api-params",
+  "$defs": {
+    "APICheck": {
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "op": {
+          "type": "string"
+        },
+        "want": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type",
+        "op"
+      ]
+    },
+    "Header": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ]
+    }
+  },
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "method": {
+      "type": "string"
+    },
+    "http_version": {
+      "type": "string"
+    },
+    "resolve_ip": {
+      "type": "string"
+    },
+    "headers": {
+      "items": {
+        "$ref": "#/$defs/Header"
+      },
+      "type": "array"
+    },
+    "body": {
+      "type": "string"
+    },
+    "max_redirects": {
+      "type": "integer"
+    },
+    "redirect_within": {
+      "type": "string"
+    },
+    "redirect_except": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "timeout_ms": {
+      "type": "integer"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/APICheck"
+      },
+      "type": "array"
+    },
+    "capture": {
+      "type": "boolean"
+    },
+    "once": {
+      "type": "boolean"
+    },
+    "issued_at_ms": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "url",
+    "method",
+    "http_version",
+    "max_redirects",
+    "timeout_ms"
+  ]
+}

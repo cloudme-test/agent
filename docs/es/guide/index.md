@@ -2,7 +2,7 @@
 
 Cloud.me Test prueba simultáneamente una URL, un dominio o una dirección IP desde nodos distribuidos en muchos lugares y muestra los resultados en tiempo real.
 
-1. Abre [www.cloud.me](https://www.cloud.me/) y elige una herramienta (por ejemplo, «Velocidad web» o «Ping»).
+1. Abre [www.cloud.me](https://www.cloud.me/) y elige una herramienta (por ejemplo, «Sitio web» o «Ping»).
 2. Introduce el objetivo, elige los nodos (región, red) y pulsa «Iniciar».
 3. Los resultados aparecen nodo por nodo. Puedes exportarlos en CSV / JSON o crear un enlace para compartirlos.
 

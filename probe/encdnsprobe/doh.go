@@ -108,7 +108,7 @@ func DoH(ctx context.Context, env Env, p proto.DoHParams) (*proto.EncDNSResult, 
 		alpn = []string{"http/1.1"} // as the HTTP probe (curl --http1.1); the transport fills it in otherwise
 	}
 	cfg := s.tlsConfig(res.Server.SNI, host, env.RootCAs, alpn)
-	rt, closeRT := s.transport(env, p.HTTPVersion, netip.AddrPortFrom(ip, uint16(port)), cfg)
+	rt, closeRT := s.transport(ctx, env, p.HTTPVersion, netip.AddrPortFrom(ip, uint16(port)), cfg)
 	defer closeRT()
 	var first time.Time
 	soft := laterDeadline(ctx, s.start)
@@ -214,13 +214,17 @@ func withParams(raw string, drop []string, kv ...string) string {
 // the HTTP probe's header limit. It marks the first connection's phases.
 // HTTP/2 receive buffers are small (streamWindow, connWindow): an answer is
 // at most maxBody, and the defaults let a server push megabytes into a
-// router's memory before the body is read.
-func (s *session) transport(env Env, version string, ap netip.AddrPort, cfg *tls.Config) (http.RoundTripper, func()) {
+// router's memory before the body is read. Its connections end with task, the
+// task's context.
+func (s *session) transport(task context.Context, env Env, version string, ap netip.AddrPort, cfg *tls.Config) (http.RoundTripper, func()) {
 	if version == "3" {
 		return newH3(env, s, ap, cfg)
 	}
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			if s.attempts.Load() >= core.MaxAttempts {
+				return nil, core.Refused()
+			}
 			s.enter(core.PhaseConnect)
 			s.mark(&s.connStart)
 			c, err := netguard.Dialer(env.Guard).DialContext(ctx, "tcp", ap.String())
@@ -233,7 +237,7 @@ func (s *session) transport(env Env, version string, ap netip.AddrPort, cfg *tls
 			}
 			// The transport starts the handshake next; the TLS phase starts with
 			// the ClientHello written (core.OnFirstWrite).
-			return core.OnFirstWrite(c, func() { s.advance(core.PhaseConnect, core.PhaseTLS) }), nil
+			return core.OnFirstWrite(s.opened(task, c), func() { s.advance(core.PhaseConnect, core.PhaseTLS) }), nil
 		},
 		TLSClientConfig:        cfg,
 		Protocols:              httpprobe.Protocols(version, "https"),
@@ -266,8 +270,15 @@ func (s *session) query(ctx context.Context, rt http.RoundTripper, newRequest fu
 func (s *session) exchange(ctx context.Context, rt http.RoundTripper, req *http.Request, isJSON bool, query *dns.Msg) (bool, *proto.EncDNSHTTP, *proto.EncDNSAnswer, error) {
 	var reused atomic.Bool
 	dials := s.dials.Load()
+	s.attempts.Store(0)
+	attempt, giveUp := context.WithCancelCause(ctx)
+	defer giveUp(nil)
 	trace := &httptrace.ClientTrace{
+		// Called for every attempt, before anything of it is written.
 		GotConn: func(ci httptrace.GotConnInfo) {
+			if s.attempts.Add(1) > core.MaxAttempts {
+				giveUp(core.Refused()) // on the same connection, which nothing dials
+			}
 			reused.Store(ci.Reused && s.dials.Load() == dials) // a connection opened for this query is not reused
 			s.setReady()
 		},
@@ -281,11 +292,15 @@ func (s *session) exchange(ctx context.Context, rt http.RoundTripper, req *http.
 			}
 		},
 	}
-	resp, err := rt.RoundTrip(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	resp, err := rt.RoundTrip(req.WithContext(httptrace.WithClientTrace(attempt, trace)))
 	if err != nil {
+		if cause := context.Cause(attempt); cause != nil && ctx.Err() == nil {
+			err = cause
+		}
 		return reused.Load(), nil, nil, s.failure(err)
 	}
 	defer resp.Body.Close()
+	defer s.endWith(ctx)()
 	s.enter(core.PhaseHTTP)
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	big := len(body) > maxBody

@@ -4,10 +4,29 @@
 
 Toda solicitação de teste HTTP do Cloud.me Test inclui o User-Agent abaixo.
 
-    CloudMeTest/<version> (+https://www.cloud.me/bot)
+```txt
+CloudMeTest/<version> (+https://www.cloud.me/bot)
+```
 
 O User-Agent informado pelo usuário é apenas acrescentado ao final e nunca substitui esse identificador. As solicitações vêm de
 nós hospedados por voluntários e de nós oficiais em vários locais, por isso não há uma lista fixa de IPs.
+
+<!-- api-check: off -->
+As solicitações só são enviadas quando um usuário inicia um teste ou quando um monitor configurado por um usuário é executado. Os nós nunca
+rastreiam páginas por conta própria nem retornam o conteúdo delas. Os testes HTTP usam apenas GET ou HEAD, seguem no máximo 5 redirecionamentos,
+baixam no máximo 2 MB do corpo da resposta e nunca enviam formulários.
+<!-- api-check: end -->
+<!-- api-check: on -->
+As solicitações só são enviadas quando um usuário inicia um teste ou quando um monitor configurado por um usuário é executado. Os nós nunca
+rastreiam páginas por conta própria. Os testes HTTP usam apenas GET ou HEAD, seguem no máximo 5 redirecionamentos, baixam no máximo 2 MB do corpo
+da resposta, nunca enviam formulários e não retornam o conteúdo das páginas.
+
+Em uma **verificação de API**, um membro pode enviar uma requisição própria, apenas a partir dos nossos nós oficiais. A um domínio que ele não verificou,
+só pode enviar GET, HEAD ou OPTIONS sem corpo. Do texto da resposta, só são retornados os valores dos campos JSON que o membro verifica, com no máximo 256 bytes cada.
+POST, PUT, PATCH e DELETE só vão para um domínio que o membro verificou, com um registro TXT em `_cloudme-test-verify.<domínio>` ou um arquivo
+em `/.well-known/cloudme-test-verify.txt`, e só por HTTPS. O User-Agent dessas requisições é sempre o nosso, sem alterações, e elas levam o cabeçalho
+`X-CloudMe-Test` com um ID do teste. Uma solicitação de exclusão (opt-out) dos testes para um domínio também abrange as verificações de API, mesmo que um membro tenha verificado o domínio.
+<!-- api-check: end -->
 
 Os testes de DNS criptografado consultam um **resolvedor DNS** indicado pelo usuário, como faria qualquer cliente DNS. Via HTTPS (DoH), cada consulta
 inclui o mesmo User-Agent, seja em um `POST` com `application/dns-message`, em um `GET` com `?dns=` ou, para resolvedores com
@@ -26,10 +45,12 @@ exclusão (opt-out) dos testes para um domínio também abrange essas verificaç
 
 - **No seu servidor**, recuse solicitações cujo User-Agent contenha `CloudMeTest/`, como no exemplo abaixo para nginx.
 
-      if ($http_user_agent ~ "CloudMeTest/") { return 403; }
+  ```nginx
+  if ($http_user_agent ~ "CloudMeTest/") { return 403; }
+  ```
 
 - **Para solicitar a exclusão (opt-out) dos testes**, comprove que o domínio é seu com um registro TXT no DNS chamado `_cloudme-test.<your domain>` ou com um arquivo em
-  `/.well-known/cloudme-test.txt`. Em seguida, envie a solicitação em Minha conta. Após a aprovação, o domínio pode ser excluído por completo
+  `/.well-known/cloudme-test.txt`. Em seguida, envie a solicitação em [Solicitar exclusão (opt-out)](https://www.cloud.me/pt-br/optout). Após a aprovação, o domínio pode ser excluído por completo
   ou ter a frequência dos testes limitada. Para resolvedores, isso também abrange DoT, que não envia User-Agent. A solicitação se aplica aos
   testes de DNS criptografado quando a URL de DoH ou o host de DoT está nesse domínio. Ela também abrange os nomes consultados nos testes. Um
   teste de DNS criptografado não pode consultar nomes sob um domínio excluído.
@@ -37,7 +58,7 @@ exclusão (opt-out) dos testes para um domínio também abrange essas verificaç
 ## Nossos limites {#our-own-limits}
 
 Por padrão, cada alvo recebe no máximo 3.000 tarefas de nós por minuto e 600 simultaneamente, independentemente de quem inicie os testes. O Ping contínuo
-tem um limite menor. Nos testes de DNS criptografado, o alvo é o host do resolvedor.
+tem um limite menor; alguns sites de grande porte e os domínios de teste de provedores de CDN têm limites maiores. Nos testes de DNS criptografado, o alvo é o host do resolvedor.
 
 ## Denunciar abuso {#report-abuse}
 

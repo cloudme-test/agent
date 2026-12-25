@@ -49,7 +49,7 @@ func TestLargestHelloFitsPreHandshakeLimit(t *testing.T) {
 	h := Hello{ProtocolVersion: Version, NodeID: strings.Repeat("n", 40), AgentVersion: v64,
 		Platform: PlatformOpenWrt, OS: "linux", Arch: ArchMIPSLE, Channel: ChannelStable, CPUModel: strings.Repeat("c", 128),
 		MemTotalMB: 1 << 20, Capabilities: []Capability{CapICMP4, CapICMP6, CapIPv4, CapIPv6, CapRawSocket, CapHTTP3, CapDNSTCP,
-			CapDoH, CapDoT, CapDoQ, CapDNSSynthetic, CapTLS},
+			CapDoH, CapDoT, CapDoQ, CapDNSSynthetic, CapTLS, CapAPI},
 		BufferedTasks: ids,
 		LastUpgrade:   &UpgradeReport{FromVersion: v64, ToVersion: v64, Outcome: UpgradeFailed, Reason: UpgradeReasonReleaseKeyConflict, AtUnixMs: 1 << 50},
 		NetType:       NetEthernet, Emulator: &emulator, ReleaseKeys: keys, Features: features,

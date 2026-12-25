@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net"
 	"os"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"go.cloud.me/test-agent/proto"
 )
@@ -64,3 +66,38 @@ func TestOnFirstWrite(t *testing.T) {
 		t.Fatalf("%d calls, want 1", calls)
 	}
 }
+
+// A connection tied to a context is closed when it ends, under a reader too,
+// and one that was closed before lets go of the context.
+func TestEndWith(t *testing.T) {
+	near, far := net.Pipe()
+	defer far.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	c := EndWith(ctx, near)
+	done := make(chan error, 1)
+	go func() { _, err := c.Read(make([]byte, 1)); done <- err }()
+	time.AfterFunc(20*time.Millisecond, cancel)
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("the read succeeded")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reader still waits")
+	}
+	closed := &closeCounter{}
+	ctx, cancel = context.WithCancel(context.Background())
+	_ = EndWith(ctx, closed).Close()
+	cancel()
+	time.Sleep(20 * time.Millisecond)
+	if n := closed.n.Load(); n != 1 {
+		t.Errorf("closed %d times", n)
+	}
+}
+
+type closeCounter struct {
+	net.Conn
+	n atomic.Int32
+}
+
+func (c *closeCounter) Close() error { c.n.Add(1); return nil }

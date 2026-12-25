@@ -4,10 +4,29 @@
 
 Todas las solicitudes que Cloud.me Test envía en las pruebas HTTP incluyen este identificador en el encabezado User-Agent.
 
-    CloudMeTest/<version> (+https://www.cloud.me/bot)
+```txt
+CloudMeTest/<version> (+https://www.cloud.me/bot)
+```
 
 El User-Agent que especifique el usuario solo se añade al final y nunca sustituye a este identificador. Las solicitudes
 proceden de nodos de voluntarios y de nodos oficiales repartidos por muchos lugares, por lo que no hay una lista fija de direcciones IP.
+
+<!-- api-check: off -->
+Solo se envían solicitudes cuando un usuario inicia una prueba o cuando se ejecuta un monitor configurado por un usuario. Los nodos nunca
+rastrean páginas por su cuenta ni devuelven su contenido. Las pruebas HTTP solo usan GET o HEAD, siguen un máximo de 5 redirecciones,
+descargan un máximo de 2 MB del cuerpo de la respuesta y nunca envían formularios.
+<!-- api-check: end -->
+<!-- api-check: on -->
+Solo se envían solicitudes cuando un usuario inicia una prueba o cuando se ejecuta un monitor configurado por un usuario. Los nodos nunca
+rastrean páginas por su cuenta. Las pruebas HTTP solo usan GET o HEAD, siguen un máximo de 5 redirecciones, descargan un máximo de 2 MB del
+cuerpo de la respuesta, nunca envían formularios y no devuelven el contenido de las páginas.
+
+En una **comprobación de API**, un miembro puede enviar una solicitud propia, únicamente desde nuestros nodos oficiales. A un dominio que no ha verificado
+solo puede enviar GET, HEAD u OPTIONS sin cuerpo. Del texto de la respuesta solo se devuelven los valores de los campos JSON que comprueba el miembro, con un máximo de 256 bytes cada uno.
+POST, PUT, PATCH y DELETE solo se envían a un dominio que el miembro ha verificado, con un registro TXT en `_cloudme-test-verify.<dominio>` o un archivo
+en `/.well-known/cloudme-test-verify.txt`, y solo por HTTPS. El User-Agent de estas solicitudes es siempre el nuestro, sin cambios, y llevan el encabezado
+`X-CloudMe-Test` con un ID de la prueba. Una solicitud para que no se pruebe un dominio también abarca las comprobaciones de API, aunque un miembro haya verificado el dominio.
+<!-- api-check: end -->
 
 Las pruebas de DNS cifrado consultan el **resolvedor DNS** que indique el usuario, como lo haría cualquier cliente DNS.
 Por HTTPS (DoH), cada consulta incluye el mismo User-Agent, ya se envíe mediante un `POST` con `application/dns-message`,
@@ -26,10 +45,13 @@ puerto 25. Una solicitud para que no se pruebe un dominio también abarca estas 
 
 - **En tu servidor**, rechaza las solicitudes cuyo User-Agent contenga `CloudMeTest/`, como en el siguiente ejemplo para nginx.
 
-      if ($http_user_agent ~ "CloudMeTest/") { return 403; }
+  ```nginx
+  if ($http_user_agent ~ "CloudMeTest/") { return 403; }
+  ```
 
 - Para **solicitar que no se pruebe tu dominio**, demuestra que te pertenece mediante un registro TXT de DNS `_cloudme-test.<your domain>`
-  o un archivo en `/.well-known/cloudme-test.txt` y luego presenta la solicitud en Mi cuenta. Una vez aprobada la solicitud, se puede
+  o un archivo en `/.well-known/cloudme-test.txt` y luego presenta la solicitud en
+  [Solicitar la exclusión de las pruebas](https://www.cloud.me/es/optout). Una vez aprobada la solicitud, se puede
   excluir el dominio por completo o limitar la frecuencia con que se prueba. En el caso de un resolvedor, la solicitud también
   abarca DoT, que no incluye User-Agent. Se aplica a las pruebas de DNS cifrado cuya URL de DoH o cuyo host de DoT esté en ese dominio.
   También se aplica a los nombres solicitados en las pruebas. Una prueba de DNS cifrado no puede consultar un nombre bajo un dominio excluido.
@@ -37,7 +59,7 @@ puerto 25. Una solicitud para que no se pruebe un dominio también abarca estas 
 ## Nuestros propios límites {#our-own-limits}
 
 Independientemente de quién inicie las pruebas, cada destino recibe de forma predeterminada un máximo de 3000 tareas de nodo
-por minuto y 600 simultáneas. El límite para Ping continuo es menor. En las pruebas de DNS cifrado, el destino es el host del resolvedor.
+por minuto y 600 simultáneas. El límite para Ping continuo es menor; el de algunos sitios grandes y el de los dominios de prueba de los proveedores de CDN es mayor. En las pruebas de DNS cifrado, el destino es el host del resolvedor.
 
 ## Denunciar abusos {#report-abuse}
 

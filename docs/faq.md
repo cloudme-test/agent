@@ -6,11 +6,11 @@
 
 **Are tests indexed by search engines?** No. Result pages carry `noindex` and open only through their link.
 
-**How do I test IPv6?** PING, traceroute and MTR default to IPv4; choose IPv6 in the parameters, or use "IPv6 readiness".
+**How do I test IPv6?** PING, traceroute and MTR default to IPv4; choose IPv6 in the parameters, or use the "IPv6" tool.
 
 **My quota ran out.** Wait for the window to reset or use test credits; running a node earns credits.
 
-**Does the API need two-step verification?** No. Create up to 5 API keys in the member center; keys can be limited by scope and source IP.
+**Does the API need two-step verification?** No. Create up to 5 API keys in My account; keys can be limited by scope and source IP.
 
 **What is the difference between DoH and DoT?** Both carry ordinary DNS queries inside TLS, so the networks in between
 cannot read them or change them unnoticed. DoT (DNS over TLS) has its own port, 853, which makes it easy for a network to recognise and block;

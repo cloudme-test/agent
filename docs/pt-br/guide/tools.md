@@ -2,18 +2,20 @@
 
 | Ferramenta | O que mede |
 |---|---|
-| Velocidade do site (HTTP) | Cada nó faz uma requisição. O resultado inclui os tempos de resolução DNS, de conexão e de handshake TLS, o tempo até o primeiro byte, o tempo total, o status e os redirecionamentos. O tempo total abrange apenas o último salto, e o tempo de cada redirecionamento é exibido separadamente |
+| Site (HTTP) | Cada nó faz uma requisição. O resultado inclui os tempos de resolução DNS, de conexão e de handshake TLS, o tempo até o primeiro byte, o tempo total, o status e os redirecionamentos. O tempo total abrange apenas o último salto, e o tempo de cada redirecionamento é exibido separadamente |
+| Verificação de API | Uma requisição sua (método, cabeçalhos, autenticação, corpo) à sua API HTTP. Mostra se a resposta passa nas suas verificações de código de status, tempo, cabeçalhos, texto e campos JSON (veja [Verificação de API](./api-check)) | <!-- api-check: on -->
 | Ping | Tempo de ida e volta e perda de pacotes ICMP |
-| Ping contínuo | Envia solicitações de Ping em intervalos fixos até você clicar em Parar |
+| Ping contínuo | Envia solicitações de Ping em intervalos fixos até você clicar em Parar teste |
 | TCPing | Tempo para estabelecer uma conexão TCP com uma porta |
-| Consulta DNS | O que o resolvedor local de cada nó retorna (até 256 registros por seção). Quando uma resposta aponta para a rede do próprio nó, aparece apenas a indicação de que ela foi ocultada |
+| DNS | O que o resolvedor local de cada nó retorna (até 256 registros por seção). Quando uma resposta aponta para a rede do próprio nó, aparece apenas a indicação de que ela foi ocultada |
 | Traceroute | Todos os saltos até o alvo |
 | MTR | Traceroute com perda de pacotes, latência e jitter por salto |
-| Teste de CDN | A CDN à qual pertencem os endereços observados em cada local |
-| Verificação de sequestro e poluição | Se há adulteração nas respostas DNS ou no conteúdo da página |
-| Prontidão para IPv6 | Se o alvo pode ser resolvido, aceita conexões e entrega páginas completas via IPv6. O suporte pode ser total, parcial ou inexistente |
+| CDN | A CDN à qual pertencem os endereços observados em cada local |
+| Sequestro de DNS | Se há adulteração nas respostas DNS ou no conteúdo da página |
+| IPv6 | Se o alvo pode ser resolvido, aceita conexões e entrega páginas completas via IPv6. O suporte pode ser total, parcial ou inexistente |
 | DNS criptografado (DoH, DoT) | Cada nó envia consultas a um resolvedor por DNS sobre HTTPS ou DNS sobre TLS. O teste mede os tempos de conexão, de handshake TLS, da primeira consulta e das consultas na conexão aberta. Também registra o certificado e a resposta e verifica se há bloqueio ou interceptação do acesso ao resolvedor ou se o próprio resolvedor filtra a resposta (veja [DNS criptografado](#encrypted-dns)) |
-| Verificação de TLS | Cada nó verifica o TLS do servidor. O teste mostra a versão, a cifra, o ALPN e a troca de chaves negociados, a cadeia de certificados e se ela passa na validação, a resposta OCSP anexada ao handshake, os carimbos de data e hora de transparência de certificados, o HSTS e quais versões de TLS, da 1.0 à 1.3, o servidor aceita. Também é possível verificar servidores de e-mail com STARTTLS (veja [Verificação de TLS](#tls-check)) |
+| Comparação de resolvedores | Cada nó consulta o mesmo nome em vários resolvedores: compara a velocidade e a concordância das respostas |
+| TLS | Cada nó verifica o TLS do servidor. O teste mostra a versão, a cifra, o ALPN e a troca de chaves negociados, a cadeia de certificados e se ela passa na validação, a resposta OCSP anexada ao handshake, os carimbos de data e hora de transparência de certificados, o HSTS e quais versões de TLS, da 1.0 à 1.3, o servidor aceita. Também é possível verificar servidores de e-mail com STARTTLS (veja [Verificação de TLS](#tls-check)) |
 
 O teste de Prontidão para IPv6 ainda não está disponível para monitores.
 

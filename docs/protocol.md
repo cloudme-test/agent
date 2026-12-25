@@ -76,14 +76,24 @@ alone, at most six handshakes in all. With the `starttls` parameter (`smtp`, `im
 asks the mail server to start TLS; the agent introduces itself in SMTP as `www.cloud.me`, sends no mail, no address and
 no login, and says goodbye right after the handshake. The center sends `starttls` tasks to official nodes only, and
 `tls` tasks only to agents that report the capability `tls`. The configuration lists the kinds the node accepts
-(`allowed_kinds`, empty for all of them); the agent refuses any other kind, and ignores kinds in the list that it does
+(`allowed_kinds`; an empty list stands for every kind but the official-only ones, which have to be named); the agent refuses any other kind, and ignores kinds in the list that it does
 not know.
+
+<!-- api-check: on -->
+**API checks.** From version 2.1.0 the agent also runs `api`, a request of a member to their own HTTP API (the target is the URL; method, headers, body and
+checks are parameters). The capability is `api`; builds for routers do not have it. The agent judges the checks itself and reports whether each holds,
+whether the whole request went out and, if asked, the first 4 KB of the answer's text. A task whose request can change data has the mark `once`:
+the agent sends such a request at most once and never repeats it after an error, and it refuses the task with `stale_task` if it was issued before the
+agent started or more than 15 seconds ago.
+<!-- api-check: end -->
 
 **Kind classes.** The center decides which kinds go into a node's configuration. Default kinds run on every node whose
 owner has not restricted the kinds, and a new default kind reaches such a node as soon as its agent supports it; an
 owner who ticked a list of kinds keeps exactly that list. Opt-in kinds run on a community node only when its owner
-ticked them, and official-only kinds never run on community nodes. Today every kind is a default kind (`doq` and
-`tls` included). Single tasks
+ticked them, and official-only kinds never run on community nodes.
+Today every kind is a default kind (`doq` and `tls` included). <!-- api-check: off -->
+Today `api` is the only official-only kind, and every other kind is a default kind. <!-- api-check: on -->
+Single tasks
 that must stay on official nodes, such as an HTTP request or a DoH URL that carries credentials, are routed per task.
 
 Before any task the agent checks the target: private and reserved addresses and its own local network are refused (a

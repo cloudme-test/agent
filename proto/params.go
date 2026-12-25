@@ -53,6 +53,10 @@ type ParamError struct {
 
 func (e *ParamError) Error() string { return "proto: invalid " + e.Field + ": " + e.Reason }
 
+// perr is called in well over a hundred places, and a copy of it in each made the
+// router builds some 14 KB larger.
+//
+//go:noinline
 func perr(field, format string, args ...any) error {
 	return &ParamError{Field: field, Reason: fmt.Sprintf(format, args...)}
 }
@@ -735,12 +739,15 @@ func NewParams(k Kind) (Params, error) {
 		return &DoTParams{}, nil
 	case KindTLS:
 		return &TLSParams{}, nil
+	case KindAPI:
+		return &APIParams{}, nil
 	}
 	return nil, fmt.Errorf("proto: unknown kind %q", k)
 }
 
 // ParamsFor decodes raw (unknown fields rejected), fills the target when it is
 // not empty, applies defaults and validates. Domains must already be ASCII.
+// The errors of a Confidential kind repeat nothing of raw.
 func ParamsFor(k Kind, target string, raw json.RawMessage) (Params, error) {
 	p, err := NewParams(k)
 	if err != nil {
@@ -750,6 +757,9 @@ func ParamsFor(k Kind, target string, raw json.RawMessage) (Params, error) {
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(p); err != nil {
+			if k.Confidential() {
+				return nil, perr("params", "not a JSON object with the fields of kind %s", k)
+			}
 			return nil, fmt.Errorf("proto: decode %s params: %w", k, err)
 		}
 		// Exactly one JSON value: anything after it (other than whitespace) is rejected.
@@ -777,6 +787,12 @@ func setTarget(p Params, target string) {
 		}
 		v.URL = t
 	case *DoHParams:
+		t := strings.TrimSpace(target)
+		if !strings.Contains(t, "://") {
+			t = "https://" + t
+		}
+		v.URL = t
+	case *APIParams:
 		t := strings.TrimSpace(target)
 		if !strings.Contains(t, "://") {
 			t = "https://" + t
@@ -837,6 +853,10 @@ func splitTarget(s string) (host string, port int) {
 	}
 	return strings.Trim(s, "[]"), 0
 }
+
+// ValidHost reports whether h is a host a task can name: a domain in ASCII or an
+// IP address, IPv6 without brackets.
+func ValidHost(h string) bool { return validHost(h) }
 
 func validHost(h string) bool {
 	if h == "" || len(h) > MaxHostLen {

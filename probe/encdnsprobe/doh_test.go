@@ -410,14 +410,27 @@ func TestDoHLaterQueryFails(t *testing.T) {
 // before the task's deadline (laterDeadline; here half the task's time before
 // it, wideLaterMargin), so the task is ok when DoH returns (its context has not
 // ended: the executor would report timeout otherwise) with the first answer,
-// and that query is -1; no query follows it. Over HTTP/1.1 and HTTP/2.
+// and that query is -1; no query follows it. Over HTTP/1.1 and HTTP/2, and over
+// HTTP/1.1 also with a response that is no answer and has no end.
 func TestDoHLaterQueryRunsOutOfTime(t *testing.T) {
 	wideLaterMargin(t)
 	ca := testcert.NewCA(t)
-	for _, version := range []string{"1.1", "2"} {
+	for _, version := range []string{"1.1", "2", "1.1, 101"} {
+		version, switching := strings.CutSuffix(version, ", 101")
 		release := make(chan struct{})
 		srv := startDoH(t, dohCert(t, ca), bothProtos, func(n int, w http.ResponseWriter, r *http.Request, body []byte) {
 			if n > 1 {
+				if switching {
+					c, _, err := http.NewResponseController(w).Hijack()
+					if err != nil {
+						t.Errorf("hijack: %v", err)
+						return
+					}
+					defer c.Close()
+					_, _ = io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n")
+					<-release
+					return
+				}
 				select {
 				case <-r.Context().Done():
 				case <-release:
@@ -525,7 +538,7 @@ func TestDoHGoAway(t *testing.T) {
 // TestDoHReceiveWindows: the HTTP/2 receive buffers are bounded.
 func TestDoHReceiveWindows(t *testing.T) {
 	s := &session{}
-	rt, closeRT := s.transport(Env{}, "2", netip.MustParseAddrPort("127.0.0.1:443"), &tls.Config{})
+	rt, closeRT := s.transport(t.Context(), Env{}, "2", netip.MustParseAddrPort("127.0.0.1:443"), &tls.Config{})
 	defer closeRT()
 	tr, ok := rt.(*http.Transport)
 	if !ok {

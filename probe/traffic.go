@@ -65,19 +65,21 @@ func EstimateBytes(task proto.Task, r proto.Result) int64 {
 		if json.Unmarshal(r.Data, &v) != nil {
 			return 0
 		}
-		n := v.BodyBytes
-		for k, vals := range v.Headers {
-			n += int64(len(k) + len(strings.Join(vals, ", ")) + 4)
+		return httpBytes(v)
+	case proto.KindAPI:
+		var v proto.APIResult
+		if json.Unmarshal(r.Data, &v) != nil {
+			return 0
 		}
-		urls := []string{v.URL}
-		for _, h := range v.Hops {
-			urls = append(urls, h.URL)
-		}
-		for _, u := range urls {
-			n += httpExchange
-			if strings.HasPrefix(u, "https://") {
-				n += tlsHandshake
+		if v.HTTP.URL == "" { // it ended before the first connection
+			if refusedUnsent(r.Code) {
+				return 0
 			}
+			return maxBytes(p, r.Code)
+		}
+		n := httpBytes(v.HTTP)
+		if v.Sent {
+			n += requestBytes(p.(*proto.APIParams))
 		}
 		return n
 	case proto.KindPing:
@@ -142,6 +144,36 @@ func EstimateBytes(task proto.Task, r proto.Result) int64 {
 		return n
 	}
 	return 0
+}
+
+// httpBytes estimates an HTTP task from its result: the last response, and a
+// request and a handshake for every hop.
+func httpBytes(v proto.HTTPResult) int64 {
+	n := v.BodyBytes
+	for k, vals := range v.Headers {
+		n += int64(len(k) + len(strings.Join(vals, ", ")) + 4)
+	}
+	urls := []string{v.URL}
+	for _, h := range v.Hops {
+		urls = append(urls, h.URL)
+	}
+	for _, u := range urls {
+		n += httpExchange
+		if strings.HasPrefix(u, "https://") {
+			n += tlsHandshake
+		}
+	}
+	return n
+}
+
+// requestBytes is the size of the headers and the body the caller gave an API
+// check, which httpExchange does not include.
+func requestBytes(p *proto.APIParams) int64 {
+	n := len(p.Body)
+	for _, h := range p.Headers {
+		n += len(h.Name) + len(h.Value) + 4
+	}
+	return int64(n)
 }
 
 // encBytes estimates an encrypted DNS task from its result: a TLS handshake
@@ -229,6 +261,12 @@ func maxBytes(p proto.Params, code proto.ErrorCode) int64 {
 			return httpExchange + tlsHandshake
 		}
 		return httpExchange
+	case *proto.APIParams:
+		n := httpExchange + requestBytes(v)
+		if strings.HasPrefix(v.URL, "https://") {
+			n += tlsHandshake
+		}
+		return n
 	case *proto.PingParams:
 		return int64(2*v.Count) * int64(v.SizeBytes+packetOverhead)
 	case *proto.TCPingParams:

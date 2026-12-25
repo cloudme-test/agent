@@ -9,19 +9,28 @@
     "sidebar": {
       "sections": {
         "use": "Using Cloud.me Test",
-        "node": "Run a node",
+        "node": "Contribute a node",
         "api": "Open API",
         "more": "More"
       },
       "pages": {
         "guide/": "Quick start",
         "guide/tools": "Tools and parameters",
+        "guide/api-check": "API check",
         "guide/limits": "Usage rules and plans",
+        "guide/levels": "Levels, medals and ranking",
         "nodes/install": "Install a node",
+        "nodes/android": "Android nodes",
+        "nodes/upgrades": "Upgrades and directory permissions",
         "nodes/rules": "Rules and rewards",
         "protocol": "Agent protocol",
         "api/": "Overview",
         "api/reference": "Reference",
+        "api/tests": "Tests",
+        "api/nodes": "Nodes",
+        "api/monitors": "Monitors and alerts",
+        "api/account": "Allowance and account",
+        "api/community": "Community and site",
         "faq": "FAQ",
         "webmasters": "Webmasters: identify and block",
         "privacy": "Privacy and data retention",
@@ -36,9 +45,11 @@
       "sidebar": "Sidebar navigation"
     },
     "toTop": "Return to top",
-    "toLight": "Switch to light theme",
-    "toDark": "Switch to dark theme",
     "docsHome": "Back to the docs home",
+    "copy": {
+      "name": "Copy code",
+      "done": "Copied"
+    },
     "modal": {
       "displayDetails": "Display detailed list",
       "resetButtonTitle": "Reset search",
@@ -71,12 +82,21 @@
       "pages": {
         "guide/": "快速入门",
         "guide/tools": "各工具和参数",
+        "guide/api-check": "API 检测",
         "guide/limits": "用量规则与会员等级",
+        "guide/levels": "等级、徽章和排行",
         "nodes/install": "安装节点",
+        "nodes/android": "安卓节点",
+        "nodes/upgrades": "升级与目录权限",
         "nodes/rules": "贡献规则与奖励",
         "protocol": "节点通信协议",
         "api/": "概览",
         "api/reference": "接口参考",
+        "api/tests": "测试",
+        "api/nodes": "节点",
+        "api/monitors": "监控与告警",
+        "api/account": "额度与账号",
+        "api/community": "社区与网站",
         "faq": "常见问题",
         "webmasters": "站长：识别和屏蔽测速",
         "privacy": "隐私与数据保留",
@@ -91,9 +111,11 @@
       "sidebar": "侧栏导航"
     },
     "toTop": "回到顶部",
-    "toLight": "切换到浅色主题",
-    "toDark": "切换到深色主题",
     "docsHome": "返回文档首页",
+    "copy": {
+      "name": "复制代码",
+      "done": "已复制"
+    },
     "modal": {
       "displayDetails": "显示详细列表",
       "resetButtonTitle": "清除搜索",
@@ -126,12 +148,21 @@
       "pages": {
         "guide/": "快速入門",
         "guide/tools": "各工具與參數",
+        "guide/api-check": "API 偵測",
         "guide/limits": "用量規則與會員等級",
+        "guide/levels": "等級、徽章和排行",
         "nodes/install": "安裝節點",
+        "nodes/android": "Android 節點",
+        "nodes/upgrades": "升級與目錄權限",
         "nodes/rules": "貢獻規則與獎勵",
         "protocol": "節點通訊協定",
         "api/": "概覽",
         "api/reference": "介面參考",
+        "api/tests": "測試",
+        "api/nodes": "節點",
+        "api/monitors": "監控與告警",
+        "api/account": "額度與帳號",
+        "api/community": "社群與網站",
         "faq": "常見問題",
         "webmasters": "站長：識別與封鎖測速",
         "privacy": "隱私與資料保留",
@@ -146,9 +177,11 @@
       "sidebar": "側欄導覽"
     },
     "toTop": "回到頂部",
-    "toLight": "切換到淺色主題",
-    "toDark": "切換到深色主題",
     "docsHome": "返回文件首頁",
+    "copy": {
+      "name": "複製程式碼",
+      "done": "已複製"
+    },
     "modal": {
       "displayDetails": "顯示詳細列表",
       "resetButtonTitle": "清除搜尋",
@@ -174,19 +207,28 @@
     "sidebar": {
       "sections": {
         "use": "Cloud.me Testの使い方",
-        "node": "ノードの運用",
+        "node": "ノードを提供",
         "api": "公開API",
         "more": "その他"
       },
       "pages": {
         "guide/": "クイックスタート",
         "guide/tools": "ツールとパラメーター",
+        "guide/api-check": "API 検査",
         "guide/limits": "利用ルールとプラン",
+        "guide/levels": "レベル、メダル、ランキング",
         "nodes/install": "ノードのインストール",
+        "nodes/android": "Androidノード",
+        "nodes/upgrades": "アップグレードとディレクトリの権限",
         "nodes/rules": "ルールと報酬",
         "protocol": "エージェントプロトコル",
         "api/": "概要",
         "api/reference": "リファレンス",
+        "api/tests": "テスト",
+        "api/nodes": "ノード",
+        "api/monitors": "監視とアラート",
+        "api/account": "利用枠とアカウント",
+        "api/community": "コミュニティとサイト",
         "faq": "よくある質問",
         "webmasters": "サイト管理者向け：識別とブロック",
         "privacy": "プライバシーとデータ保持",
@@ -201,9 +243,11 @@
       "sidebar": "サイドバーナビゲーション"
     },
     "toTop": "ページの先頭に戻る",
-    "toLight": "ライトテーマに切り替える",
-    "toDark": "ダークテーマに切り替える",
     "docsHome": "ドキュメントのトップに戻る",
+    "copy": {
+      "name": "コードをコピー",
+      "done": "コピーしました"
+    },
     "modal": {
       "displayDetails": "詳細な一覧を表示",
       "resetButtonTitle": "検索キーワードをクリア",
@@ -229,19 +273,28 @@
     "sidebar": {
       "sections": {
         "use": "Cloud.me Test 사용법",
-        "node": "노드 운영",
+        "node": "노드 제공",
         "api": "공개 API",
         "more": "기타"
       },
       "pages": {
         "guide/": "빠른 시작",
         "guide/tools": "도구 및 매개변수",
+        "guide/api-check": "API 검사",
         "guide/limits": "사용량 규칙 및 이용 플랜",
+        "guide/levels": "레벨, 메달, 순위",
         "nodes/install": "노드 설치",
+        "nodes/android": "Android 노드",
+        "nodes/upgrades": "업그레이드와 디렉터리 권한",
         "nodes/rules": "규칙 및 보상",
         "protocol": "에이전트 프로토콜",
         "api/": "개요",
         "api/reference": "참조",
+        "api/tests": "테스트",
+        "api/nodes": "노드",
+        "api/monitors": "모니터와 경보",
+        "api/account": "사용 한도와 계정",
+        "api/community": "커뮤니티와 사이트",
         "faq": "자주 묻는 질문",
         "webmasters": "웹사이트 관리자: 식별 및 차단",
         "privacy": "개인정보 보호 및 데이터 보관",
@@ -256,9 +309,11 @@
       "sidebar": "사이드바 메뉴"
     },
     "toTop": "맨 위로",
-    "toLight": "밝은 테마로 전환",
-    "toDark": "어두운 테마로 전환",
     "docsHome": "문서 홈으로 돌아가기",
+    "copy": {
+      "name": "코드 복사",
+      "done": "복사됨"
+    },
     "modal": {
       "displayDetails": "상세 목록 표시",
       "resetButtonTitle": "검색어 지우기",
@@ -284,19 +339,28 @@
     "sidebar": {
       "sections": {
         "use": "Uso de Cloud.me Test",
-        "node": "Operar un nodo",
+        "node": "Aportar un nodo",
         "api": "API abierta",
         "more": "Más"
       },
       "pages": {
         "guide/": "Inicio rápido",
         "guide/tools": "Herramientas y parámetros",
+        "guide/api-check": "Comprobación de API",
         "guide/limits": "Reglas de uso y planes",
+        "guide/levels": "Niveles, medallas y clasificación",
         "nodes/install": "Instalar un nodo",
+        "nodes/android": "Nodos Android",
+        "nodes/upgrades": "Actualizaciones y permisos de directorios",
         "nodes/rules": "Reglas y recompensas",
         "protocol": "Protocolo del agente",
         "api/": "Vista general",
         "api/reference": "Referencia",
+        "api/tests": "Pruebas",
+        "api/nodes": "Nodos",
+        "api/monitors": "Monitores y alertas",
+        "api/account": "Cuota y cuenta",
+        "api/community": "Comunidad y sitio",
         "faq": "Preguntas frecuentes",
         "webmasters": "Administradores web: identificar y bloquear",
         "privacy": "Privacidad y conservación de datos",
@@ -311,9 +375,11 @@
       "sidebar": "Navegación lateral"
     },
     "toTop": "Volver arriba",
-    "toLight": "Cambiar al tema claro",
-    "toDark": "Cambiar al tema oscuro",
     "docsHome": "Volver al inicio de la documentación",
+    "copy": {
+      "name": "Copiar el código",
+      "done": "Copiado"
+    },
     "modal": {
       "displayDetails": "Mostrar lista detallada",
       "resetButtonTitle": "Borrar la búsqueda",
@@ -339,19 +405,28 @@
     "sidebar": {
       "sections": {
         "use": "Работа с Cloud.me Test",
-        "node": "Запустить узел",
+        "node": "Предоставить узел",
         "api": "Открытый API",
         "more": "Дополнительно"
       },
       "pages": {
         "guide/": "Быстрый старт",
         "guide/tools": "Инструменты и параметры",
+        "guide/api-check": "Проверка API",
         "guide/limits": "Правила использования и тарифы",
+        "guide/levels": "Уровни, медали и рейтинг",
         "nodes/install": "Установка узла",
+        "nodes/android": "Узлы на Android",
+        "nodes/upgrades": "Обновления и права на каталоги",
         "nodes/rules": "Правила и вознаграждения",
         "protocol": "Протокол агента",
         "api/": "Обзор",
         "api/reference": "Справочник",
+        "api/tests": "Тесты",
+        "api/nodes": "Узлы",
+        "api/monitors": "Мониторы и оповещения",
+        "api/account": "Квота и аккаунт",
+        "api/community": "Сообщество и сайт",
         "faq": "Частые вопросы",
         "webmasters": "Веб-мастерам: выявление и блокировка тестов",
         "privacy": "Конфиденциальность и хранение данных",
@@ -366,9 +441,11 @@
       "sidebar": "Боковая навигация"
     },
     "toTop": "Наверх",
-    "toLight": "Включить светлую тему",
-    "toDark": "Включить темную тему",
     "docsHome": "На главную страницу документации",
+    "copy": {
+      "name": "Скопировать код",
+      "done": "Скопировано"
+    },
     "modal": {
       "displayDetails": "Показать подробный список",
       "resetButtonTitle": "Очистить поиск",
@@ -394,19 +471,28 @@
     "sidebar": {
       "sections": {
         "use": "Usar o Cloud.me Test",
-        "node": "Operar um nó",
+        "node": "Contribuir com um nó",
         "api": "API aberta",
         "more": "Mais"
       },
       "pages": {
         "guide/": "Início rápido",
         "guide/tools": "Ferramentas e parâmetros",
+        "guide/api-check": "Verificação de API",
         "guide/limits": "Regras de uso e planos",
+        "guide/levels": "Níveis, medalhas e ranking",
         "nodes/install": "Instalar um nó",
+        "nodes/android": "Nós Android",
+        "nodes/upgrades": "Atualizações e permissões de diretórios",
         "nodes/rules": "Regras e recompensas",
         "protocol": "Protocolo do agente",
         "api/": "Visão geral",
         "api/reference": "Referência",
+        "api/tests": "Testes",
+        "api/nodes": "Nós",
+        "api/monitors": "Monitores e alertas",
+        "api/account": "Cota e conta",
+        "api/community": "Comunidade e site",
         "faq": "Perguntas frequentes",
         "webmasters": "Webmasters: identificar e bloquear",
         "privacy": "Privacidade e retenção de dados",
@@ -421,9 +507,11 @@
       "sidebar": "Navegação lateral"
     },
     "toTop": "Voltar ao topo",
-    "toLight": "Mudar para o tema claro",
-    "toDark": "Mudar para o tema escuro",
     "docsHome": "Voltar ao início da documentação",
+    "copy": {
+      "name": "Copiar o código",
+      "done": "Copiado"
+    },
     "modal": {
       "displayDetails": "Mostrar lista detalhada",
       "resetButtonTitle": "Limpar pesquisa",

@@ -1,0 +1,22 @@
+# 升级与目录权限
+
+节点会自动下载、校验签名并安装新版本。自动升级对目录权限的要求：节点只会启动「从根目录到升级目录，每一级都属于 root 或节点自己的用户、且所属群组和其他用户都不可写」的升级程序（升级目录的上级可以是属于 root、设了粘滞位的目录，例如 `/tmp`）；不满足时不安装、不启动升级，继续使用当前版本，会员中心「我的节点」里这次升级显示为失败，`cloudme-test-agent status` 显示 `unsafe_bin_dir`（更早的版本显示 `download_failed`），日志写明是哪一级目录不安全。
+
+## 各种安装方式的要求 {#directories}
+
+- **梅林固件**：升级目录是 `/jffs/addons/cloudme-test/bin`，节点以 root 运行。固件默认 `/jffs`、`/jffs/addons` 属 root、权限 0755，满足要求；请不要把 `/jffs`、`/jffs/addons`、`/jffs/addons/cloudme-test` 改成 0777 或 0775，也不要改成其他用户所有。
+<!-- open-source: on -->
+- **Docker**：请用命名卷，例如 `-v cmt-data:/data`。容器里只看得到挂载点本身，看不到主机上它的上级目录，检查的是容器里的 `/`、`/data` 和 `/data/bin`。所以如果把主机目录绑定挂载到 `/data`，这个目录必须属于 root 或容器里运行节点的用户，且所属群组和其他用户不可写（0777、0775 都会被拒绝）；例外是属于 root、设了粘滞位的目录（例如权限 1777 的 `/tmp`）。
+- **Podman**：和 Docker 相同。无 root 的 Podman 挂主机目录时，「容器里运行节点的用户」是你的用户命名空间里的 uid 377：用 `podman unshare chown 377:377 <目录>` 把目录交给它。
+<!-- open-source: end -->
+- **OpenWrt**：`/tmp/cloudme-test` 由 init 脚本创建并交给 `cloudme-test` 用户，无需手动处理。
+- **安卓**：升级目录是 `/data/adb/cloudme-test/bin`，节点以 root 运行。安卓的 `/data` 属于系统用户 `system`（uid 1000）、所属群组可写（0771），这是系统的默认设置，节点对这一级目录接受它；其他人可写仍然拒绝，再往下的每一级仍按上面的要求检查。
+
+## deb / rpm 软件包 {#packages}
+
+用软件包装的节点同样自己升级（有签名校验）：新版本下载到 `/var/lib/cloudme-test/bin` 并从那里运行，不经过 apt / dnf，
+所以同样要求 `/var/lib` 不挂 `noexec`。apt / dnf 升级软件包时换掉的是 `/usr/bin/cloudme-test-agent`，启动时运行两者中较新的那个。
+
+## 版本有问题时 {#rollback}
+
+某个版本有问题时，我们只能让 7 天内装上它的节点回滚到之前的版本；超过 7 天的不再回滚，而是发布修复后的新版本，节点照常自动升级。

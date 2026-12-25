@@ -177,6 +177,38 @@ func OnFirstWrite(c net.Conn, written func()) net.Conn {
 	return &firstWriteConn{Conn: c, written: written}
 }
 
+// MaxAttempts is how often a probe makes one HTTP request at most. A server may
+// refuse a request without having looked at it (HTTP/2: GOAWAY, REFUSED_STREAM;
+// a connection it has just closed), and the standard transport then makes it
+// again, on a new connection where it needs one. One repeat is what a healthy
+// server takes.
+const MaxAttempts = 2
+
+// Refused is the failure of a request that was refused MaxAttempts times.
+func Refused() error {
+	return Failf(proto.StatusFailed, proto.CodeHTTPFailed, "the server refused the request").WithoutReason()
+}
+
+// EndWith returns c, closed when ctx ends. With the context of its task a
+// probe's connection never outlives the task, and whatever waits on it returns,
+// also a reader that does not look at a context itself (the body net/http hands
+// out for some responses is one). It takes the TCP connection, not a TLS session
+// on it, whose closing alert the peer may answer like an ordinary end of the
+// data.
+func EndWith(ctx context.Context, c net.Conn) net.Conn {
+	return &endingConn{Conn: c, stop: context.AfterFunc(ctx, func() { _ = c.Close() })}
+}
+
+type endingConn struct {
+	net.Conn
+	stop func() bool
+}
+
+func (c *endingConn) Close() error {
+	c.stop()
+	return c.Conn.Close()
+}
+
 type firstWriteConn struct {
 	net.Conn
 	once    sync.Once

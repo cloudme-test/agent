@@ -1710,7 +1710,7 @@ func TestSetupOnAServerRunsBeforeRegistration(t *testing.T) {
 // such a kind too: a server build that the owner keeps from doq does not
 // report the doq capability.
 func TestHelloLeavesOutVersionGatesOfLocallyDisabledKinds(t *testing.T) {
-	detected := []proto.Capability{proto.CapDNSTCP, proto.CapDoH, proto.CapDoQ, proto.CapDoT, proto.CapICMP4, proto.CapIPv4, proto.CapTLS}
+	detected := []proto.Capability{proto.CapAPI, proto.CapDNSTCP, proto.CapDoH, proto.CapDoQ, proto.CapDoT, proto.CapICMP4, proto.CapIPv4, proto.CapTLS}
 	for _, c := range []struct {
 		name    string
 		allowed []proto.Kind
@@ -1724,6 +1724,7 @@ func TestHelloLeavesOutVersionGatesOfLocallyDisabledKinds(t *testing.T) {
 		{"only unknown kinds", []proto.Kind{}, []proto.Capability{proto.CapDNSTCP, proto.CapICMP4, proto.CapIPv4}},
 		// tls is version-gated the same way.
 		{"without tls", []proto.Kind{proto.KindDoH, proto.KindDoT}, []proto.Capability{proto.CapDNSTCP, proto.CapDoH, proto.CapDoT, proto.CapICMP4, proto.CapIPv4}},
+		{"without api", []proto.Kind{proto.KindDoH, proto.KindDoQ, proto.KindDoT, proto.KindTLS}, detected[1:]},
 		{"with tls", []proto.Kind{proto.KindDoH, proto.KindDoT, proto.KindTLS}, []proto.Capability{proto.CapDNSTCP, proto.CapDoH, proto.CapDoT, proto.CapICMP4, proto.CapIPv4, proto.CapTLS}},
 	} {
 		h := newHarness(t, fakegw.Options{})

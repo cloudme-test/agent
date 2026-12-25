@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -503,5 +505,102 @@ func TestRedirectHopsKeepHTTP2Rules(t *testing.T) {
 	}
 	if n := served.Load(); n != 0 {
 		t.Errorf("%d requests reached the server without ALPN, want 0", n)
+	}
+}
+
+// A redirect whose query names another method is not followed, whichever hop it
+// is, whatever its status and however the name is written: nobody gets a
+// request, and the result keeps the hops until then.
+func TestRedirectThatNamesAMethodIsNotFollowed(t *testing.T) {
+	var asked atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { asked.Add(1); fmt.Fprint(w, "done") }))
+	defer target.Close()
+	var code atomic.Int32
+	var to atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/first": // to the second hop
+			w.Header().Set("Location", "/second?a=1")
+		case r.URL.Path == "/back":
+			asked.Add(1)
+			fmt.Fprint(w, "done")
+			return
+		default:
+			w.Header().Set("Location", to.Load().(string))
+		}
+		w.WriteHeader(int(code.Load()))
+	}))
+	defer srv.Close()
+
+	b, err := os.ReadFile("../../proto/testdata/api_header_names.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []struct {
+		Name        string
+		Read, Write bool
+	}
+	if err := json.Unmarshal(b, &names); err != nil {
+		t.Fatal(err)
+	}
+	named := []string{"_method=DELETE", "_METHOD=delete", "%5Fmethod=PUT", "a=1&_method=PATCH", "a=1;_method=PATCH", "_method[]=DELETE", "_method%5B%5D=DELETE",
+		".method=DELETE", "%20_method=DELETE", "_method"}
+	for _, n := range names {
+		if !n.Read && n.Write { // the names of a method
+			named = append(named, url.QueryEscape(n.Name)+"=DELETE")
+		}
+	}
+	if len(named) < 20 {
+		t.Fatalf("%d spellings", len(named))
+	}
+	run := func(path, location string, status int) (*proto.HTTPResult, error) {
+		asked.Store(0)
+		code.Store(int32(status))
+		to.Store(location)
+		p := params(srv.URL + path)
+		p.MaxRedirects = 5
+		return Run(context.Background(), testEnv(t, net.DefaultResolver, nil), p)
+	}
+	refused := func(name, path, location string, status, hops int) {
+		t.Helper()
+		res, err := run(path, location, status)
+		if err == nil {
+			t.Errorf("%s: followed, %d requests", name, asked.Load())
+			return
+		}
+		st, c, reason := core.Explain(context.Background(), err, proto.CodeHTTPFailed)
+		if st != proto.StatusFailed || c != proto.CodeHTTPFailed || reason != "" || core.SafeMessage(err) != "the redirect names another method in its query" {
+			t.Errorf("%s: %s/%s/%s %v", name, st, c, reason, err)
+		}
+		if n := asked.Load(); n != 0 {
+			t.Errorf("%s: %d requests", name, n)
+		}
+		if res == nil || len(res.Hops) != hops || res.Hops[hops-1].Status != status || res.URL != res.Hops[hops-1].URL || res.Status != 0 {
+			t.Fatalf("%s: %+v", name, res)
+		}
+		valid(t, "result-http.json", res)
+	}
+	statuses := []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect}
+	for _, status := range statuses {
+		for _, q := range named {
+			refused(fmt.Sprintf("%d to another host with %s", status, q), "/", target.URL+"/items/7?"+q, status, 1)
+		}
+		refused(fmt.Sprintf("%d, a relative address", status), "/", "/back?_method=DELETE", status, 1)
+		refused(fmt.Sprintf("%d, a query alone", status), "/back/", "?_method=DELETE", status, 1)
+		refused(fmt.Sprintf("%d, the second hop", status), "/first", target.URL+"/?_method=DELETE", status, 2)
+		for _, q := range []string{"method=1", "payment_method=card", "my_method=x", "_methods=x", "q=_method", "q=x-http-method-override%3DDELETE", "x-method=1", ""} {
+			for _, location := range []string{target.URL + "/?" + q, "/back?" + q, "/back?" + q + "#_method=DELETE"} {
+				res, err := run("/first", location, status)
+				if err != nil || res.Status != 200 || len(res.Hops) != 2 || asked.Load() != 1 {
+					t.Errorf("%d to %s: %v, %d requests, %+v", status, location, err, asked.Load(), res)
+				}
+			}
+		}
+	}
+	// Where the limit ends the chain the redirect is the answer, as always.
+	to.Store(target.URL + "/?_method=DELETE")
+	p := params(srv.URL + "/")
+	if res, err := Run(context.Background(), testEnv(t, net.DefaultResolver, nil), p); err != nil || res.Status != http.StatusPermanentRedirect || len(res.Hops) != 0 {
+		t.Errorf("not followed at all: %+v, %v", res, err)
 	}
 }

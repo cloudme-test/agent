@@ -6,7 +6,7 @@ func TestTaskErrorCodes(t *testing.T) {
 	want := []ErrorCode{
 		CodeTimeout, CodeDNSFailed, CodeConnectRefused, CodeConnectFailed, CodeTLSFailed,
 		CodeHTTPFailed, CodeBlockedByPolicy, CodeInvalidParams, CodeNodeBusy, CodeNodeLimit,
-		CodeUnsupported, CodeInternal, CodeNodeOffline,
+		CodeUnsupported, CodeInternal, CodeNodeOffline, CodeStaleTask,
 	}
 	got := TaskErrorCodes()
 	if len(got) != len(want) {

@@ -10,7 +10,8 @@ VitePress site published at https://www.cloud.me/docs/ (Apache-2.0, like the age
   `.vitepress/docs-words.json`.
   Every page names its language versions (hreflang, x-default = English) and the build writes `sitemap.xml`;
   `pnpm run check:dist` checks both in the build output (`scripts/check-i18n-dist.ts`).
-- `zh-tw/` and the `api/reference.md` of every language are generated: run `pnpm run gen` and commit the result. The
+- `zh-tw/` and the API reference of every language (`api/reference.md`, which lists the operations, and a page for each group of them: `api/tests.md`,
+  `nodes`, `monitors`, `account`, `community`) are generated: run `pnpm run gen` and commit the result. The
   maintainers' CI fails when they are out of date. `gen` needs the private repository: it copies `server/api/openapi.yaml` over
   `api/openapi.yaml` (the public mirror has no `server/` and keeps its copy), generates the API reference pages from it,
   and generates the Traditional Chinese pages from `zh-cn/` with the glossary of `ui/i18n` (it also deletes generated
@@ -22,6 +23,9 @@ VitePress site published at https://www.cloud.me/docs/ (Apache-2.0, like the age
 - `.vitepress/docs-words.json` holds the docs' own interface words (title, description, sidebar labels, search, accessible names). Edit
   the English, Simplified Chinese and other languages by hand; its zh-TW is generated from zh-CN by `pnpm run gen` (`scripts/zhtw.ts`, the
   same conversion as the zh-TW pages) and `pnpm run check` fails when it is out of date, so never edit zh-TW there.
+- The API reference has only what an API key can call. `scripts/api-words.json` has the groups, their order and every operation's title in each language;
+  the texts of parameters and fields and the examples are the specification's. `pnpm run gen` and `pnpm run check` fail when an operation has no group or
+  no title, or its answer no example. The search has the operations by title and path (`config.mts`), not their fields.
 - Docs-only Traditional Chinese wording fixes (applied after the shared glossary) are in `scripts/zh-tw-docs.json` (`phrases` for the pages and the
   words, `words` for the words only); after changing it run `pnpm run gen`, because the generated pages and words depend on it.
 - `pnpm run check` also runs three checks of the theme's text and its pages' texts. `scripts/check-ja-phrases.ts` tests `.vitepress/ja-phrases.mts`, the
@@ -36,17 +40,33 @@ VitePress site published at https://www.cloud.me/docs/ (Apache-2.0, like the age
   selectors listed in the script's `ALLOWED` (long strings such as URLs, hashes and ids; none yet). `scripts/check-home-plain.ts` keeps the
   frontmatter of the home pages plain text (no `<`, no character reference under `hero` or `features`): VitePress sets those texts with v-html, and
   `config.mts` escapes the Japanese ones to put its break places in.
-- `pnpm run check` also runs `scripts/check-install-code.ts`: the code blocks inside the open-source blocks of every
-  `nodes/install.md` (the Docker, Docker Compose and Podman instructions) must equal the English page's, the token placeholder
-  of the Chinese pages read as `YOUR_TOKEN`. The packaging test of the Podman install runs the English page's two Quadlet
-  units, so every language shows what was tested; change the code on the English page first, then copy it.
+- `pnpm run check` also runs `scripts/check-install-code.ts`: the code blocks of every `nodes/install.md` must equal the
+  English page's, the token placeholder of the Chinese pages read as `YOUR_TOKEN`, and every way to install must have its four
+  steps (install, check, remove the token, uninstall). The packaging test of the Podman install runs the English page's two
+  Quadlet units, so every language shows what was tested; change the code on the English page first, then copy it.
+- The headings of the pages for hosts (`nodes/`) have fixed ids in braces, the same in every language: the site and others link
+  to them. `scripts/check-anchors.ts` compares them. When an id changes, its old name goes into `.vitepress/old-ids.mts`, which
+  keeps the links to it working; nothing is ever taken out there.
+- The docs call the site's tools and pages what the site calls them: `scripts/check-names.ts` compares the table of tools, the
+  sidebar and the pages for hosts with the names in `.vitepress/site.gen.mts`.
+- The search splits Chinese and Japanese into pairs of characters, in the index and in what the reader types
+  (`.vitepress/search-words.ts`); every other language has MiniSearch's own words. The index gets them in `config.mts`, the search
+  box through `.vitepress/theme/minisearch.ts`: functions in VitePress's own search options would reach the browser through
+  `new Function`, which the `Content-Security-Policy` refuses. `scripts/check-search.ts` looks for everyday words in the built
+  indexes with the module the box runs, and prints the size of each index.
 - Text that depends on whether the agent is open source yet goes into blocks, each marker on a line of its own:
   `<!-- open-source: on -->` … `<!-- open-source: end -->` (only once it is) and `<!-- open-source: off -->` …
   `<!-- open-source: end -->` (only until then). The switch is `.vitepress/open-source.mts`; while it is off,
   `pnpm run check:dist` fails when the built site names the GitHub repository or the GHCR image.
+- The API check is not in the docs until it is open to everybody. Its switch is `.vitepress/api-check.mts`: while it is off, `guide/api-check.md` is in no build and
+  no sidebar, `scripts/gen-api.mjs` makes the reference without it (`scripts/api-check-spec.mjs` lists what goes, and stops when the specification has changed
+  there), and the passages about it on other pages are left out: they stand in blocks like the ones above, `<!-- api-check: on -->` … `<!-- api-check: end -->`,
+  and a single line, such as a row of a table, has `<!-- api-check: on -->` or `<!-- api-check: off -->` at its end. To open it, change the line, run
+  `pnpm run gen` and commit what it writes, then build and publish. `scripts/check-api-check.ts` reads the pages in both states and the build in the one it has, and compares the guide's numbers with the service's.
 - Build with `pnpm install --ignore-workspace --frozen-lockfile && pnpm run build`; the site is in `.vitepress/dist`.
   `metaChunk: true` keeps the site data in a JS chunk, so the only inline scripts left in every page are the two small
-  ones VitePress's default theme adds (ids `check-dark-mode` and `check-mac-os`). A `Content-Security-Policy` with
-  `script-src 'self'` must list their hashes; after a VitePress upgrade list the inline scripts of the built pages again
+  ones VitePress's default theme adds (ids `check-dark-mode` and `check-mac-os`) and the start script for the theme (id `cmt-theme`:
+  `.vitepress/theme-boot.gen.mts`, generated from the site's own by `scripts/gen-site.ts`; the docs have the theme the reader chose on the site).
+  A `Content-Security-Policy` with `script-src 'self'` must list their hashes, and nothing in the site may need `'unsafe-eval'`; after a VitePress upgrade list the inline scripts of the built pages again
   (`grep -o '<script[^>]*>[^<]*</script>' .vitepress/dist/index.html`). The maintainers' deployment repository compares
   the built pages with the list its edge serves, and fails when they differ.

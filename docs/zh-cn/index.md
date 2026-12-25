@@ -16,7 +16,7 @@ hero:
       link: ./nodes/install
 features:
   - title: 多种测试
-    details: HTTP、PING、TCPing、持续 PING、DNS、加密 DNS（DoH、DoT）、路由追踪、MTR、CDN、劫持与污染检测、IPv6 支持度检测。
+    details: HTTP、PING、TCPing、持续 PING、DNS、加密 DNS（DoH、DoT）、路由追踪、MTR、CDN、劫持检测、IPv6 支持度检测、解析器对比、TLS 检测。
   - title: 不暴露节点地址
     details: 网页、开放 API 和分享链接都不显示节点 IP。
   - title: 开放 API

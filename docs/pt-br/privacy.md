@@ -17,12 +17,16 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
   do próprio nó, registramos apenas a marca "oculto". Se a verificação da conexão TLS com o resolvedor falhar (um dispositivo na rede do nó
   pode ter respondido à conexão), guardamos apenas o período de validade dos certificados. Nesse caso, nunca guardamos o assunto, o emissor nem os nomes.
   Dos certificados verificados, removemos os endereços e os nomes que só existem em uma rede local.
+<!-- api-check: on -->
+- **Verificações de API** — Só você pode abrir os resultados. O que você envia e o que os servidores respondem fica armazenado com criptografia no nosso banco de dados e por pouco tempo (veja a tabela abaixo).
+  Além disso, uma cópia não criptografada da resposta permanece em uma fila interna por até 24 horas. Por enquanto, as verificações de API são executadas apenas nos nossos nós oficiais.
+<!-- api-check: end -->
 - **Exclusão de conta** — O endereço de e-mail e os demais dados pessoais são excluídos. Os testes anteriores são anonimizados,
   e os resultados são mantidos até o fim do prazo normal de retenção.
 - **Onde os dados são armazenados** — Em nossos servidores em várias regiões (Ásia, América do Norte e, futuramente, Europa), com replicação entre as regiões.
 - **Idade** — Você precisa ter pelo menos 16 anos para criar uma conta. Essa exigência não se aplica aos testes feitos como visitante,
   sem conta. Podemos excluir contas criadas por menores de 16 anos.
-- **Cookies** — O próprio site define apenas cinco cookies. O `__Host-cmt_session` é o cookie de sessão (válido por até 30
+- **Cookies** — O próprio site define apenas os cookies a seguir. O `__Host-cmt_session` é o cookie de sessão (válido por até 30
   dias e invalidado quando você sai da conta). O `__Host-cmt_fresh` é definido junto com o cookie de sessão quando
   você entra na conta. Ele guarda apenas o seu horário de expiração e a assinatura correspondente a esta entrada na conta e permite que nossos servidores em
   outra região reconheçam você assim que você entra na conta (válido por 60 segundos e removido quando você sai da
@@ -34,15 +38,26 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
   para que o site abra com esse tema. Ele é definido quando você entra na conta e quando, com a sessão ativa, abre o
   site ou muda de tema. O cookie é excluído quando não há um tema salvo na sua conta ou quando você exclui sua conta.
   Sair da conta não o exclui. Ele é válido por um ano, pode ser lido por scripts da página e é usado apenas para isso.
+  Outros três são comuns aos nossos sites em cloud.me, como o Cloud.me BGP. O `cm_theme` e o `cm_lang` guardam o tema e o idioma que você
+  escolheu por último e quando você os escolheu (válidos por um ano, podem ser lidos por scripts da página; enquanto sua sessão estiver ativa,
+  uma escolha mais recente também é salva na sua conta). O `cm_auth` indica apenas que este navegador pode ter uma sessão ativa (válido por até
+  30 dias, não pode ser lido por scripts da página e é excluído quando você sai da conta). Quando você entra em um desses sites com sua conta ou
+  sai dele, o `__Host-cmt_sso` (30 minutos) ou o `__Host-cmt_sso_lo` (10 minutos) guarda um valor aleatório com o qual encontramos sua solicitação.
   A Cloudflare e seu sistema Turnstile de verificação humana podem definir cookies por motivos de segurança, conforme descrito na documentação
-  da própria Cloudflare. Nenhum desses cookies é usado para publicidade ou rastreamento entre sites. O site da documentação não define cookies.
-  Ele só guarda no seu navegador sua preferência pelo modo claro ou escuro e suas configurações de busca. Para abrir a documentação no seu idioma,
+  da própria Cloudflare. Nenhum desses cookies é usado para publicidade ou rastreamento entre sites. O site da documentação
+  abre com o tema que você escolheu no site principal, e o seletor dele muda essa mesma escolha. Ela é guardada no seu navegador e no cookie
+  `cm_theme`.
+  Ele não define nenhum outro cookie, e suas configurações de busca são guardadas só no seu navegador. Para abrir a documentação no seu idioma,
   nosso servidor lê o cookie `cmt_lang` e os idiomas solicitados pelo seu navegador (no cabeçalho `Accept-Language`).
 
 | Dados | Prazo de retenção |
 |---|---|
 | Testes de visitantes | prazo definido para visitantes, de até 180 dias |
 | Testes de membros | conforme o nível do membro, até 180 dias |
+| O que você envia em uma verificação de API | com criptografia, até 24 horas depois do fim do teste | <!-- api-check: on -->
+| O que os servidores respondem a uma verificação de API, inclusive o início do texto, se você pedir | com criptografia, 7 dias | <!-- api-check: on -->
+| Cópias criptografadas de ambos nos backups criptografados do banco de dados | por mais cerca de 5 a 6 semanas | <!-- api-check: on -->
+| Domínios que você verifica | até você removê-los ou excluir sua conta; os suspensos por um administrador, até você excluir sua conta | <!-- api-check: on -->
 | Resultados brutos de monitoramento | 30 dias |
 | Resumos de monitoramento em intervalos de 5 minutos e de 1 hora | 13 meses |
 | Dados de integridade dos nós e resultados de verificação | 90 dias |

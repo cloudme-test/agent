@@ -96,6 +96,34 @@ type session struct {
 	// that is quick, or a goroutine that is late, makes a new connection look
 	// like a reused one (exchange).
 	dials atomic.Int32
+	// conn is the connection the HTTP transport opened last (DoH over TCP).
+	conn net.Conn
+	// attempts counts how often the transport has made the request of the
+	// exchange in progress (core.MaxAttempts).
+	attempts atomic.Int32
+}
+
+// opened ties a connection of the HTTP transport to the task (core.EndWith) and
+// records it for endWith.
+func (s *session) opened(task context.Context, c net.Conn) net.Conn {
+	c = core.EndWith(task, c)
+	s.mu.Lock()
+	s.conn = c
+	s.mu.Unlock()
+	return c
+}
+
+// endWith closes the connection of the exchange in progress when ctx, the
+// exchange's context, ends: that of a later query ends before the task's.
+// Over HTTP/3 there is nothing to do, the library ends the stream.
+func (s *session) endWith(ctx context.Context) (stop func() bool) {
+	s.mu.Lock()
+	c := s.conn
+	s.mu.Unlock()
+	if c == nil {
+		return func() bool { return true }
+	}
+	return closeOnCancel(ctx, c)
 }
 
 // setReady records that a connection became ready (session.ready).

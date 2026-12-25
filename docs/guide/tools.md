@@ -2,18 +2,20 @@
 
 | Tool | What it measures |
 |---|---|
-| Website speed (HTTP) | One request from each node: DNS, connect, TLS, first byte, total time, status and redirects. The total covers the last hop; each redirect's time is listed separately |
-| PING | ICMP round trip and loss |
-| Continuous PING | Pings at a fixed interval until you press Stop |
+| Website (HTTP) | One request from each node: DNS, connect, TLS, first byte, total time, status and redirects. The total covers the last hop; each redirect's time is listed separately |
+| API check | A request of your own (method, headers, sign-in details, body) to your HTTP API, and whether the answer passes your checks: status code, time, headers, text and JSON fields (see [API check](./api-check)) | <!-- api-check: on -->
+| Ping | ICMP round trip and loss |
+| Continuous ping | Pings at a fixed interval until you press Stop test |
 | TCPing | TCP connect time to a port |
-| DNS lookup | What each node's local resolver returns (at most 256 records per section; an answer that points into the node's own network is only marked as hidden) |
+| DNS | What each node's local resolver returns (at most 256 records per section; an answer that points into the node's own network is only marked as hidden) |
 | Traceroute | Every hop to the target |
 | MTR | Traceroute plus loss, latency and jitter per hop |
-| CDN check | Which CDN the addresses seen in each place belong to |
-| Hijacking and pollution check | Whether DNS answers or page content are tampered with |
-| IPv6 readiness | Whether the target resolves, connects and serves complete pages over IPv6: full, partial or none |
+| CDN | Which CDN the addresses seen in each place belong to |
+| Hijack check | Whether DNS answers or page content are tampered with |
+| IPv6 | Whether the target resolves, connects and serves complete pages over IPv6: full, partial or none |
 | Encrypted DNS (DoH, DoT) | DNS queries to a resolver over DNS over HTTPS or DNS over TLS from each node: connect, TLS, the first query and the queries on the open connection, the certificate and the answer; whether the resolver is blocked, intercepted or filters the answer (see [Encrypted DNS](#encrypted-dns)) |
-| TLS check | A server's TLS from each node: the version, cipher, ALPN and key exchange it gets, the certificate chain and whether it verifies, the stapled OCSP response, certificate transparency timestamps, HSTS, and which of TLS 1.0 to 1.3 the server accepts; also for mail servers with STARTTLS (see [TLS check](#tls-check)) |
+| Resolver comparison | Several resolvers asked for the same name from each node: how fast each one answers and whether the answers agree |
+| TLS | A server's TLS from each node: the version, cipher, ALPN and key exchange it gets, the certificate chain and whether it verifies, the stapled OCSP response, certificate transparency timestamps, HSTS, and which of TLS 1.0 to 1.3 the server accepts; also for mail servers with STARTTLS (see [TLS check](#tls-check)) |
 
 The IPv6 readiness check cannot be used for monitors yet.
 

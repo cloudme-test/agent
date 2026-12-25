@@ -32,7 +32,7 @@ const (
 // OfficialOnlyKinds together.
 func AllKinds() []Kind {
 	return []Kind{KindHTTP, KindPing, KindTCPing, KindDNS, KindTrace, KindMTR,
-		KindPingStream, KindTCPingStream, KindPollution, KindDoH, KindDoT, KindDoQ, KindTLS}
+		KindPingStream, KindTCPingStream, KindPollution, KindDoH, KindDoT, KindDoQ, KindTLS, KindAPI}
 }
 
 // The three classes of kinds (v1.2) decide which kinds a node runs when its
@@ -48,8 +48,9 @@ func AllKinds() []Kind {
 //   - OfficialOnlyKinds never run on community nodes.
 //
 // Official nodes run every kind. The center's BuildNodeConfig sends a node
-// the kinds of its class; the agent itself only checks NodeConfig.AllowedKinds
-// (an older agent ignores kinds it does not know).
+// the kinds of its class; the agent itself does not know its class and checks
+// NodeConfig.Allows (an older agent ignores kinds it does not know). So a node
+// runs an official-only kind only when its config names it.
 
 // DefaultKinds lists the kinds a community node runs when its owner did not
 // restrict the kinds. KindDoQ is one: community nodes get a new kind on
@@ -72,8 +73,10 @@ func OptInKinds() []Kind { return []Kind{} }
 // no community node is configured for it and no owner can list it, and
 // official nodes, which are configured for every kind, get its tasks only
 // once their agent reports the kind's capability. The center's API refuses
-// the kind on its own until then (apitypes.TestKind.Available). None now.
-func OfficialOnlyKinds() []Kind { return []Kind{} }
+// the kind on its own until then (apitypes.TestKind.Available).
+//
+// KindAPI is one for good: it can carry its caller's credentials.
+func OfficialOnlyKinds() []Kind { return []Kind{KindAPI} }
 
 // Valid reports whether k is an agent kind.
 func (k Kind) Valid() bool {
@@ -132,5 +135,5 @@ const (
 func TaskErrorCodes() []ErrorCode {
 	return []ErrorCode{CodeTimeout, CodeDNSFailed, CodeConnectRefused, CodeConnectFailed,
 		CodeTLSFailed, CodeHTTPFailed, CodeBlockedByPolicy, CodeInvalidParams, CodeNodeBusy,
-		CodeNodeLimit, CodeUnsupported, CodeInternal, CodeNodeOffline}
+		CodeNodeLimit, CodeUnsupported, CodeInternal, CodeNodeOffline, CodeStaleTask}
 }
