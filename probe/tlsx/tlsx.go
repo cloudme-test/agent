@@ -25,6 +25,21 @@ const (
 // >= 1.21.4 when the client offers only h2.
 const alertNoApplicationProtocol = tls.AlertError(120)
 
+// Groups returns the key exchange groups a probe offers: Chrome's, and P-521,
+// which Firefox offers as well. crypto/tls sends two key shares for them, as
+// Chrome does: X25519MLKEM768 and, with it, plain X25519. A server that takes
+// either answers in one round trip.
+//
+// A client without a list follows the defaults of the Go release it is built
+// with, and those change: Go 1.27.5 sends a P-384 share in place of the X25519
+// one. A server that takes neither that nor X25519MLKEM768 then asks for another
+// hello, and the TLS time of the result holds a round trip no browser waits for.
+//
+// The list is a set: crypto/tls has an order of its own.
+func Groups() []tls.CurveID {
+	return []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
+}
+
 // Info summarizes cs for a result: version, cipher, ALPN and at most
 // maxCerts certificates of the chain the server sent, each with at most
 // maxSANs names and addresses.

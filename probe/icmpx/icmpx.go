@@ -9,10 +9,13 @@
 //     including Time Exceeded and Destination Unreachable for UDP and TCP
 //     probes. Traceroute and MTR need it.
 //
+// macOS has a single kind, open to every account: opened as the first, it
+// behaves as the second (sock_darwin.go), and Mode reports ModeRaw.
+//
 // Echo requests are sent only through a Demux, which is bound to the one
 // target the guard checked.
 //
-// On Linux the agent opens both kinds itself and reads them with recvmsg, so
+// The agent opens them itself and reads them with recvmsg, so
 // a Conn can ask for the kernel's receive stamp of every answer
 // (EnableRxStamps, package rxstamp): PING, traceroute and MTR use it (the
 // latter two since agent 1.3), a saturated node then no longer adds the
@@ -44,7 +47,7 @@ type Mode int
 
 const (
 	ModePing Mode = iota + 1 // unprivileged ping socket
-	ModeRaw                  // raw socket (CAP_NET_RAW)
+	ModeRaw                  // raw socket (Linux: CAP_NET_RAW)
 )
 
 // IANA protocol numbers used in keys and quoted headers.
@@ -83,8 +86,8 @@ type sock interface {
 	// lastRead is what the message the last read returned carried (the
 	// reader's goroutine only).
 	lastRead() readInfo
-	// clockSteady reports whether the real-time clock was never set since the
-	// socket opened, so its arrival stamps and time.Now compare in event order
+	// clockSteady reports whether the clock of the arrival stamps was never set
+	// since the socket opened, so they and arrivalClock compare in event order
 	// (Demux.Sync); false when the socket cannot tell.
 	clockSteady() bool
 	enableStamps(m rxstamp.Mode) bool
@@ -93,9 +96,9 @@ type sock interface {
 
 // readInfo is what a message carried besides its bytes (sock.lastRead).
 type readInfo struct {
-	// arrival is the kernel's stamp of when the message arrived, Unix
-	// nanoseconds of the real-time clock; 0 when the stamp is missing or may
-	// be the read's own time (the socket does not see every packet stamped on
+	// arrival is the kernel's stamp of when the message arrived, in
+	// arrivalClock's nanoseconds; 0 when the stamp is missing or may be the
+	// read's own time (the socket does not see every packet stamped on
 	// arrival).
 	arrival int64
 	// drops is the socket's count of messages dropped for want of room, as of
@@ -151,7 +154,7 @@ func networks(fam int) (ping, raw string, err error) {
 }
 
 // Listen opens a ping socket when allowPing is set and the kernel permits it,
-// otherwise a raw socket.
+// otherwise a raw socket (macOS: see pingMode).
 func Listen(fam int, allowPing bool) (*Conn, error) {
 	ping, raw, err := networks(fam)
 	if err != nil {
@@ -159,7 +162,7 @@ func Listen(fam int, allowPing bool) (*Conn, error) {
 	}
 	if allowPing {
 		if s, err := listenSock(fam, ping); err == nil {
-			return newConn(s, fam, ModePing), nil
+			return newConn(s, fam, pingMode), nil
 		}
 	}
 	s, err := listenSock(fam, raw)
@@ -169,7 +172,7 @@ func Listen(fam int, allowPing bool) (*Conn, error) {
 	return newConn(s, fam, ModeRaw), nil
 }
 
-// ListenRaw opens a raw socket (needs CAP_NET_RAW).
+// ListenRaw opens a raw socket (on Linux it needs CAP_NET_RAW).
 func ListenRaw(fam int) (*Conn, error) { return Listen(fam, false) }
 
 func newConn(s sock, fam int, mode Mode) *Conn {
@@ -177,7 +180,7 @@ func newConn(s sock, fam int, mode Mode) *Conn {
 }
 
 // EnableRxStamps asks the kernel to stamp every message this Conn receives
-// and reports whether it agreed (Linux; see package rxstamp). Then a Packet's
+// and reports whether it agreed (see package rxstamp). Then a Packet's
 // At is the kernel's receive time where the message carried a stamp. Call it
 // before NewDemux.
 func (c *Conn) EnableRxStamps() bool { return c.s.enableStamps(rxstamp.Auto) }

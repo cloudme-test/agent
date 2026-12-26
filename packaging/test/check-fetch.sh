@@ -377,6 +377,33 @@ is "fetch with a pin of an older version" "$(status fetch)" 0
 want_stable "an older version than the stable one (a downgrade)"
 logged "an older pin" "names v0.9.0, older than the stable v1.0.0"
 is "no manifest of the older version is requested" "$(requested v0.9.0)" 0
+# The center has had the agent go back from the version stable.json names: the older pin counts,
+# through that version's own signed manifest, for the 7 days the agent accepts it, and only as
+# long as stable.json names that very version.
+back() { printf '%s\n' "VERSION=v1.0.0" "FROM=v0.9.0" "$@" > "$PINF.back"; }
+in_days() { echo $(($(date +%s) + $1 * 86400)); }
+old_manifest() {
+  mkdir -p "$t/www/agent/v0.9.0"
+  manifest "$t/www/agent/v0.9.0/manifest-stable.json" v0.9.0 stable \
+    "$(good mipsle_softfloat "$sha0" "$size0" "$BASE/agent/v0.9.0/bin-mipsle" v0.9.0 stable)"
+}
+reset; old_manifest; pin "VERSION=v0.9.0" "SHA256=$sha0"; back "UNTIL=$(in_days 6)" "TAKEN=v0.8.0 v1.0.0"
+is "fetch after the stable version was taken back" "$(status fetch)" 0
+is "the version it went back to" "$(cat "$DIR/cloudme-test-agent" 2>/dev/null)" "$(cat "$t/www/agent/v0.9.0/bin-mipsle")"
+is "its source" "$(cat "$DIR/source")" "$BASE v0.9.0"
+is "check after going back" "$(status check)" 0
+logged "going back" "the stable v1.0.0 was taken back here: starting v0.9.0"
+for what in "UNTIL=$(in_days -1)|TAKEN=v1.0.0" "UNTIL=$(in_days 8)|TAKEN=v1.0.0" "UNTIL=|TAKEN=v1.0.0" "UNTIL=99999999999|TAKEN=v1.0.0" \
+  "UNTIL=1x|TAKEN=v1.0.0" "UNTIL=$(in_days 6)|TAKEN=" "UNTIL=$(in_days 6)|TAKEN=v1.0.01 xv1.0.0 v1.1.0" "TAKEN=v1.0.0"; do
+  reset; old_manifest; pin "VERSION=v0.9.0" "SHA256=$sha0"
+  IFS='|' read -r b1 b2 <<<"$what"; back "$b1" "$b2"
+  is "fetch with an older pin and '$what'" "$(status fetch)" 0
+  want_stable "an older pin and '$what'"
+done
+reset; old_manifest; pin "VERSION=v0.9.0" "SHA256=$sha0"; back "UNTIL=$(in_days 6)" "TAKEN=v1.0.0"
+mv "$PINF.back" "$t/victim/back"; ln -s "$t/victim/back" "$PINF.back"
+is "fetch with a link in place of the record" "$(status fetch)" 0
+want_stable "a link in place of the record of what was taken back"
 reset; pin "VERSION=v1.2.0" "SHA256=$sha1"
 is "fetch with a pin whose sha256 is not the signed one" "$(status fetch)" 0
 want_stable "a pin whose sha256 is not the signed one"

@@ -1,0 +1,129 @@
+#!/bin/bash
+# Test stand-ins for the commands of macOS that macos/install.sh uses (CI has Linux only).
+# in-macos.sh installs this file under the name of each of them; it does what its name says:
+#   find -x   the find of the container, whose -xdev is the -x of macOS
+#   rm   with /tmp/fake-macos/sip it empties folders below /private/var/folders, but can not delete
+#       them: System Integrity Protection
+#   uname -s|-m, sw_vers, sysctl -n hw.optional.arm64, df, shasum, pmset, fdesetup   answer from
+#       the files in /tmp/fake-macos (os, cpu, version, arm64, free-mb, pmset, filevault)
+#   dscl, dscacheutil   accounts and groups: the records are files in /tmp/fake-macos/ds, and
+#       the account is made on the container too, so that id, install -o and sudo know it.
+#       As with the real one without the owner's consent (a session over ssh), the id and the
+#       home directory of an account can not be written again, not even with the same value; with
+#       /tmp/fake-macos/deny-del an account can not be deleted, with deny-ds nothing changed at all.
+#   sfltool dumpbtm   the record of the background items; /tmp/fake-macos/switched-off turns ours off
+#   sudo -n -u ACCOUNT -- CMD   runs CMD as that account
+#   launchctl   print, bootstrap, bootout, enable, disable, print-disabled in the system domain.
+#       bootstrap runs the plist's ProgramArguments as its UserName, in an empty environment,
+#       and starts it again when it exits (KeepAlive). As with the real one, bootout comes back
+#       while the service is still going away, and a bootstrap in that time fails with error 5.
+#       With /tmp/fake-macos/nostart no program runs; /tmp/fake-macos/onstart is run by sh first.
+# Every change is written to /tmp/fake-macos/log.
+set -u
+F=/tmp/fake-macos
+me=$(basename "$0")
+get() { cat "$F/$1" 2>/dev/null || printf '%s\n' "$2"; }
+log() { echo "$me $*" >>"$F/log"; }
+
+ds_path() { case "$1" in /Users/?* | /Groups/?*) echo "$F/ds$1" ;; *) echo "fake dscl: path $1" >&2; exit 1 ;; esac; }
+fake_dscl() {
+  [ "$1" = . ] || { echo "fake dscl: only the local node: $*" >&2; exit 1; }
+  local verb="$2" d name; d=$(ds_path "$3"); name=${3##*/}
+  case "$verb" in
+    -read)
+      [ -d "$d" ] || { echo "<dscl_cmd> DS Error: -14136 (eDSRecordNotFound)" >&2; exit 56; }
+      [ -f "$d/$4" ] || { echo "No such key: $4"; exit 0; }
+      case "$(cat "$d/$4")" in *" "*) printf '%s:\n %s\n' "$4" "$(cat "$d/$4")" ;;
+        *) if [ "$4" = IsHidden ]; then printf dsAttrTypeNative:; fi; echo "$4: $(cat "$d/$4")" ;; esac ;;
+    -create | -delete)
+      log "$*"
+      if [ -e "$F/deny-ds" ]; then echo "<main> attribute status: eDSPermissionError" >&2; echo "<dscl_cmd> DS Error: -14120 (eDSPermissionError)" >&2; exit 40; fi
+      if [ "$verb" = -create ] && [ $# -ge 5 ] && [[ "$3" = /Users/* ]] && [[ "$4" = UniqueID || "$4" = NFSHomeDirectory ]] && [ -f "$d/$4" ] \
+        || { [ "$verb" = -delete ] && [[ "$3" = /Users/* ]] && [ -e "$F/deny-del" ]; }; then
+        echo "<main> attribute status: eDSPermissionError" >&2; echo "<dscl_cmd> DS Error: -14120 (eDSPermissionError)" >&2; exit 40; fi
+      if [ "$verb" = -delete ]; then
+        [ -d "$d" ] || { echo "<dscl_cmd> DS Error: -14136 (eDSRecordNotFound)" >&2; exit 56; }
+        rm -rf "$d"
+        case "$3" in /Users/*) sed -i "/^$name:/d" /etc/passwd ;; *) sed -i "/^$name:/d" /etc/group ;; esac
+        exit 0
+      fi
+      mkdir -p "$d"; echo "$name" >"$d/RecordName"
+      if [ $# -ge 5 ]; then printf '%s\n' "$5" >"$d/$4"; fi
+      case "$3" in
+        /Groups/*)
+          sed -i "/^$name:/d" /etc/group
+          if [ -f "$d/PrimaryGroupID" ]; then echo "$name:x:$(cat "$d/PrimaryGroupID"):" >>/etc/group; fi ;;
+        /Users/*)
+          sed -i "/^$name:/d" /etc/passwd
+          if [ -f "$d/UniqueID" ] && [ -f "$d/PrimaryGroupID" ]; then
+            echo "$name:x:$(cat "$d/UniqueID"):$(cat "$d/PrimaryGroupID")::$(cat "$d/NFSHomeDirectory" 2>/dev/null):$(cat "$d/UserShell" 2>/dev/null)" >>/etc/passwd
+          fi ;;
+      esac ;;
+    *) echo "fake dscl: $verb" >&2; exit 1 ;;
+  esac
+}
+
+xml_string() { sed -n "/<key>$1<\/key>/{n;s/^[[:space:]]*<string>\(.*\)<\/string>\$/\1/p;}" "$2"; }
+loaded() { [ -f "$F/svc/$1" ] && kill -0 "$(cat "$F/svc/$1")" 2>/dev/null; }
+fake_launchctl() {
+  local verb="$1" label sup plist user args; shift
+  mkdir -p "$F/svc" "$F/disabled"
+  case "$verb" in
+    print) loaded "${1#system/}" || { echo "Could not find service \"${1#system/}\" in domain for system" >&2; exit 113; }; echo "$1 = { state = running }" ;;
+    print-disabled) echo "disabled services = {"; for f in "$F/disabled"/*; do [ -f "$f" ] && echo "	\"${f##*/}\" => $(cat "$f")"; done; echo "}" ;;
+    enable) log "enable $1"; echo enabled >"$F/disabled/${1#system/}" ;;
+    disable) log "disable $1"; echo disabled >"$F/disabled/${1#system/}" ;;
+    bootout)
+      log "bootout $1"; label=${1#system/}
+      loaded "$label" || { echo "Boot-out failed: 3: No such process" >&2; exit 3; }
+      sup=$(cat "$F/svc/$label"); kill -TERM "$sup"; exit 0 ;;
+    bootstrap)
+      log "bootstrap $*"
+      [ "$1" = system ] || exit 1
+      plist=$2; label=$(xml_string Label "$plist"); user=$(xml_string UserName "$plist")
+      if [ -e "$F/refuse-bootstrap" ] || loaded "$label" || [ "$(cat "$F/disabled/$label" 2>/dev/null)" = disabled ]; then
+        echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+      [ "$(stat -c '%u:%g %a' "$plist")" = "0:0 644" ] || { echo "Bootstrap failed: 122: Path had bad ownership/permissions" >&2; exit 122; }
+      if [ -f "$F/onstart" ]; then sh "$F/onstart"; fi
+      mapfile -t args < <(sed -n '/<key>ProgramArguments<\/key>/,/<\/array>/s/^[[:space:]]*<string>\(.*\)<\/string>$/\1/p' "$plist")
+      nostart=0; [ -e "$F/nostart" ] && nostart=1
+      # shellcheck disable=SC2016  # the text of the supervisor, which has its own arguments
+      nohup bash -c '
+        user=$1 nostart=$2; shift 2; p=""
+        trap "[ -n \"\$p\" ] && { kill -TERM \$p; wait \$p; }; sleep 1; exit 0" TERM
+        while :; do
+          if [ "$nostart" = 0 ]; then
+            env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin setpriv --reuid "$user" --regid "$user" --init-groups --no-new-privs "$@" & p=$!
+            wait "$p"; echo "exit $?" >>/tmp/fake-macos/exits; p=""
+          fi
+          sleep 1 & wait $!
+        done' supervisor "$user" "$nostart" "${args[@]}" >/dev/null 2>&1 </dev/null &
+      echo $! >"$F/svc/$label" ;;
+    *) echo "fake launchctl: $verb" >&2; exit 1 ;;
+  esac
+}
+
+case "$me" in
+  uname) case "${1:-}" in -s) get os Darwin ;; -m) get cpu x86_64 ;; *) get os Darwin ;; esac ;;
+  sw_vers) [ "${1:-}" = -productVersion ] || exit 1; get version 15.2 ;;
+  sysctl) [ "$*" = "-n hw.optional.arm64" ] || exit 1; [ -f "$F/arm64" ] || { echo "sysctl: unknown oid 'hw.optional.arm64'" >&2; exit 1; }; cat "$F/arm64" ;;
+  df) printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 482797652 1 %s 1%% /System/Volumes/Data\n' $(($(get free-mb 5000) * 1024)) ;;
+  rm)
+    if [ -e "$F/sip" ] && [[ "${*: -1}" = /private/var/folders/* ]]; then
+      /usr/bin/find.real "${*: -1}" ! -type d -delete; echo "rm: ${*: -1}: Operation not permitted" >&2; exit 1; fi
+    exec /usr/bin/rm.real "$@" ;;
+  find) if [ "$1" = -x ]; then shift; set -- "$1" -xdev "${@:2}"; fi; exec /usr/bin/find.real "$@" ;;
+  shasum) [ "$1 $2" = "-a 256" ] || exit 1; shift 2; exec sha256sum "$@" ;;
+  pmset) [ "$*" = "-g custom" ] || { log "$*"; exit 1; }; get pmset "$(printf 'AC Power:\n sleep                0\n')" ;;
+  fdesetup) [ "$*" = status ] || { log "$*"; exit 1; }; get filevault "FileVault is Off." ;;
+  dscacheutil) case "$3 $4 $5" in "-a uid "*) getent passwd "$5" ;; "-a gid "*) getent group "$5" ;; esac; exit 0 ;;
+  dscl) fake_dscl "$@" ;;
+  sfltool)
+    [ "$*" = dumpbtm ] || { log "$*"; exit 1; }
+    off=allowed; [ -e "$F/switched-off" ] && off=disallowed
+    printf ' #1:\n                 Name: other\n          Disposition: [enabled, disallowed, notified] (0x9)\n                  URL: /Library/LaunchDaemons/other.plist\n'
+    printf ' #2:\n                 Name: cloudme-test-agent\n          Disposition: [enabled, %s, notified] (0xb)\n                  URL: /Library/LaunchDaemons/me.cloud.test-agent.plist\n' "$off" ;;
+  sudo) [ "$1 $2 $4" = "-n -u --" ] || { echo "fake sudo: $*" >&2; exit 1; }; u=$3; shift 4; exec setpriv --reuid "$u" --regid "$u" --init-groups "$@" ;;
+  launchctl) fake_launchctl "$@" ;;
+  *) echo "fake-macos: installed as $me" >&2; exit 1 ;;
+esac

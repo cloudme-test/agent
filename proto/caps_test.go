@@ -1,6 +1,7 @@
 package proto
 
 import (
+	"errors"
 	"slices"
 	"testing"
 )
@@ -55,6 +56,36 @@ func TestRequiredCapabilities(t *testing.T) {
 		got := RequiredCapabilities(c.kind, c.ipv, p)
 		if got == nil || !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A resolve_ip of the other family than ip_version is refused, in each kind that has one; without an ip_version, without a
+// resolve_ip and in the other kinds there is nothing to compare.
+func TestCheckResolveIP(t *testing.T) {
+	const v4, v6 = "1.1.1.1", "2606:4700:4700::1111"
+	for _, c := range []struct {
+		p    Params
+		ipv  int
+		fits bool
+	}{
+		{&HTTPParams{ResolveIP: v4}, 6, false},
+		{&HTTPParams{ResolveIP: v6}, 4, false},
+		{&DoHParams{ResolveIP: v4}, 6, false},
+		{&DoHParams{ResolveIP: v6}, 4, false},
+		{&APIParams{ResolveIP: v4}, 6, false},
+		{&APIParams{ResolveIP: v6}, 4, false},
+		{&HTTPParams{ResolveIP: v4}, 4, true},
+		{&DoHParams{ResolveIP: v6}, 6, true},
+		{&APIParams{ResolveIP: v6}, 0, true},
+		{&HTTPParams{}, 6, true},
+		{&PingParams{Host: v4}, 6, true},
+		{nil, 6, true},
+	} {
+		err := CheckResolveIP(c.p, c.ipv)
+		var pe *ParamError
+		if (err == nil) != c.fits || err != nil && (!errors.As(err, &pe) || pe.Field != "resolve_ip") {
+			t.Errorf("%+v, ip_version %d: %v", c.p, c.ipv, err)
 		}
 	}
 }

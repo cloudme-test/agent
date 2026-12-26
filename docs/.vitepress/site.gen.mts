@@ -28,6 +28,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           "href": "https://www.cloud.me/http"
         },
         {
+          "text": "API check",
+          "href": "https://www.cloud.me/api-check"
+        },
+        {
           "text": "Ping",
           "href": "https://www.cloud.me/ping"
         },
@@ -93,12 +97,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "Developers",
       "items": [
         {
-          "text": "API",
+          "text": "API docs",
           "href": "/api/"
         },
         {
           "text": "Docs",
           "href": "/"
+        },
+        {
+          "text": "AI assistants",
+          "href": "/guide/assistants"
         }
       ]
     },
@@ -126,6 +134,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           {
             "text": "Website",
             "href": "https://www.cloud.me/http"
+          },
+          {
+            "text": "API check",
+            "href": "https://www.cloud.me/api-check"
           },
           {
             "text": "Ping",
@@ -189,7 +201,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Developers",
         "links": [
           {
-            "text": "API",
+            "text": "API docs",
             "href": "/api/"
           },
           {
@@ -206,20 +218,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Community",
         "links": [
           {
-            "text": "Community report",
-            "href": "https://www.cloud.me/community#report"
-          },
-          {
-            "text": "Contribute a node",
-            "href": "https://www.cloud.me/community"
-          },
-          {
             "text": "Node map",
             "href": "https://www.cloud.me/nodes"
           },
           {
             "text": "Community contributors",
             "href": "https://www.cloud.me/thanks"
+          },
+          {
+            "text": "Community report",
+            "href": "https://www.cloud.me/community#report"
+          },
+          {
+            "text": "Contribute a node",
+            "href": "https://www.cloud.me/community"
           }
         ]
       },
@@ -284,6 +296,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         {
           "text": "网站测速",
           "href": "https://www.cloud.me/zh-cn/http"
+        },
+        {
+          "text": "API 检测",
+          "href": "https://www.cloud.me/zh-cn/api-check"
         },
         {
           "text": "PING",
@@ -351,12 +367,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "开发者",
       "items": [
         {
-          "text": "API",
+          "text": "API 文档",
           "href": "/zh-cn/api/"
         },
         {
           "text": "文档",
           "href": "/zh-cn/"
+        },
+        {
+          "text": "AI 助手",
+          "href": "/zh-cn/guide/assistants"
         }
       ]
     },
@@ -384,6 +404,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           {
             "text": "网站测速",
             "href": "https://www.cloud.me/zh-cn/http"
+          },
+          {
+            "text": "API 检测",
+            "href": "https://www.cloud.me/zh-cn/api-check"
           },
           {
             "text": "PING",
@@ -447,7 +471,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "开发者",
         "links": [
           {
-            "text": "API",
+            "text": "API 文档",
             "href": "/zh-cn/api/"
           },
           {
@@ -464,20 +488,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "社区",
         "links": [
           {
-            "text": "社区月报",
-            "href": "https://www.cloud.me/zh-cn/community#report"
-          },
-          {
-            "text": "贡献节点",
-            "href": "https://www.cloud.me/zh-cn/community"
-          },
-          {
             "text": "节点分布",
             "href": "https://www.cloud.me/zh-cn/nodes"
           },
           {
             "text": "社区贡献者",
             "href": "https://www.cloud.me/zh-cn/thanks"
+          },
+          {
+            "text": "社区月报",
+            "href": "https://www.cloud.me/zh-cn/community#report"
+          },
+          {
+            "text": "贡献节点",
+            "href": "https://www.cloud.me/zh-cn/community"
           }
         ]
       },
@@ -534,7 +558,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
   "zh-TW": {
     "name": "雲測試 Cloud.me Test",
     "home": "https://www.cloud.me/zh-tw/",
-    "tagline": "公開免費的多節點網路測速平臺",
+    "tagline": "公開免費的多節點網路測速平台",
     "copyright": "© {year} 雲測試 Cloud.me Test",
     "tools": {
       "text": "工具",
@@ -542,6 +566,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         {
           "text": "網站測速",
           "href": "https://www.cloud.me/zh-tw/http"
+        },
+        {
+          "text": "API 偵測",
+          "href": "https://www.cloud.me/zh-tw/api-check"
         },
         {
           "text": "PING",
@@ -609,12 +637,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "開發者",
       "items": [
         {
-          "text": "API",
+          "text": "API 文件",
           "href": "/zh-tw/api/"
         },
         {
           "text": "文件",
           "href": "/zh-tw/"
+        },
+        {
+          "text": "AI 助手",
+          "href": "/zh-tw/guide/assistants"
         }
       ]
     },
@@ -642,6 +674,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           {
             "text": "網站測速",
             "href": "https://www.cloud.me/zh-tw/http"
+          },
+          {
+            "text": "API 偵測",
+            "href": "https://www.cloud.me/zh-tw/api-check"
           },
           {
             "text": "PING",
@@ -705,7 +741,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "開發者",
         "links": [
           {
-            "text": "API",
+            "text": "API 文件",
             "href": "/zh-tw/api/"
           },
           {
@@ -722,20 +758,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "社群",
         "links": [
           {
-            "text": "社群月報",
-            "href": "https://www.cloud.me/zh-tw/community#report"
-          },
-          {
-            "text": "貢獻節點",
-            "href": "https://www.cloud.me/zh-tw/community"
-          },
-          {
             "text": "節點分布",
             "href": "https://www.cloud.me/zh-tw/nodes"
           },
           {
             "text": "社群貢獻者",
             "href": "https://www.cloud.me/zh-tw/thanks"
+          },
+          {
+            "text": "社群月報",
+            "href": "https://www.cloud.me/zh-tw/community#report"
+          },
+          {
+            "text": "貢獻節點",
+            "href": "https://www.cloud.me/zh-tw/community"
           }
         ]
       },
@@ -802,11 +838,15 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           "href": "https://www.cloud.me/ja/http"
         },
         {
+          "text": "API検査",
+          "href": "https://www.cloud.me/ja/api-check"
+        },
+        {
           "text": "Ping",
           "href": "https://www.cloud.me/ja/ping"
         },
         {
-          "text": "連続 Ping",
+          "text": "連続Ping",
           "href": "https://www.cloud.me/ja/ping-stream"
         },
         {
@@ -834,7 +874,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           "href": "https://www.cloud.me/ja/ipv6"
         },
         {
-          "text": "暗号化 DNS",
+          "text": "暗号化DNS",
           "href": "https://www.cloud.me/ja/encrypted-dns"
         },
         {
@@ -867,12 +907,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "開発者向け",
       "items": [
         {
-          "text": "API",
+          "text": "APIドキュメント",
           "href": "/ja/api/"
         },
         {
           "text": "ドキュメント",
           "href": "/ja/"
+        },
+        {
+          "text": "AIアシスタント",
+          "href": "/ja/guide/assistants"
         }
       ]
     },
@@ -902,11 +946,15 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
             "href": "https://www.cloud.me/ja/http"
           },
           {
+            "text": "API検査",
+            "href": "https://www.cloud.me/ja/api-check"
+          },
+          {
             "text": "Ping",
             "href": "https://www.cloud.me/ja/ping"
           },
           {
-            "text": "連続 Ping",
+            "text": "連続Ping",
             "href": "https://www.cloud.me/ja/ping-stream"
           },
           {
@@ -934,7 +982,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
             "href": "https://www.cloud.me/ja/ipv6"
           },
           {
-            "text": "暗号化 DNS",
+            "text": "暗号化DNS",
             "href": "https://www.cloud.me/ja/encrypted-dns"
           },
           {
@@ -963,7 +1011,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "開発者向け",
         "links": [
           {
-            "text": "API",
+            "text": "APIドキュメント",
             "href": "/ja/api/"
           },
           {
@@ -980,20 +1028,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "コミュニティ",
         "links": [
           {
-            "text": "コミュニティレポート",
-            "href": "https://www.cloud.me/ja/community#report"
-          },
-          {
-            "text": "ノードを提供",
-            "href": "https://www.cloud.me/ja/community"
-          },
-          {
             "text": "ノードマップ",
             "href": "https://www.cloud.me/ja/nodes"
           },
           {
             "text": "コミュニティ貢献者",
             "href": "https://www.cloud.me/ja/thanks"
+          },
+          {
+            "text": "コミュニティレポート",
+            "href": "https://www.cloud.me/ja/community#report"
+          },
+          {
+            "text": "ノードを提供",
+            "href": "https://www.cloud.me/ja/community"
           }
         ]
       },
@@ -1005,7 +1053,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
             "href": "https://www.cloud.me/ja/about"
           },
           {
-            "text": "本サービスのテスト用ボットとブロック方法",
+            "text": "テストの識別とブロック",
             "href": "https://www.cloud.me/ja/bot"
           },
           {
@@ -1058,6 +1106,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         {
           "text": "웹사이트",
           "href": "https://www.cloud.me/ko/http"
+        },
+        {
+          "text": "API 검사",
+          "href": "https://www.cloud.me/ko/api-check"
         },
         {
           "text": "Ping",
@@ -1125,12 +1177,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "개발자",
       "items": [
         {
-          "text": "API",
+          "text": "API 문서",
           "href": "/ko/api/"
         },
         {
           "text": "문서",
           "href": "/ko/"
+        },
+        {
+          "text": "AI 어시스턴트",
+          "href": "/ko/guide/assistants"
         }
       ]
     },
@@ -1158,6 +1214,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           {
             "text": "웹사이트",
             "href": "https://www.cloud.me/ko/http"
+          },
+          {
+            "text": "API 검사",
+            "href": "https://www.cloud.me/ko/api-check"
           },
           {
             "text": "Ping",
@@ -1221,7 +1281,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "개발자",
         "links": [
           {
-            "text": "API",
+            "text": "API 문서",
             "href": "/ko/api/"
           },
           {
@@ -1238,20 +1298,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "커뮤니티",
         "links": [
           {
-            "text": "커뮤니티 보고서",
-            "href": "https://www.cloud.me/ko/community#report"
-          },
-          {
-            "text": "노드 제공",
-            "href": "https://www.cloud.me/ko/community"
-          },
-          {
             "text": "노드 지도",
             "href": "https://www.cloud.me/ko/nodes"
           },
           {
             "text": "커뮤니티 기여자",
             "href": "https://www.cloud.me/ko/thanks"
+          },
+          {
+            "text": "커뮤니티 보고서",
+            "href": "https://www.cloud.me/ko/community#report"
+          },
+          {
+            "text": "노드 제공",
+            "href": "https://www.cloud.me/ko/community"
           }
         ]
       },
@@ -1263,7 +1323,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
             "href": "https://www.cloud.me/ko/about"
           },
           {
-            "text": "테스트 도구와 차단 방법",
+            "text": "테스트 식별 및 차단",
             "href": "https://www.cloud.me/ko/bot"
           },
           {
@@ -1318,6 +1378,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           "href": "https://www.cloud.me/es/http"
         },
         {
+          "text": "Comprobación de API",
+          "href": "https://www.cloud.me/es/api-check"
+        },
+        {
           "text": "Ping",
           "href": "https://www.cloud.me/es/ping"
         },
@@ -1354,7 +1418,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           "href": "https://www.cloud.me/es/encrypted-dns"
         },
         {
-          "text": "Comparación de resolvedores",
+          "text": "Comparar resolvedores",
           "href": "https://www.cloud.me/es/dns-compare"
         },
         {
@@ -1383,12 +1447,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "Desarrolladores",
       "items": [
         {
-          "text": "API",
+          "text": "Documentación de la API",
           "href": "/es/api/"
         },
         {
           "text": "Documentación",
           "href": "/es/"
+        },
+        {
+          "text": "Asistentes de IA",
+          "href": "/es/guide/assistants"
         }
       ]
     },
@@ -1416,6 +1484,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           {
             "text": "Sitio web",
             "href": "https://www.cloud.me/es/http"
+          },
+          {
+            "text": "Comprobación de API",
+            "href": "https://www.cloud.me/es/api-check"
           },
           {
             "text": "Ping",
@@ -1454,7 +1526,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
             "href": "https://www.cloud.me/es/encrypted-dns"
           },
           {
-            "text": "Comparación de resolvedores",
+            "text": "Comparar resolvedores",
             "href": "https://www.cloud.me/es/dns-compare"
           },
           {
@@ -1479,7 +1551,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Desarrolladores",
         "links": [
           {
-            "text": "API",
+            "text": "Documentación de la API",
             "href": "/es/api/"
           },
           {
@@ -1496,20 +1568,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Comunidad",
         "links": [
           {
-            "text": "Informe de la comunidad",
-            "href": "https://www.cloud.me/es/community#report"
-          },
-          {
-            "text": "Aportar un nodo",
-            "href": "https://www.cloud.me/es/community"
-          },
-          {
             "text": "Mapa de nodos",
             "href": "https://www.cloud.me/es/nodes"
           },
           {
             "text": "Colaboradores de la comunidad",
             "href": "https://www.cloud.me/es/thanks"
+          },
+          {
+            "text": "Informe de la comunidad",
+            "href": "https://www.cloud.me/es/community#report"
+          },
+          {
+            "text": "Aportar un nodo",
+            "href": "https://www.cloud.me/es/community"
           }
         ]
       },
@@ -1574,6 +1646,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         {
           "text": "Сайт",
           "href": "https://www.cloud.me/ru/http"
+        },
+        {
+          "text": "Проверка API",
+          "href": "https://www.cloud.me/ru/api-check"
         },
         {
           "text": "Ping",
@@ -1641,12 +1717,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "Разработчикам",
       "items": [
         {
-          "text": "API",
+          "text": "Документация API",
           "href": "/ru/api/"
         },
         {
           "text": "Документация",
           "href": "/ru/"
+        },
+        {
+          "text": "ИИ-ассистенты",
+          "href": "/ru/guide/assistants"
         }
       ]
     },
@@ -1674,6 +1754,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           {
             "text": "Сайт",
             "href": "https://www.cloud.me/ru/http"
+          },
+          {
+            "text": "Проверка API",
+            "href": "https://www.cloud.me/ru/api-check"
           },
           {
             "text": "Ping",
@@ -1737,7 +1821,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Разработчикам",
         "links": [
           {
-            "text": "API",
+            "text": "Документация API",
             "href": "/ru/api/"
           },
           {
@@ -1754,20 +1838,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Сообщество",
         "links": [
           {
-            "text": "Отчет сообщества",
-            "href": "https://www.cloud.me/ru/community#report"
-          },
-          {
-            "text": "Предоставить узел",
-            "href": "https://www.cloud.me/ru/community"
-          },
-          {
             "text": "Карта узлов",
             "href": "https://www.cloud.me/ru/nodes"
           },
           {
             "text": "Участники сообщества",
             "href": "https://www.cloud.me/ru/thanks"
+          },
+          {
+            "text": "Отчет сообщества",
+            "href": "https://www.cloud.me/ru/community#report"
+          },
+          {
+            "text": "Предоставить узел",
+            "href": "https://www.cloud.me/ru/community"
           }
         ]
       },
@@ -1834,6 +1918,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           "href": "https://www.cloud.me/pt-br/http"
         },
         {
+          "text": "Verificação de API",
+          "href": "https://www.cloud.me/pt-br/api-check"
+        },
+        {
           "text": "Ping",
           "href": "https://www.cloud.me/pt-br/ping"
         },
@@ -1870,7 +1958,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           "href": "https://www.cloud.me/pt-br/encrypted-dns"
         },
         {
-          "text": "Comparação de resolvedores",
+          "text": "Comparar resolvedores",
           "href": "https://www.cloud.me/pt-br/dns-compare"
         },
         {
@@ -1899,12 +1987,16 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
       "text": "Desenvolvedores",
       "items": [
         {
-          "text": "API",
+          "text": "Documentação da API",
           "href": "/pt-br/api/"
         },
         {
           "text": "Documentação",
           "href": "/pt-br/"
+        },
+        {
+          "text": "Assistentes de IA",
+          "href": "/pt-br/guide/assistants"
         }
       ]
     },
@@ -1932,6 +2024,10 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
           {
             "text": "Site",
             "href": "https://www.cloud.me/pt-br/http"
+          },
+          {
+            "text": "Verificação de API",
+            "href": "https://www.cloud.me/pt-br/api-check"
           },
           {
             "text": "Ping",
@@ -1970,7 +2066,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
             "href": "https://www.cloud.me/pt-br/encrypted-dns"
           },
           {
-            "text": "Comparação de resolvedores",
+            "text": "Comparar resolvedores",
             "href": "https://www.cloud.me/pt-br/dns-compare"
           },
           {
@@ -1995,7 +2091,7 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Desenvolvedores",
         "links": [
           {
-            "text": "API",
+            "text": "Documentação da API",
             "href": "/pt-br/api/"
           },
           {
@@ -2012,20 +2108,20 @@ export const SITE_WORDS: Readonly<Record<string, SiteWords>> = {
         "title": "Comunidade",
         "links": [
           {
-            "text": "Relatório da comunidade",
-            "href": "https://www.cloud.me/pt-br/community#report"
-          },
-          {
-            "text": "Contribuir com um nó",
-            "href": "https://www.cloud.me/pt-br/community"
-          },
-          {
             "text": "Mapa de nós",
             "href": "https://www.cloud.me/pt-br/nodes"
           },
           {
             "text": "Colaboradores da comunidade",
             "href": "https://www.cloud.me/pt-br/thanks"
+          },
+          {
+            "text": "Relatório da comunidade",
+            "href": "https://www.cloud.me/pt-br/community#report"
+          },
+          {
+            "text": "Contribuir com um nó",
+            "href": "https://www.cloud.me/pt-br/community"
           }
         ]
       },

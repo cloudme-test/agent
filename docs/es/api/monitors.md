@@ -132,7 +132,7 @@ curl 'https://www.cloud.me/api/v1/monitors?state=running&sort=name' \
 
 ## Crear un monitor {#create-monitor}
 
-`POST /api/v1/monitors` · Permiso: Gestionar monitores
+`POST /api/v1/monitors` · Permiso: Gestionar monitores y canales de notificación
 
 ```sh
 curl https://www.cloud.me/api/v1/monitors \
@@ -273,7 +273,7 @@ curl https://www.cloud.me/api/v1/monitors \
 | `overage` | boolean | Runs go beyond the tier's free allowance and cost test credits |
 | `overage_reasons` | lista de string | count \| interval \| nodes |
 | `params` | object | Parameters of the kind, as they were sent |
-| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PUT enabled true |
+| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PATCH enabled true |
 | `rules` | lista de [AlertRuleView](#object-alertruleview) | When it raises an alert |
 | `selection` | [NodeSelection](#object-nodeselection) | How its nodes were chosen |
 | `target` | string | What it tests |
@@ -388,15 +388,15 @@ curl https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x \
 | `overage` | boolean | Runs go beyond the tier's free allowance and cost test credits |
 | `overage_reasons` | lista de string | count \| interval \| nodes |
 | `params` | object | Parameters of the kind, as they were sent |
-| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PUT enabled true |
+| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PATCH enabled true |
 | `rules` | lista de [AlertRuleView](#object-alertruleview) | When it raises an alert |
 | `selection` | [NodeSelection](#object-nodeselection) | How its nodes were chosen |
 | `target` | string | What it tests |
 | `updated_at` | string (RFC 3339) | When it was last changed |
 
-## Cambiar, pausar o reanudar un monitor {#update-monitor}
+## Cambiar un monitor {#update-monitor}
 
-`PUT /api/v1/monitors/{id}` · Permiso: Gestionar monitores
+`PUT /api/v1/monitors/{id}` · Permiso: Gestionar monitores y canales de notificación
 
 Replace a monitor's definition (enabled absent keeps the current value; true also resumes a paused monitor)
 
@@ -429,7 +429,8 @@ curl -X PUT https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x \
       "country:DE"
     ]
   },
-  "target": "https://www.example.com/"
+  "target": "https://www.example.com/",
+  "updated_at": "2026-12-01T07:40:00Z"
 }'
 ```
 
@@ -527,6 +528,7 @@ curl -X PUT https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x \
 | `rules` | lista de [AlertRule](#object-alertrule) | At most one rule per type. Default: one fail_ratio rule. Every save (PUT) takes a new dns_changed baseline. tls: no hijack rule with STARTTLS; a run's test has no HSTS request |
 | `selection` | [NodeSelection](#object-nodeselection) | node_ids pins the nodes; otherwise the center picks count nodes (default: the tier's free node count, and since v1.5 also by selection.networks) once and keeps them. Since v1.5 a monitor that runs on official nodes only (credentials, a private resolver, STARTTLS) or to a port a hosting provider blocks (mail ports) is held to that: the center picks again when a change of kind, target or params makes a node it picked unfit (503 no_nodes_available on selection, details.reason official_only or mail_ports_blocked, when none is left), and named nodes that do not fit are 400 on selection.node_ids (details.reason official_only or mail_ports_blocked, details.node_ids) when they are added or the definition's needs change. Nodes that do not fit any more are skipped by runs and count for no allowance |
 | `target` | string (≤ 2048) · obligatorio | What to test, as a target of a test of the same kind |
+| `updated_at` | string (RFC 3339) | updated_at of the monitor as you read it. When it was saved since then nothing is changed: 409 conflict with details.reason monitor_changed, read it again. Absent: your definition replaces whatever is there |
 
 **Respuesta** `200`
 
@@ -547,7 +549,133 @@ curl -X PUT https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x \
 | `overage` | boolean | Runs go beyond the tier's free allowance and cost test credits |
 | `overage_reasons` | lista de string | count \| interval \| nodes |
 | `params` | object | Parameters of the kind, as they were sent |
-| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PUT enabled true |
+| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PATCH enabled true |
+| `rules` | lista de [AlertRuleView](#object-alertruleview) | When it raises an alert |
+| `selection` | [NodeSelection](#object-nodeselection) | How its nodes were chosen |
+| `target` | string | What it tests |
+| `updated_at` | string (RFC 3339) | When it was last changed |
+
+## Pausar o reanudar un monitor {#switch-monitor}
+
+`PATCH /api/v1/monitors/{id}` · Permiso: Gestionar monitores y canales de notificación
+
+Pause or resume a monitor, everything else stays as it is
+
+```sh
+curl -X PATCH https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x \
+  -H "Authorization: Bearer $CMT_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "enabled": false
+}'
+```
+
+```json
+{
+  "channel_ids": [
+    7
+  ],
+  "created_at": "2026-11-20T09:30:00Z",
+  "enabled": false,
+  "id": "m7Hq2VnT9cRk4WzL8x",
+  "interval_sec": 600,
+  "kind": "http",
+  "last_run_at": "2026-12-01T08:00:00Z",
+  "maintenance_windows": [],
+  "name": "Homepage",
+  "node_mode": "internal",
+  "nodes": [
+    {
+      "asn": 2516,
+      "capabilities": [
+        "icmp4",
+        "ipv4"
+      ],
+      "city_geoname_id": 1850147,
+      "country_code": "JP",
+      "id": "n3kP8sVq1ZtB",
+      "node_type": "home",
+      "online": true,
+      "region_code": "JP-13",
+      "seq": 3
+    },
+    {
+      "asn": 24940,
+      "capabilities": [
+        "icmp4",
+        "icmp6",
+        "ipv4",
+        "ipv6"
+      ],
+      "city_geoname_id": 2925533,
+      "country_code": "DE",
+      "id": "n9wXe2LmR5aJ",
+      "node_type": "idc",
+      "online": true,
+      "region_code": "DE-HE",
+      "seq": 1
+    }
+  ],
+  "overage": false,
+  "overage_reasons": [],
+  "params": {
+    "method": "GET"
+  },
+  "rules": [
+    {
+      "consecutive": 2,
+      "enabled": true,
+      "fail_pct": 30,
+      "firing": false,
+      "id": 31,
+      "silence_sec": 1800,
+      "type": "fail_ratio"
+    }
+  ],
+  "selection": {
+    "count": 2,
+    "regions": [
+      "country:JP",
+      "country:DE"
+    ]
+  },
+  "target": "https://www.example.com/",
+  "updated_at": "2026-12-01T09:15:00Z"
+}
+```
+
+**Parámetros**
+
+| Nombre | Tipo | Descripción |
+|---|---|---|
+| `id` (ruta) | string · obligatorio | ID of the monitor |
+
+**Cuerpo de la solicitud**
+
+| Nombre | Tipo | Descripción |
+|---|---|---|
+| `enabled` | boolean · obligatorio | true: it runs, also when the center had paused it; false: it does not |
+
+**Respuesta** `200`
+
+| Nombre | Tipo | Descripción |
+|---|---|---|
+| `channel_ids` | lista de integer | Channels that get its alerts |
+| `created_at` | string (RFC 3339) | When it was made |
+| `enabled` | boolean | Switched on. It runs when paused_reason is absent as well |
+| `id` | string | ID of the monitor |
+| `interval_sec` | integer | Time between two runs, seconds |
+| `kind` | string | Kind of test it runs |
+| `last_run_at` | string (RFC 3339) | The last run; absent before the first |
+| `maintenance_windows` | lista de [MaintenanceWindow](#object-maintenancewindow) | Current and future windows |
+| `name` | string | Your name for it |
+| `next_run_at` | string (RFC 3339) | The next run; absent while it does not run |
+| `node_mode` | `internal`, `explicit` | explicit: nodes you named; internal: nodes picked once by the filters of selection |
+| `nodes` | lista de [NodeInfo](#object-nodeinfo) | The nodes it runs on |
+| `overage` | boolean | Runs go beyond the tier's free allowance and cost test credits |
+| `overage_reasons` | lista de string | count \| interval \| nodes |
+| `params` | object | Parameters of the kind, as they were sent |
+| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PATCH enabled true |
 | `rules` | lista de [AlertRuleView](#object-alertruleview) | When it raises an alert |
 | `selection` | [NodeSelection](#object-nodeselection) | How its nodes were chosen |
 | `target` | string | What it tests |
@@ -555,7 +683,7 @@ curl -X PUT https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x \
 
 ## Eliminar un monitor {#delete-monitor}
 
-`DELETE /api/v1/monitors/{id}` · Permiso: Gestionar monitores
+`DELETE /api/v1/monitors/{id}` · Permiso: Gestionar monitores y canales de notificación
 
 ```sh
 curl -X DELETE https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x \
@@ -736,7 +864,7 @@ At most 100, newest first, keys and validity only (the names are on a run's page
 
 ## Aceptar los certificados actuales {#accept-monitor-cert-baseline}
 
-`POST /api/v1/monitors/{id}/cert-baseline` · Permiso: Gestionar monitores
+`POST /api/v1/monitors/{id}/cert-baseline` · Permiso: Gestionar monitores y canales de notificación
 
 Accept the certificate keys a tls monitor's nodes see now: the cert_changed alert closes and the baseline is learned anew
 
@@ -759,7 +887,7 @@ Sin contenido.
 
 ## Añadir una ventana de mantenimiento {#create-maintenance-window}
 
-`POST /api/v1/monitors/{id}/maintenance-windows` · Permiso: Gestionar monitores
+`POST /api/v1/monitors/{id}/maintenance-windows` · Permiso: Gestionar monitores y canales de notificación
 
 Add a maintenance window (no alerts during it)
 
@@ -804,7 +932,7 @@ curl https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x/maintenance-windows
 
 ## Eliminar una ventana de mantenimiento {#delete-maintenance-window}
 
-`DELETE /api/v1/monitors/{id}/maintenance-windows/{window_id}` · Permiso: Gestionar monitores
+`DELETE /api/v1/monitors/{id}/maintenance-windows/{window_id}` · Permiso: Gestionar monitores y canales de notificación
 
 ```sh
 curl -X DELETE https://www.cloud.me/api/v1/monitors/m7Hq2VnT9cRk4WzL8x/maintenance-windows/12 \
@@ -912,7 +1040,7 @@ curl https://www.cloud.me/api/v1/channels \
 
 ## Añadir un canal de notificación {#create-channel}
 
-`POST /api/v1/channels` · Permiso: Gestionar monitores
+`POST /api/v1/channels` · Permiso: Gestionar monitores y canales de notificación
 
 ```sh
 curl https://www.cloud.me/api/v1/channels \
@@ -957,7 +1085,7 @@ curl https://www.cloud.me/api/v1/channels \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled or unavailable; absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
@@ -966,7 +1094,7 @@ curl https://www.cloud.me/api/v1/channels \
 
 ## Cambiar un canal de notificación {#update-channel}
 
-`PATCH /api/v1/channels/{id}` · Permiso: Gestionar monitores
+`PATCH /api/v1/channels/{id}` · Permiso: Gestionar monitores y canales de notificación
 
 ```sh
 curl -X PATCH https://www.cloud.me/api/v1/channels/7 \
@@ -1013,7 +1141,7 @@ curl -X PATCH https://www.cloud.me/api/v1/channels/7 \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled or unavailable; absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
@@ -1022,7 +1150,7 @@ curl -X PATCH https://www.cloud.me/api/v1/channels/7 \
 
 ## Eliminar un canal de notificación {#delete-channel}
 
-`DELETE /api/v1/channels/{id}` · Permiso: Gestionar monitores
+`DELETE /api/v1/channels/{id}` · Permiso: Gestionar monitores y canales de notificación
 
 ```sh
 curl -X DELETE https://www.cloud.me/api/v1/channels/7 \
@@ -1041,7 +1169,7 @@ Sin contenido.
 
 ## Enviar un nuevo código de verificación {#send-channel-code}
 
-`POST /api/v1/channels/{id}/verification` · Permiso: Gestionar monitores
+`POST /api/v1/channels/{id}/verification` · Permiso: Gestionar monitores y canales de notificación
 
 Email a new verification code to an email channel
 
@@ -1050,7 +1178,7 @@ curl -X POST https://www.cloud.me/api/v1/channels/7/verification \
   -H "Authorization: Bearer $CMT_API_KEY"
 ```
 
-Older codes of the channel stop working. At most 3 codes an hour for a channel and 10 a day for an account, those sent when a channel is added or changed included; after that `rate_limited` with `details.retry_after_sec`, also sent as `Retry-After`.
+Older codes of the channel stop working. One address gets a few such mails an hour and a day, over all accounts. At most 3 codes an hour for a channel and 10 a day for an account, those sent when a channel is added or changed included; after that `rate_limited` with `details.retry_after_sec`, also sent as `Retry-After`.
 
 **Parámetros**
 
@@ -1064,7 +1192,7 @@ Sin contenido.
 
 ## Verificar un canal de correo {#verify-channel}
 
-`POST /api/v1/channels/{id}/verify` · Permiso: Gestionar monitores
+`POST /api/v1/channels/{id}/verify` · Permiso: Gestionar monitores y canales de notificación
 
 Verify an email channel with its code
 
@@ -1110,7 +1238,7 @@ curl https://www.cloud.me/api/v1/channels/7/verify \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled or unavailable; absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
@@ -1119,7 +1247,7 @@ curl https://www.cloud.me/api/v1/channels/7/verify \
 
 ## Enviar una notificación de prueba {#test-channel}
 
-`POST /api/v1/channels/{id}/test` · Permiso: Gestionar monitores
+`POST /api/v1/channels/{id}/test` · Permiso: Gestionar monitores y canales de notificación
 
 ```sh
 curl -X POST https://www.cloud.me/api/v1/channels/7/test \
@@ -1203,7 +1331,7 @@ curl -X POST https://www.cloud.me/api/v1/channels/7/test \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled or unavailable; absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
@@ -1224,7 +1352,7 @@ curl -X POST https://www.cloud.me/api/v1/channels/7/test \
 
 | Nombre | Tipo | Descripción |
 |---|---|---|
-| `code` | `invalid_request`, `unauthorized`, `invalid_credentials`, `mfa_required`, `mfa_failed`, `reauth_required`, `api_key_invalid`, `forbidden`, `email_not_verified`, `account_banned`, `ip_not_allowed`, `captcha_required`, `captcha_failed`, `tier_forbidden`, `not_found`, `conflict`, `target_forbidden`, `target_opted_out`, `too_many_nodes`, `too_many_targets`, `rate_limited`, `target_rate_limited`, `quota_exhausted_5h`, `quota_exhausted_7d`, `concurrent_tests_exceeded`, `internal`, `not_implemented`, `no_nodes_available`, `maintenance`, `token_invalid`, `email_taken`, `weak_password`, `credits_insufficient`, `too_many_api_keys`, `passkey_last`, `mfa_not_enabled`, `recovery_login_expired`, `oauth_failed`, `oauth_email_unverified`, `identity_conflict`, `reauth_code_invalid`, `oauth_not_linked`, `not_open`, `verification_failed`, `export_too_large`, `nodes_busy`, `node_limit`, `too_many_hosts`, `too_many_ports`, `test_running`, `retry_expired`, `retry_limit`, `nothing_to_retry`, `retry_not_supported` | Machine-readable error code |
+| `code` | `invalid_request`, `unauthorized`, `invalid_credentials`, `mfa_required`, `mfa_failed`, `reauth_required`, `api_key_invalid`, `forbidden`, `email_not_verified`, `account_banned`, `ip_not_allowed`, `captcha_required`, `captcha_failed`, `tier_forbidden`, `not_found`, `conflict`, `target_forbidden`, `target_opted_out`, `too_many_nodes`, `too_many_targets`, `rate_limited`, `target_rate_limited`, `quota_exhausted_5h`, `quota_exhausted_7d`, `concurrent_tests_exceeded`, `internal`, `not_implemented`, `no_nodes_available`, `maintenance`, `token_invalid`, `email_taken`, `weak_password`, `credits_insufficient`, `too_many_api_keys`, `passkey_last`, `mfa_not_enabled`, `recovery_login_expired`, `oauth_failed`, `oauth_email_unverified`, `identity_conflict`, `reauth_code_invalid`, `oauth_not_linked`, `not_open`, `verification_failed`, `export_too_large`, `nodes_busy`, `node_limit`, `too_many_hosts`, `too_many_ports`, `test_running`, `retry_expired`, `retry_limit`, `nothing_to_retry`, `retry_not_supported`, `settings_expired`, `too_many_assistants`, `assistant_quota`, `busy` | Machine-readable error code |
 | `details` | object | Depends on the code. invalid_request has field, the input it is about. A query parameter is query.&lt;name> when the schema check or a time parameter's range refuses it (query.limit, query.from), and its bare name when a handler's own check refuses a cursor or another filter (cursor, online); a path parameter likewise path.&lt;name> or its bare name. When a request is refused because two time parameters are in the wrong order, field names the later one (to before from on the console's audit list, from not before to on a monitor's chart: query.to; a test list with to before from is just empty). A body field is its path in the request body without a body. prefix (expires_at, selection.node_ids, targets[0]), body the body as a whole. errors lists the failures of the schema check as {location, message} |
 | `message` | string | English hint for developers; not for display |
 | `message_key` | string | i18n key: errors.&lt;code> |
@@ -1256,7 +1384,7 @@ curl -X POST https://www.cloud.me/api/v1/channels/7/test \
 | `overage` | boolean | Runs go beyond the tier's free allowance and cost test credits |
 | `overage_reasons` | lista de string | count \| interval \| nodes |
 | `params` | object | Parameters of the kind, as they were sent |
-| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PUT enabled true |
+| `paused_reason` | string | credits \| tier \| policy \| account \| invalid; resume with PATCH enabled true |
 | `rules` | lista de [AlertRuleView](#object-alertruleview) | When it raises an alert |
 | `selection` | [NodeSelection](#object-nodeselection) | How its nodes were chosen |
 | `target` | string | What it tests |
@@ -1346,7 +1474,7 @@ curl -X POST https://www.cloud.me/api/v1/channels/7/test \
 | `is_phone` | boolean | The node is a rooted Android phone (v1.5). This says what the device is, not which network it is on: whether it is on a mobile network now is node_type (the class of the network of its current address, which also prices it and decides the mobile network filter). Its display name is its place and the type word of phones: no operator (isp_code, asn and isp follow the network it is on) and not the type word of node_type, so it keeps its name and number when it switches between Wi-Fi and mobile data or to another operator. Absent: not a phone |
 | `isp` | [NodeISP](#object-nodeisp) | The operator of the node's AS when the operator table the site loads does not name it: an administrator's override, or the registered name of an AS outside the table. Absent: read the table by asn (or nothing is known) |
 | `isp_code` | `telecom`, `unicom`, `mobile`, `cbn`, `cernet`, `bgp`, `other` | Operator in mainland China |
-| `kinds` | lista de string | The task types the node takes now, when it does not take every one (its host restricted them, or it is new and takes only http, dns, tcping and ping): http, ping, tcping, dns, trace, mtr, ping_stream, tcping_stream, pollution_probe, doh, dot, doq, tls. A test whose tasks include another type does not use the node (cdn: dns and http; hijack: dns, pollution_probe and http; tls: tls and http; ipv6check: dns, http and ping; dnscompare: its resolvers' types). Absent: every type |
+| `kinds` | lista de string | The task types the node takes now, when it does not take every one (its host restricted them, or it is new and takes only http, dns, tcping and ping): http, ping, tcping, dns, trace, mtr, ping_stream, tcping_stream, pollution_probe, doh, dot, doq, tls, api. A test whose tasks include another type does not use the node (cdn: dns and http; hijack: dns, pollution_probe and http; tls: tls and http; ipv6check: dns, http and ping; dnscompare: its resolvers' types). Absent: every type, api on official nodes only |
 | `network` | string | The network the node shows, the value selection.networks takes for it (v1.4.1): an operator ID of the operator table, or AS&lt;number> when isp names the operator. It can change: it becomes AS&lt;number> when an administrator names the AS and the operator ID again when that name is removed, and an operator ID when the operator table comes to list the AS. Absent: none known |
 | `network_kind` | `carrier`, `cloud` | carrier: a network operator (selection.networks takes the node outside mainland China only); cloud: a cloud provider (anywhere) |
 | `node_type` | `idc`, `home`, `mobile` | The class of the network (ASN) of the address the node comes over, for every platform (v1.5: a rooted Android phone too, by the address of its latest connection, whatever it reports about its network): idc: a data center; home: a fixed (home) network; mobile: a mobile network; empty: unknown |

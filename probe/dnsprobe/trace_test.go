@@ -23,6 +23,7 @@ import (
 // listenSamePort finds one port that is free on all three loopback addresses.
 func listenSamePort(t *testing.T, ips ...string) uint16 {
 	t.Helper()
+	netguardtest.NeedLoopback(t, ips...)
 	for i := 0; i < 20; i++ {
 		pc, err := net.ListenPacket("udp", ips[0]+":0")
 		if err != nil {

@@ -2,7 +2,7 @@
 
 ## What runs {#what-runs}
 
-The node runs website speed, PING, TCPing, DNS, encrypted DNS (DoH, DoT), TLS checks, traceroute, MTR and similar tests against
+The node runs website speed, PING, TCPing, DNS, encrypted DNS (DoH, DoT, DoQ), TLS checks, traceroute, MTR and similar tests against
 targets chosen by users. You can limit its traffic, working hours and test types in My account. **To earn credits
 and be approved automatically, allow HTTP, DNS and TCPing tests**; a node that blocks any of them earns nothing and can
 only be approved by hand.
@@ -14,12 +14,18 @@ Test types come in three classes:
   stays off until you tick it; ticking every type counts as not restricted.
 - **Opt-in**: heavier types (more traffic or cost for you) that run on a community node only when its host ticks them.
   None yet.
+<!-- api-check: off -->
 - **Official only**: never runs on community nodes. None yet; tasks that must stay on our own nodes for their
   parameters, such as requests that carry credentials, are sent there task by task.
+<!-- api-check: end -->
+<!-- api-check: on -->
+- **Official only**: never runs on community nodes. So far only the [API check](../guide/api-check); other tasks that must stay on our own nodes for their
+  parameters, such as requests that carry credentials, are sent there task by task.
+<!-- api-check: end -->
 
-Encrypted DNS (DoH and DoT) is a default type: from agent 1.2.0 your node runs it unless you restricted the test types.
-To switch it off, untick DoH and DoT under "My nodes" in My account (or, in the node's local settings, list the
-types you allow in `CMT_ALLOWED_KINDS` without `doh` and `dot`). It is not one of the types required for credits and
+Encrypted DNS (DoH, DoT and DoQ) is a default type: from agent 1.2.0 (DoQ from 1.3.0, server installs only) your node runs
+it unless you restricted the test types. To switch it off, untick DoH, DoT and DoQ under "My nodes" in My account (or, in the node's
+local settings, list the types you allow in `CMT_ALLOWED_KINDS` without `doh`, `dot` and `doq`). It is not one of the types required for credits and
 automatic approval.
 
 The TLS check is a default type too: from agent 1.3.0 your node runs it unless you restricted the test types (untick it,
@@ -47,10 +53,11 @@ STARTTLS variant, which talks to mail servers, runs on our official nodes only, 
 - Watch period (currently at least 1 hour): a node that went live automatically runs real tasks and earns credits, but
   - it gets more verification tasks than other nodes;
   - the credits it earns during the watch are held and paid once the watch ends, which takes that time and enough checked
-    verification tasks (currently 30; several hours in all as a rule); if our verification is temporarily unavailable, the credits stay held until it is
+    verification tasks (currently 30; about 8 hours in all as a rule); if our verification is temporarily unavailable, the credits stay held until it is
     back and has checked the node, and until then the node is not picked for tests that ask for a province, an ISP or a
     particular node;
-  - it only runs HTTP, DNS, TCPing and ping tasks, and it is not used to check other nodes.
+  - it only runs HTTP, DNS, TCPing and ping tasks, and it is not used to check other nodes. HTTP, DNS and TCPing must stay allowed until the
+    watch is over, because the verification uses them; you can pause the node at any time.
 - When the watch finds fabricated results, the node is suspended and its held credits are forfeited (an approved appeal
   returns them). When it finds a location that is physically impossible (a wrong IP location database can cause this too),
   the node is suspended but its credits stay held until an appeal or an administrator decides.
@@ -87,8 +94,9 @@ These rules apply to them in addition:
   networks it is one node per IPv4. An owner's nodes may not share one on any network. Credits are still shared out per
   IPv4 /24, as for every node.
 - A phone on a data center's network (an ASN of the data center class) fails its trial automatically
-  (platform_mismatch). Community nodes cannot run on x86_64 (amd64) Android, which is for emulators.
-- A phone that moves after going live goes to review only when its new address lies in another place by the pricing
+  (platform_mismatch), and one that comes to such a network after going live, by a VPN too, goes to review. Community nodes
+  cannot run on x86_64 (amd64) Android, which is for emulators.
+- Otherwise a phone that moves after going live goes to review only when its new address lies in another place by the pricing
   rules (another province on the mainland; elsewhere another first-level subdivision or city, as nodes are priced
   there) or in another country. Another carrier, network (ASN) or city in the same place is no move: the node's
   carrier and network details follow the network it connects over, and its place shown stays.
@@ -117,8 +125,27 @@ Hosting a node means you accept the website's terms of service. What they ask of
 Completed tasks earn test credits, which you can spend when your quota runs out; qualifying contributors get the "node
 contributor" plan (see [usage rules](../guide/limits)). Credits are booked every hour as pending and arrive automatically
 after 48 hours if verification passes during that time (a new node's credits from its watch period arrive once the watch
-ends); they expire 180 days after arriving, oldest first. The current
-rates are shown in My account. Tests you start yourself and tests that pick your own node by name earn nothing.
+ends); they expire 180 days after arriving, oldest first. How they are worked
+out, with the current values: [the rates](#rates). Tests you start yourself and tests that pick your own node by name earn nothing.
+
+### The rates {#rates}
+
+- For each task completed: points × scarcity × the factor of the node type × reliability ÷ 100.
+- For each hour online, a base amount as well: the base amount × scarcity × the factor of the node type.
+
+| What | Current value |
+|---|---|
+| Points | what the test costs per node for whoever starts it (see [usage rules](../guide/limits)) |
+| Scarcity | 0.5 to 5, worked out every hour from supply and demand, higher where nodes are lacking; the values of all places are on the [node map](https://www.cloud.me/nodes#gaps) |
+| Data center | 1 |
+| Home broadband | 1.5 |
+| Mobile network | 2 |
+| A node with IPv6 | adds 0.1 to the factor of its type |
+| Base amount per hour online | 0.5 |
+| Hours with a reliability below 60 | earn nothing |
+| More than 2 nodes in one IPv4 /24 or IPv6 /48 | share what 2 nodes would earn |
+
+These values may change.
 
 ## Privacy {#privacy}
 

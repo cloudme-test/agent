@@ -67,7 +67,7 @@ GET, HEAD y OPTIONS pueden enviarse a cualquier dirección pública. POST, PUT, 
 - Cada nodo envía la solicitud una vez como máximo y nunca la repite, ni siquiera tras un error. Con 3 nodos, tu API la recibe 3 veces; por eso la página te pide
   confirmación cuando eliges más de un nodo.
 - No se sigue ninguna redirección: la redirección es la respuesta.
-- El User-Agent no se puede cambiar. La solicitud lleva además el encabezado `X-CloudMe-Test` con un ID de la prueba, para que la encuentres en tus registros.
+- El User-Agent no se puede cambiar. La solicitud lleva además el encabezado `X-CloudMe-Test`. Su valor es el mismo en las solicitudes de todos los nodos de una prueba y aparece en la página del resultado, para que las encuentres en tus registros. No es el ID de la prueba ni sirve para abrir el resultado.
 
 Envíalas solo a un servicio que tengas derecho a usar de este modo y empieza con un nodo, mejor en un entorno de pruebas.
 

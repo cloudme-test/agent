@@ -67,7 +67,7 @@ GET, HEAD e OPTIONS podem ir para qualquer endereço público. POST, PUT, PATCH 
 - Cada nó envia a requisição no máximo uma vez e nunca a repete, nem mesmo depois de um erro. Com 3 nós, sua API a recebe 3 vezes; por isso a página pede confirmação
   quando você escolhe mais de um nó.
 - Nenhum redirecionamento é seguido: o redirecionamento é a resposta.
-- O User-Agent não pode ser alterado. A requisição também leva o cabeçalho `X-CloudMe-Test` com um ID do teste, para que você a encontre nos seus logs.
+- O User-Agent não pode ser alterado. A requisição também leva o cabeçalho `X-CloudMe-Test`. O valor é o mesmo nas requisições de todos os nós de um teste e aparece na página do resultado, para que você as encontre nos seus logs. Ele não é o ID do teste e não serve para abrir o resultado.
 
 Envie-as apenas a um serviço que você tenha o direito de usar dessa forma e comece com um nó, de preferência em um ambiente de testes.
 

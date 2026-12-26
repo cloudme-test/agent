@@ -6,7 +6,7 @@
 
 - 내 계정의 "API 키"에서 계정당 최대 5개의 키를 만들 수 있습니다. 키의 전체 값은 한 번만 표시되며
   서버에는 키의 해시가 저장됩니다.
-- 권한은 읽기 전용, 테스트 실행, 모니터 관리, 노드 관리입니다. 키에 IP 허용 목록을 설정할 수 있습니다.
+- 권한은 읽기 전용, 테스트 실행, 모니터 및 알림 채널 관리, 노드 관리입니다. 키에 IP 허용 목록을 설정할 수 있습니다.
 - 모든 요청에 다음과 같이 키를 포함하세요.
 
 ```http
@@ -69,8 +69,8 @@ Ping, 연속 Ping, 트레이스라우트, MTR은 주소 계열을 지정하지 �
 
 ## 암호화 DNS 테스트 {#encrypted-dns-tests}
 
-`kind`가 `doh`(HTTPS를 통한 DNS) 또는 `dot`(TLS를 통한 DNS)이면 리졸버에 질의합니다. [도구 가이드](../guide/tools#encrypted-dns)에서
-측정 항목과 각 판정의 의미를 확인할 수 있습니다. 테스트 대상은 리졸버이며, DoH는 `https://` URL로, DoT는 `host[:port]`
+`kind`가 `doh`(HTTPS를 통한 DNS), `dot`(TLS를 통한 DNS) 또는 `doq`(QUIC을 통한 DNS)이면 리졸버에 질의합니다. [도구 가이드](../guide/tools#encrypted-dns)에서
+측정 항목과 각 판정의 의미를 확인할 수 있습니다. 테스트 대상은 리졸버이며, DoH는 `https://` URL로, DoT와 DoQ는 `host[:port]`
 형식으로 지정합니다(기본 포트는 853). 일괄 테스트에는 리졸버를 여러 개 지정하고 비교 테스트에는 두 개를 지정합니다.
 
 ```json
@@ -82,14 +82,14 @@ Ping, 연속 Ping, 트레이스라우트, MTR은 주소 계열을 지정하지 �
 - `params`는 에이전트 프로토콜 스키마 `params-doh.json`과 `params-dot.json`을 따릅니다. `name`, `type`(기본값은 `A`이며
   `HTTPS`, `SVCB`, `DS`, `DNSKEY`도 지원), `count`(1–5, 기본값 2), `do`, `cd`, `nsid`, `padding`(네 항목 모두 기본적으로 꺼짐),
   `timeout_ms`(1000–15000, 기본값 10000)를 받습니다. `doh`는 `method`(`post`가 기본값이며 `get` 또는 `json`도 가능),
-  `http_version`(`auto`, `1.1`, `2`, `3` 중 하나이며 `3`은 HTTP/3을 지원하는 노드에서만 사용 가능), `resolve_ip`도 받습니다. `dot`는 `tls_name`도 받습니다.
+  `http_version`(`auto`, `1.1`, `2`, `3` 중 하나이며 `3`은 HTTP/3을 지원하는 노드에서만 사용 가능), `resolve_ip`도 받습니다. `dot`와 `doq`는 `tls_name`도 받습니다.
 - `"recursion": true`를 지정하면 캐시를 사용하지 않는 전체 재귀 모드가 켜집니다. 각 노드는 `name`의 값을 대체하는 일회용 이름을 질의합니다. 이 설정은
   중앙 시스템이 적용 여부를 결정하며, 노드에는 플래그가 전달되지 않습니다. 서버가 이 모드를 제공하지 않으면
   `invalid_request`로 응답하며 `details.reason`은 `recursion_unavailable`입니다(제공 여부는 `GET /api/v1/encdns/resolvers`에서
   확인할 수 있습니다). 모니터에서는 이 모드를 사용할 수 없습니다.
 - `name`은 DNS 테스트 대상과 같은 규칙을 따르며, 사이트 소유자의 옵트아웃도 적용됩니다.
 - 비공개 리졸버는 공식 노드에서만 테스트하며, 이 경우 테스트 요약에 `official_only: true`가 포함됩니다. 경로에
-  계정 ID나 토큰이 있거나 추가 쿼리 매개변수가 있는 DoH URL이 여기에 해당합니다. DoH 또는 DoT의 호스트(또는 `tls_name`)가
+  계정 ID나 토큰이 있거나 추가 쿼리 매개변수가 있는 DoH URL이 여기에 해당합니다. DoH, DoT 또는 DoQ의 호스트(또는 `tls_name`)가
   리졸버 서비스의 계정별 도메인 아래에 있거나 첫 번째 레이블이 토큰(16자리 이상의 16진수, UUID 또는 문자와 숫자를 섞은 20자 이상의 문자열)처럼 보이는 경우도 해당합니다.
 - `result`는 `result-doh.json` / `result-dot.json` 형식을 따릅니다. 테스트 지연 시간은 `timing.cold_ms`로,
   핸드셰이크를 포함한 첫 질의에 걸린 시간입니다. `error_reason`에 `dns_malformed`(응답이 보낸 질의에 대한 DNS 메시지가 아님),
@@ -173,6 +173,8 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 
 오류 응답에는 `code`, `message_key`, `details`가 포함됩니다. 웹사이트는 사용자의 언어로 오류 메시지를 표시합니다. 프로그램에서는 `code`를 사용하세요.
 
+`busy`(503): 목록의 한 페이지를 읽는 데 시간이 너무 오래 걸려 중단되었습니다. `details.retry_after_sec`초 후(`Retry-After` 헤더로도 전달됩니다) 다시 시도하거나 기간을 줄이세요.
+
 `invalid_request`는 `details.field`로 문제가 된 입력을 알려 줍니다. 쿼리 매개변수는 형식 검사나 시각 범위에서 거부되면 `query.<이름>`(예: `query.limit`, `query.from`), 커서 등 필터 매개변수가 서버 자체 검사에서 거부되면 매개변수 이름 그대로(예: `cursor`)입니다. 경로 매개변수도 마찬가지로 `path.<이름>` 또는 매개변수 이름 그대로입니다. 두 시각 매개변수의 앞뒤 관계가 맞지 않아 거부되면 뒤쪽 매개변수를 가리킵니다(예: 모니터 차트에서 `from`이 `to`보다 이르지 않으면 `query.to`). 요청 본문의 필드는 `body.` 접두사 없이 본문 안의 경로(예: `expires_at`, `selection.node_ids`, `targets[0]`), 본문 전체가 문제일 때는 `body`입니다. 매개변수와 본문의 시각은 `0001-01-01T00:00:00Z`부터 `9999-12-31T23:59:59Z`까지만 받습니다(v1.5부터. 범위를 벗어나면 해당 필드를 가리키는 `invalid_request`가 반환됩니다).
 
 ## 노드 처리 한도 {#busy-nodes}
@@ -195,8 +197,8 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 ## 변경 사항 {#changes}
 
 암호화 DNS 지원 추가([암호화 DNS 테스트](#encrypted-dns-tests) 참조)
-- `POST /api/v1/tests`와 모니터는 테스트 유형으로 `doh`와 `dot`를 받습니다. `TestSummary.kind`와 `NodeResult.kind`는
-  `doh` 또는 `dot`일 수 있습니다.
+- `POST /api/v1/tests`와 모니터는 테스트 유형으로 `doh`, `dot`와 v1.3부터 `doq`를 받습니다. `TestSummary.kind`와 `NodeResult.kind`는
+  `doh`, `dot` 또는 `doq`일 수 있습니다.
 - `NodeResult.verdict`에 `blocked`, `intercepted`, `filtered`, `inconsistent`가 추가되었습니다(이전에는 하이재킹 검사에서만
   값이 설정되던 필드). 사유 코드는 `reasons`에 있습니다. `NodeResult`에는 `answer_digest`와 `egress`가, `TestDetail`에는 `encdns`가 추가되었습니다.
 - `NodeResult.error_reason`에 `dns_malformed`, `doh_status`, `doh_not_dns`가 추가되었습니다.
@@ -206,7 +208,7 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 - `GET /api/v1/tests/{id}/export`의 `lang` 매개변수(CSV에 들어가는 노드 이름의 언어)는 이제 기본값이 `en`입니다. 이전 기본값은
   `zh-CN`이었습니다. 이전과 같은 출력을 받으려면 `lang=zh-CN`을 전달하세요.
 - `POST /api/v1/auth/register`와 `POST /api/v1/auth/oauth/google/start`의 `locale` 기본값이 `en`으로 변경되었습니다(이전 기본값은 `zh-CN`).
-- 언어 필드에는 `en`, `zh-CN`, `zh-TW`만 사용할 수 있으며 대소문자까지 정확히 일치해야 합니다.
+- 언어 필드에는 `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `ru`, `pt-BR`만 사용할 수 있으며 대소문자까지 정확히 일치해야 합니다.
 
 대륙별 노드 선택
 - `continent:AS`는 이제 중국 본토, 홍콩, 마카오, 대만을 포함합니다. 이 값을 보내는 스크립트는 해당 지역의 노드도 받습니다.

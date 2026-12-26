@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || darwin
 
 package dnsprobe
 
@@ -14,7 +14,7 @@ import (
 	"go.cloud.me/test-agent/proto"
 )
 
-// On Linux a UDP answer's time ends at the kernel's receive stamp (rx_clock
+// A UDP answer's time ends at the kernel's receive stamp (rx_clock
 // kernel); an answer over TCP keeps the read time (rx_clock user).
 func TestQueryRxClock(t *testing.T) {
 	defer rxstamp.Hold()() // as every query does; kept, so the check below does not depend on warm's limit

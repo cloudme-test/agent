@@ -73,6 +73,9 @@ const (
 	sleptNoise = time.Second
 )
 
+// sleptMessage is Result.Message of a test the computer slept through.
+const sleptMessage = "the computer slept during the test"
+
 var errCancelled = errors.New("tasks: cancelled by the center")
 
 // Manager is safe for concurrent use.
@@ -444,11 +447,15 @@ func (m *Manager) run(parent context.Context, cancel context.CancelCauseFunc, le
 	defer cancel(nil)
 	ctx, stop := context.WithTimeout(parent, left) // monotonic from here on
 	defer stop()
+	since := awake.MarkNow(m.o.Awake)
+	ctx, unwatch := awake.UntilSlept(ctx, m.o.Awake)
+	defer unwatch()
 	started := m.centerNow()
-	gate := &emitGate{onLate: func() {
+	gate := &emitGate{since: since, onLate: func() {
 		m.o.Log.Warn("runner emitted after Run returned; such progress is dropped", "task", t.TaskID)
 	}}
 	r := m.await(ctx, t, cfg, gate)
+	spoiled := since.CutOff()
 	// From here on a progress frame of this task would follow its result, which
 	// is a protocol violation. close waits for an emit that is sending right
 	// now, so every progress frame goes out before the result is delivered.
@@ -460,6 +467,14 @@ func (m *Manager) run(parent context.Context, cancel context.CancelCauseFunc, le
 	r.Message = trunc(r.Message)
 	if len(r.Data) == 0 || string(r.Data) == "null" {
 		r.Data = nil // no data means no "data" key
+	}
+	if spoiled {
+		m.addTraffic(t, r) // what was sent was sent
+		// Whatever it says is wrong: the times leave the sleep out, and what came
+		// meanwhile was lost. The sleep broke the test off, so it is cancelled:
+		// neither the target failed nor this program, which "internal" would say.
+		r.Status, r.Code, r.Reason, r.Message, r.Data = proto.StatusCancelled, "", "", sleptMessage, nil
+		m.o.Log.Info("the computer slept during a test; its result is not used", "task", t.TaskID, "kind", t.Kind)
 	}
 	switch {
 	case errors.Is(context.Cause(parent), errCancelled):
@@ -474,7 +489,9 @@ func (m *Manager) run(parent context.Context, cancel context.CancelCauseFunc, le
 	if r.Status != proto.StatusFailed && r.Status != proto.StatusTimeout {
 		r.Reason = "" // a reason explains a failure only (proto.Result)
 	}
-	m.addTraffic(t, r)
+	if !spoiled {
+		m.addTraffic(t, r)
+	}
 	// Encode with the largest possible Seq so that the frame the session sends
 	// later cannot grow past the limit.
 	if _, err := proto.Encode(proto.TypeResult, math.MaxUint64, r); err != nil {
@@ -498,11 +515,15 @@ func (m *Manager) run(parent context.Context, cancel context.CancelCauseFunc, le
 // pass the check, lose the processor, and send after the result. So an emit
 // holds the read lock from the check until its frame is sent, and close takes
 // the write lock to set done.
+//
+// Nor is anything let through once the computer has slept since the task began:
+// the result will say that nothing of it counts.
 type emitGate struct {
 	mu     sync.RWMutex
 	done   bool // guarded by mu
 	late   sync.Once
 	onLate func() // called once, for the first emit that finds the gate closed
+	since  awake.Mark
 }
 
 // send runs f unless the gate is closed.
@@ -511,6 +532,9 @@ func (g *emitGate) send(f func()) {
 	defer g.mu.RUnlock()
 	if g.done {
 		g.late.Do(g.onLate)
+		return
+	}
+	if g.since.CutOff() {
 		return
 	}
 	f()

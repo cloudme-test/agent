@@ -39,14 +39,7 @@ var (
 	rootB6 = netip.MustParseAddrPort("[2801:1b8:10::b]:53")
 )
 
-// Detect returns the capabilities of this host, sorted, never nil. Only the
-// dns_tcp check sends packets (a TCP handshake to a root server on port 53);
-// it tries the probes in turn until one connects, each for at most
-// DNSTCPTimeout, so with the default two root servers per family Detect can
-// take up to 12 s on a dual-stack host with port 53 filtered (6 s with one
-// family), 4 × DNSTCPTimeout in all, not just one timeout. Cancelling ctx
-// shortens it.
-func Detect(ctx context.Context, o Options) []proto.Capability {
+func (o Options) withDefaults() Options {
 	if !o.RouteProbe4.IsValid() {
 		o.RouteProbe4 = rootA4
 	}
@@ -56,6 +49,19 @@ func Detect(ctx context.Context, o Options) []proto.Capability {
 	if o.DNSTCPTimeout <= 0 {
 		o.DNSTCPTimeout = 3 * time.Second
 	}
+	return o
+}
+
+// Detect returns the capabilities of this host now, sorted, never nil; Watch
+// follows them. Only the
+// dns_tcp check sends packets (a TCP handshake to a root server on port 53);
+// it tries the probes in turn until one connects, each for at most
+// DNSTCPTimeout, so with the default two root servers per family Detect can
+// take up to 12 s on a dual-stack host with port 53 filtered (6 s with one
+// family), 4 × DNSTCPTimeout in all, not just one timeout. Cancelling ctx
+// shortens it.
+func Detect(ctx context.Context, o Options) []proto.Capability {
+	o = o.withDefaults()
 	// The encrypted DNS probes and the TLS inspection need nothing of the
 	// host: the capabilities say that this agent has them (the version gate
 	// of KindDoH, KindDoT and KindTLS). dns_synthetic likewise says how this

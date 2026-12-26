@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package rxstamp
 
@@ -8,7 +8,11 @@ import (
 	"time"
 )
 
-// Enable reports false: only Linux stamps here (the agent runs on Linux).
+// monotonic: see rxstamp.go.
+const monotonic = false
+
+// Enable reports false: only Linux and macOS stamp here, the systems the agent
+// runs on.
 func Enable(syscall.RawConn, Mode) bool { return false }
 
 // Parse reports no stamp.

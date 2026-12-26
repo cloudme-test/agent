@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import DOCS_WORDS from '../.vitepress/docs-words.json' with { type: 'json' }
-import { DOCS_LOCALES } from '../.vitepress/locales.gen.mts'
+import { DOCS_LOCALES, SITE_PREFIX } from '../.vitepress/locales.gen.mts'
 import { SITE_WORDS } from '../.vitepress/site.gen.mts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -31,6 +31,16 @@ for (const l of DOCS_LOCALES) {
     const text = read(page)
     for (const name of names) if (!text.includes(name)) problems.push(`${dir}${page}: does not say "${name}", the site's name or address`)
   }
+  // A page that names DoH and DoT names every kind of encrypted DNS the site offers: a host who unticked those two still ran the third.
+  for (const page of ['index.md', 'guide/tools.md', 'guide/limits.md', 'nodes/rules.md', 'webmasters.md', 'faq.md', 'api/index.md']) {
+    if (!read(page).includes('DoQ')) problems.push(`${dir}${page}: speaks of DoH and DoT but not of DoQ`)
+  }
+  // The languages a field of the API takes are the site's, all of them and in the order of its registry: the line stayed at the first three for a while.
+  const said = read('api/index.md').split('\n').find((x) => x.includes('`zh-TW`'))?.match(/`[A-Za-z]{2}(?:-[A-Z]{2})?`/g)?.map((x) => x.slice(1, -1)) ?? []
+  const all = Object.keys(SITE_PREFIX)
+  if (said.join() !== all.join()) problems.push(`${dir}api/index.md: language fields take ${all.join(', ')}; the page says ${said.join(', ') || 'none'}`)
+  // What a site owner is told of a verified domain (webmasters.md): how much of an answer can be kept.
+  if (!/4 (?:KB|КБ)/.test(read('webmasters.md'))) problems.push(`${dir}webmasters.md: does not say that the first 4 KB of an answer can be kept for a verified domain`)
   const group = (DOCS_WORDS as unknown as Record<string, { sidebar: { sections: Record<string, string> } }>)[l.tag]!.sidebar.sections.node
   if (group !== s.contribute.text) problems.push(`.vitepress/docs-words.json: the ${l.tag} sidebar group is "${group}", the site says "${s.contribute.text}"`)
 }

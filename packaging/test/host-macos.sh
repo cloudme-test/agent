@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Runs the macOS installer in a throwaway debian:13 container against cmt-fakecenter
+# (in-macos.sh does the work inside). There is no macOS in CI: test/fake-macos stands in
+# for the system's commands. Needs the test builds and the tools:
+# remote-pkg.sh build && remote-pkg.sh tools.
+# Runs on the CI host with the variables run-pkg.sh sets.
+set -euo pipefail
+for a in "$@"; do export "${a?}"; done
+src="${CMT_PKG_SRC:?run this through scripts/ci/remote-pkg.sh}"
+run="${CMT_PKG_RUN_ID:?run this through scripts/ci/remote-pkg.sh}"
+shares="${CMT_CPU_SHARES:?run this through scripts/ci/remote-pkg.sh}"
+# The image, pinned by deploy/images.lock, resolved from the synced tree.
+# shellcheck source=/dev/null
+. "$src/scripts/ci/image-lib.sh"
+debian_img=$(cmt_image_resolve "$src/deploy/images.lock" debian:13) || exit 2
+t1="${T1:-v0.1.0}"; t2="${T2:-v0.2.0}"
+{ [ -d "$src/dist/dl/agent/$t2" ] && [ -x "$src/dist/tools/cmt-fakecenter" ]; } \
+  || { echo "run: remote-pkg.sh build && remote-pkg.sh tools first" >&2; exit 2; }
+
+name="cmt-ci-pkg-macos-$run"
+child=""
+# shellcheck disable=SC2329  # runs from the EXIT trap below
+cleanup() {
+  if [ -n "$child" ] && kill -0 "$child" 2>/dev/null; then kill "$child" 2>/dev/null || true; fi
+  docker rm -f "$name" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Capped like every packaging container: no swap, the OOM killer picks it first, no
+# fork bomb.
+docker run --rm --name "$name" --label cmt-ci=pkg --label "cmt-ci-pkg-run=$run" --network cmt-ci \
+  --cpus 2 --memory 1g --memory-swap 1g --oom-score-adj 500 --pids-limit 1024 --cpu-shares "$shares" \
+  -e DEBIAN_FRONTEND=noninteractive -e CMT_SCHEMA_DIR=/src/agent/proto/schema \
+  -v "$src":/src:ro "$debian_img" bash /src/agent/packaging/test/in-macos.sh "$t1" "$t2" &
+child=$!
+# Background + wait: a trapped signal ends the run at once, not after the container.
+wait "$child"
+child=""
+echo "host-macos: OK"

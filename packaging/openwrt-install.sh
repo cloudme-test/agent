@@ -12,9 +12,12 @@
 # waiting, the token stays there and the installer says how to remove it. Later
 # upgrades are done by the agent itself (signed).
 #
-# Usage: install.sh [--token T] [--mode auto|flash|tmp] [--luci] [--base-url URL]
-#                   [--extra-ca FILE] [--set OPTION=VALUE]... [--print-arch] [--uninstall]
+# Usage: install.sh [--token T | --token-file FILE] [--mode auto|flash|tmp] [--luci]
+#                   [--base-url URL] [--extra-ca FILE] [--set OPTION=VALUE]...
+#                   [--print-arch] [--uninstall]
 #   --token T            one-time install token from the member center
+#   --token-file FILE    the same, from the first line of a file: for a router with other
+#                        users, who can see the arguments of a command while it runs
 #   --mode M             auto (default): the flash variant when /overlay has 12 MiB free,
 #                        else the RAM variant; an installed variant is kept. flash: the
 #                        program stays in flash. tmp: the program is downloaded into RAM
@@ -43,6 +46,7 @@ umask 022
 DEFAULT_BASE=https://www.cloud.me
 BASE=$DEFAULT_BASE
 TOKEN=""
+TOKEN_FILE=""
 MODE=auto
 LUCI=0
 EXTRA_CA=""
@@ -79,8 +83,11 @@ KEEP_PREFIX=/tmp/cloudme-test-keep
 # The extra CA lives in /etc, which only root can write, and not in /etc/cloudme-test,
 # which belongs to the agent.
 CA_FILE=/etc/cloudme-test-extra-ca.pem
-# The init script's copy of the settings for a ujail that does not pass the environment on.
+# The init script's copy of the install token for the agent, and of the other settings for a
+# ujail that does not pass the environment on.
 JAIL_CONF=/var/run/cloudme-test-jail.conf
+# What the agent writes below /etc/cloudme-test, all of it (see clear_linked).
+AGENT_FILES="identity.json pin pin.back state/traffic.json state/bootstrap.json state/release-chain.json"
 # What of the agent's files survives swapping the variant (names below $CONF_DIR).
 KEEP_FILES="identity.json state/traffic.json state/bootstrap.json"
 # The options of /etc/config/cloudme-test the init script and the RAM variant read.
@@ -90,6 +97,9 @@ NL='
 tmp=""
 KEEP=""
 KEEP_NEEDED=0
+# When $CONF_DIR is a link: what it says, and the directory it leads to (see look_at_link).
+LINK=""
+LINK_DIR=""
 DL=""
 PM=""
 LOG_MARK=""
@@ -98,14 +108,16 @@ rd=""
 die() { echo "cloudme-test: $*" >&2; exit 1; }
 bad_usage() {
 	echo "cloudme-test: $*" >&2
-	echo "usage: install.sh [--token T] [--mode auto|flash|tmp] [--luci] [--base-url URL] [--extra-ca FILE] [--set OPTION=VALUE]... [--print-arch] [--uninstall]" >&2
+	echo "usage: install.sh [--token T | --token-file FILE] [--mode auto|flash|tmp] [--luci] [--base-url URL] [--extra-ca FILE] [--set OPTION=VALUE]... [--print-arch] [--uninstall]" >&2
 	exit 2
 }
 usage() {
 	cat <<'EOF'
-usage: install.sh [--token T] [--mode auto|flash|tmp] [--luci] [--base-url URL]
-                  [--extra-ca FILE] [--set OPTION=VALUE]... [--print-arch] [--uninstall]
+usage: install.sh [--token T | --token-file FILE] [--mode auto|flash|tmp] [--luci]
+                  [--base-url URL] [--extra-ca FILE] [--set OPTION=VALUE]...
+                  [--print-arch] [--uninstall]
   --token T            one-time install token from the member center
+  --token-file FILE    the token from a file (other users can see the arguments of a command)
   --mode M             auto (default), flash (program in flash) or tmp (program in RAM)
   --luci               also install the LuCI settings page
   --base-url URL       center and download origin (default https://www.cloud.me)
@@ -143,6 +155,13 @@ ignore_signals() {
 
 need_value() { [ $# -ge 2 ] || bad_usage "$1 needs a value"; }
 
+# check_token TOKEN: one word without quotes (it is written between quotes).
+check_token() {
+	case "$1" in
+	*[[:space:]]* | *[[:cntrl:]]* | *\"* | *\'*) bad_usage "the token has characters that are not allowed" ;;
+	esac
+}
+
 # check_set OPTION=VALUE: only the options the agent's init script reads, and a value
 # that is one line. Nothing else is ever handed to uci.
 check_set() {
@@ -154,15 +173,28 @@ check_set() {
 	case "$set_value" in
 	*"$NL"* | *[[:cntrl:]]*) bad_usage "--set $set_name: the value must be one line without control characters" ;;
 	esac
-	if [ "$set_name" = allowed_kinds ]; then
-		case "$set_value" in *[!a-z_,[:space:]]*) bad_usage "--set allowed_kinds: kinds separated by commas, e.g. ping,dns,http" ;; esac
-	fi
+	case "$set_name" in
+	allowed_kinds) case "$set_value" in *[!a-z_,[:space:]]*) bad_usage "--set allowed_kinds: kinds separated by commas, e.g. ping,dns,http" ;; esac ;;
+	token) check_token "$set_value" ;;
+	esac
+}
+
+# read_token_file FILE: the token from the first line of a file. The arguments of a command can be
+# read by every user of the router in the process list, a file of mode 0600 can not.
+read_token_file() {
+	{ [ -f "$1" ] && [ -r "$1" ]; } || bad_usage "--token-file: no such file: $1"
+	case "$(ls -ldL -- "$1" 2>/dev/null)" in
+	???????r*) echo "cloudme-test: warning: every user of this router can read $1; delete it when the installation is done" >&2 ;;
+	esac
+	TOKEN=$(sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' < "$1")
+	[ -n "$TOKEN" ] || bad_usage "--token-file: no token in the first line of $1"
 }
 
 parse_args() {
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--token) need_value "$@"; TOKEN=$2; shift 2 ;;
+		--token-file) need_value "$@"; TOKEN_FILE=$2; shift 2 ;;
 		--mode) need_value "$@"; MODE=$2; shift 2 ;;
 		--luci) LUCI=1; shift ;;
 		--base-url) need_value "$@"; BASE=$2; shift 2 ;;
@@ -183,9 +215,11 @@ parse_args() {
 	esac
 	case "$WAIT_SEC" in "" | *[!0-9]*) WAIT_SEC=180 ;; esac
 	case "$STOP_WAIT_SEC" in "" | *[!0-9]*) STOP_WAIT_SEC=15 ;; esac
-	case "$TOKEN" in
-	*[[:space:]]* | *[[:cntrl:]]* | *\"* | *\'*) bad_usage "the token has characters that are not allowed" ;;
-	esac
+	if [ -n "$TOKEN_FILE" ]; then
+		[ -z "$TOKEN" ] || bad_usage "--token and --token-file: use one of them"
+		read_token_file "$TOKEN_FILE"
+	fi
+	check_token "$TOKEN"
 	if [ -n "$EXTRA_CA" ]; then
 		{ [ -f "$EXTRA_CA" ] && [ -r "$EXTRA_CA" ]; } || bad_usage "--extra-ca: no such file: $EXTRA_CA"
 		grep -q 'BEGIN CERTIFICATE' "$EXTRA_CA" || bad_usage "--extra-ca: no PEM certificate in $EXTRA_CA"
@@ -344,6 +378,59 @@ ours_dir() {
 	[ "${3:-}" = 0 ] || { [ "$only" != root ] && [ "${3:-x}" = "$AGENT_UID" ]; }
 }
 
+# link_target LINK prints the directory that a link of the router's owner (to a disk) leads to.
+# It fails when there is none, and when somebody else could put another one in its place: every
+# directory above it must be root's and writable by nobody else (the init script's conf_ok, without
+# which the agent does not start).
+link_target() {
+	t=$(readlink -f -- "$1") || return 1
+	case "$t" in /?*) ;; *) return 1 ;; esac
+	[ -d "$t" ] || return 1
+	p=${t%/*}
+	while :; do
+		[ -n "$p" ] || p=/
+		ours_dir "$p" root || return 1
+		[ "$p" = / ] && break
+		p=${p%/*}
+	done
+	printf '%s\n' "$t"
+}
+
+# look_at_link: the owner of the router may have made $CONF_DIR a link to a disk. LINK is what the
+# link says then, and LINK_DIR the directory it leads to; it fails when that directory is not there
+# (a disk that is not mounted) or could be changed by others. Called before the packages are
+# removed: their post-remove script deletes the link.
+look_at_link() {
+	LINK=""
+	LINK_DIR=""
+	[ -L "$CONF_DIR" ] || return 0
+	LINK=$(readlink -- "$CONF_DIR") || return 1
+	LINK_DIR=$(link_target "$CONF_DIR") || { LINK_DIR=""; return 1; }
+}
+
+# clear_linked DIR: DIR, which /etc/cloudme-test led to, is a directory of the router's owner, who
+# may keep other files there: only the agent's go, by their names (AGENT_FILES, and what is left
+# of one that was being written: .NAME.tmp*), and state/ when nothing else is in it. DIR itself stays and
+# is given back to root. No process of the agent is left, so nothing changes DIR meanwhile.
+clear_linked() {
+	if ! ours_dir "$1"; then
+		echo "cloudme-test: warning: $1, where /etc/cloudme-test led, is not a directory of root or cloudme-test that only they can write; it was left alone" >&2
+		return 0
+	fi
+	for f in $AGENT_FILES; do
+		d=$1
+		case "$f" in state/*)
+			d=$1/state
+			ours_dir "$d" || continue
+			;;
+		esac
+		rm -f -- "$d/${f##*/}" "$d/.${f##*/}.tmp"* 2>/dev/null || true
+	done
+	if ours_dir "$1/state"; then rmdir -- "$1/state" 2>/dev/null || true; fi
+	chown -h root:root "$1" 2>/dev/null || true
+	return 0
+}
+
 # remove_tree PATH [root]: a link, or anything else that is not a directory, is unlinked (rm -f does
 # not follow it); a directory is removed with what is in it only when ours_dir says so (the
 # agent has been stopped: nothing changes it while rm walks it); any other directory (one that
@@ -361,20 +448,35 @@ remove_tree() {
 	return 0
 }
 
+# drop_feed_key [KEEP]: delete the feed key an earlier run of the installer wrote down in
+# $OPKG_KEYID, unless it is KEEP. opkg accepts every key of its directory for every feed, so a key
+# that this feed no longer uses must not stay there.
+drop_feed_key() {
+	[ -f "$OPKG_KEYID" ] || return 0
+	old_id=$(cat "$OPKG_KEYID")
+	# The fingerprint becomes a file name: 8 bytes in hex, nothing else.
+	case "$old_id" in *[!0-9a-f]*) return 0 ;; esac
+	if [ "${#old_id}" = 16 ] && [ "$old_id" != "${1:-}" ]; then rm -f -- "$OPKG_KEYS/$old_id"; fi
+	return 0
+}
+
 uninstall() {
 	stop_agent || die "cannot make sure that the agent has stopped, so nothing was removed; restart the router and run this again"
 	if [ -x "$INIT" ]; then "$INIT" disable >/dev/null 2>&1 || true; fi
+	look_at_link || echo "cloudme-test: warning: $CONF_DIR is a link to $LINK, which is not there now or could be changed by others; what the agent left there is not removed" >&2
 	for p in "$PKG_LUCI" "$PKG_FLASH" "$PKG_TMP"; do pm_remove "$p" || true; done
 	if [ -f "$OPKG_CONF" ]; then sed -i "/^src\/gz $FEED_NAME /d" "$OPKG_CONF"; fi
 	if [ -f "$APK_LIST" ]; then sed -i '/\/dl\/openwrt\/apk\//d' "$APK_LIST"; fi
 	rm -f -- "$APK_KEY"
-	if [ -f "$OPKG_KEYID" ]; then
-		id=$(cat "$OPKG_KEYID")
-		case "$id" in "" | *[!0-9a-f]*) ;; *) rm -f -- "$OPKG_KEYS/$id" ;; esac
-		rm -f -- "$OPKG_KEYID"
-	fi
+	drop_feed_key
+	rm -f -- "$OPKG_KEYID"
 	lists=$(opkg_lists_dir)
 	rm -f -- "$lists/$FEED_NAME" "$lists/$FEED_NAME.sig"
+	if [ -n "$LINK_DIR" ]; then
+		# also when the installed package was an older one, which only deletes the link
+		clear_linked "$LINK_DIR"
+		echo "cloudme-test: the agent's files were removed from $LINK_DIR, where $CONF_DIR led; the directory itself is yours and stays"
+	fi
 	remove_tree "$CONF_DIR"
 	remove_tree "$RUN_DIR"
 	rm -f -- "$UCI_FILE" "$CA_FILE" "$CA_FILE.new" "$JAIL_CONF" "$JAIL_CONF.new"
@@ -472,6 +574,7 @@ add_feed() {
 		[ "${#id}" = 16 ] || die "invalid feed key fingerprint"
 		mkdir -p "$OPKG_KEYS"
 		cp -- "$tmp/opkg.pub" "$OPKG_KEYS/$id"
+		drop_feed_key "$id"
 		echo "$id" > "$OPKG_KEYID"
 		feed_line "$OPKG_CONF" "/^src\\/gz $FEED_NAME /d" "src/gz $FEED_NAME $DL/openwrt/ipk/$ARCH"
 		opkg_update
@@ -531,13 +634,36 @@ save_agent_files() { # DEST
 	return 0
 }
 
-# save_all DEST: the agent's files and the owner's settings.
+# save_all DEST: the agent's files, the owner's settings and the extra CA they name, which removing
+# a package deletes too.
 save_all() {
 	save_agent_files "$1" || return 1
 	if [ -f "$UCI_FILE" ] && [ ! -L "$UCI_FILE" ]; then
 		(umask 077 && cp -- "$UCI_FILE" "$1/uci") || return 1
 	fi
+	if [ -f "$CA_FILE" ] && [ ! -L "$CA_FILE" ]; then
+		cp -- "$CA_FILE" "$1/extra-ca.pem" || return 1
+	fi
 	return 0
+}
+
+# restore_link makes $CONF_DIR the owner's link again (LINK), when it was one before the swap:
+# removing the package deleted the link, and the post-install script of the next one made a
+# directory in its place, on the flash, in which nothing is yet (the agent has not been
+# started). The directory on the disk is prepared as that script prepares the one it makes. It
+# fails when something is in the way.
+restore_link() {
+	[ -n "$LINK" ] || return 0
+	if [ ! -L "$CONF_DIR" ]; then
+		rmdir -- "$CONF_DIR/state" 2>/dev/null || true
+		rmdir -- "$CONF_DIR" 2>/dev/null || true
+		if [ -e "$CONF_DIR" ] || ! ln -s -- "$LINK" "$CONF_DIR"; then
+			echo "cloudme-test: warning: could not make $CONF_DIR a link to $LINK again" >&2
+			return 1
+		fi
+	fi
+	if [ ! -d "$LINK_DIR/state" ]; then (umask 077 && mkdir -- "$LINK_DIR/state") || return 1; fi
+	{ chown -h "$AGENT_USER:$AGENT_USER" "$LINK_DIR/state" && chown -h "$AGENT_USER:$AGENT_USER" "$LINK_DIR" && chmod 0700 "$LINK_DIR"; } || return 1
 }
 
 # restore_agent_files SRC puts them back into the fresh /etc/cloudme-test of the package
@@ -571,16 +697,28 @@ restore_agent_files() {
 	return "$restored"
 }
 
-# restore_saved puts the whole saved copy back (agent files and settings); it fails when
-# some part could not be put back.
+# put_ca FILE makes FILE the extra CA of the agent: root's, readable for everybody, renamed into place.
+put_ca() {
+	if cp -- "$1" "$CA_FILE.new" && chmod 0644 "$CA_FILE.new" && mv -f -- "$CA_FILE.new" "$CA_FILE"; then return 0; fi
+	rm -f -- "$CA_FILE.new"
+	return 1
+}
+
+# restore_saved puts the whole saved copy back (agent files and settings), behind the owner's
+# link when there was one; it fails when some part could not be put back.
 restore_saved() {
 	restored_all=0
+	restore_link || restored_all=1
 	restore_agent_files "$KEEP" || restored_all=1
 	if [ -f "$KEEP/uci" ]; then
 		if ! cp -- "$KEEP/uci" "$UCI_FILE"; then
 			echo "cloudme-test: warning: could not restore $UCI_FILE" >&2
 			restored_all=1
 		fi
+	fi
+	if [ -f "$KEEP/extra-ca.pem" ] && ! put_ca "$KEEP/extra-ca.pem"; then
+		echo "cloudme-test: warning: could not restore $CA_FILE" >&2
+		restored_all=1
 	fi
 	return "$restored_all"
 }
@@ -602,6 +740,9 @@ keep_notice() {
 	echo "cloudme-test:   $INIT stop" >&2
 	echo "cloudme-test:   ps w | grep '[c]loudme-test-agent'" >&2
 	echo "cloudme-test: then put the files back (each one is removed first, so that nothing the agent left in its place is followed) and start the agent:" >&2
+	if [ -n "$LINK" ] && [ ! -L "$CONF_DIR" ]; then
+		echo "cloudme-test:   rm -rf $CONF_DIR && ln -s '$(printf '%s' "$LINK" | sed "s/'/'\\\\''/g")' $CONF_DIR && mkdir -p $CONF_DIR/state && chown -h $AGENT_USER:$AGENT_USER $CONF_DIR/state" >&2 # allowed: printed, not run
+	fi
 	for f in $KEEP_FILES; do
 		if [ -f "$KEEP/$f" ]; then
 			guard=""
@@ -610,6 +751,7 @@ keep_notice() {
 		fi
 	done
 	if [ -f "$KEEP/uci" ]; then echo "cloudme-test:   cp $KEEP/uci $UCI_FILE" >&2; fi
+	if [ -f "$KEEP/extra-ca.pem" ]; then echo "cloudme-test:   cp $KEEP/extra-ca.pem $CA_FILE" >&2; fi
 	echo "cloudme-test:   $INIT start" >&2
 	echo "cloudme-test: the copy is in RAM and is gone after a reboot; --uninstall deletes it." >&2
 	return 0
@@ -647,6 +789,7 @@ put_back() {
 # removal and the restore). When NEW can not be installed, OLD is put back and started again.
 swap_variants() {
 	echo "cloudme-test: replacing $2 by $1"
+	look_at_link || die "$CONF_DIR is a link to $LINK, which is not there (a disk that is not mounted?) or lies below a directory that others can write; put that right first. Nothing was changed"
 	KEEP=$(mktemp -d "$KEEP_PREFIX.XXXXXX") || die "cannot make a directory for the saved copy; nothing was changed"
 	stop_agent || die "cannot make sure that the agent has stopped, so nothing was changed; restart the router and run this installer again"
 	ignore_signals
@@ -661,6 +804,9 @@ swap_variants() {
 		put_back "$2"
 		die "removing $2 failed"
 	fi
+	# What the agent has behind the owner's link goes as what it has in a directory of its own
+	# does; the post-remove script of an older package only deletes the link.
+	if [ -n "$LINK_DIR" ]; then clear_linked "$LINK_DIR"; fi
 	if ! pm_install "$1"; then
 		echo "cloudme-test: installing $1 failed; putting $2 back" >&2
 		put_back "$2"
@@ -680,8 +826,19 @@ install_packages() {
 	if [ "$LUCI" = 1 ]; then pm_install "$PKG_LUCI" || die "installing the LuCI page failed"; fi
 }
 
+# set_token TOKEN: uci reads it from its standard input. As an argument every user of the router
+# could read it in the process list. check_token let through nothing that ends the quotes.
+set_token() {
+	printf "set cloudme-test.main.token='%s'\n" "$1" | uci -q batch || true
+	[ "$(uci -q get cloudme-test.main.token)" = "$1" ] || die "cannot write the install token to $UCI_FILE"
+}
+
 # set_option OPTION VALUE: allowed_kinds is a list option, the others are plain ones.
 set_option() {
+	if [ "$1" = token ]; then
+		set_token "$2"
+		return 0
+	fi
 	if [ "$1" = allowed_kinds ]; then
 		uci -q delete cloudme-test.main.allowed_kinds || true
 		# shellcheck disable=SC2046 # check_set only lets lower case words, commas and blanks through
@@ -707,17 +864,14 @@ write_config() {
 	[ -f "$UCI_FILE" ] || (umask 077 && : > "$UCI_FILE")
 	uci set cloudme-test.main=agent
 	uci set cloudme-test.main.enabled=1
-	if [ -n "$TOKEN" ]; then uci set "cloudme-test.main.token=$TOKEN"; fi
+	if [ -n "$TOKEN" ]; then set_token "$TOKEN"; fi
 	if [ "$BASE" != "$DEFAULT_BASE" ]; then
 		uci set "cloudme-test.main.center=$BASE"
 		uci set "cloudme-test.main.fallback_url=wss://${BASE#https://}/v1/ws"
 		uci set "cloudme-test.main.dl_base=$DL"
 	fi
 	if [ -n "$EXTRA_CA" ]; then
-		if ! { cp -- "$EXTRA_CA" "$CA_FILE.new" && chmod 0644 "$CA_FILE.new" && mv -f -- "$CA_FILE.new" "$CA_FILE"; }; then
-			rm -f -- "$CA_FILE.new"
-			die "cannot install the extra CA certificate"
-		fi
+		put_ca "$EXTRA_CA" || die "cannot install the extra CA certificate"
 		uci set "cloudme-test.main.extra_ca=$CA_FILE"
 	fi
 	apply_sets
@@ -882,12 +1036,19 @@ read_status() {
 	head -c 16384 "$tmp/status.json"
 }
 
-# forget_token removes the install token from the settings (it is single-use).
+# forget_token removes the install token (it is single-use) from the settings and from the init
+# script's copy for the running agent. That copy is changed in place, without a new file: the
+# jail holds the file itself, and would keep the old one with the token.
 forget_token() {
 	if [ -n "$(uci -q get cloudme-test.main.token)" ]; then
 		uci -q delete cloudme-test.main.token || true
 		uci commit cloudme-test
 	fi
+	{ [ -f "$JAIL_CONF" ] && [ ! -L "$JAIL_CONF" ] && grep -q '^CMT_TOKEN=' "$JAIL_CONF"; } || return 0
+	others=$(grep -v '^CMT_TOKEN=' "$JAIL_CONF") || others=""
+	printf '%s' "${others:+$others$NL}" > "$JAIL_CONF" ||
+		echo "cloudme-test: warning: could not remove the install token from $JAIL_CONF" >&2
+	return 0
 }
 
 wait_connected() {
@@ -923,7 +1084,7 @@ wait_connected() {
 	done
 	echo "cloudme-test: installed, but the agent has not connected yet (last state: ${phase:-unknown}); it keeps trying." >&2
 	echo "cloudme-test: the install token is still stored in $UCI_FILE. When the agent has connected, run this installer again without --token," >&2
-	echo "cloudme-test: or remove it with: uci delete cloudme-test.main.token; uci commit cloudme-test. See also: logread -e cloudme-test" >&2
+	echo "cloudme-test: or remove it with: uci delete cloudme-test.main.token; uci commit cloudme-test; $INIT reload. See also: logread -e cloudme-test" >&2
 	return 0
 }
 

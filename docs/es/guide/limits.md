@@ -1,12 +1,20 @@
+---
+aside: false
+pageClass: cmt-wide
+---
 # Reglas de uso y planes
 
 **Puntos** = número de nodos × peso del tipo de prueba. En las pruebas por lotes, el resultado se multiplica por el número de destinos. La página muestra el número de nodos y el costo antes de que inicies la prueba.
-Por ejemplo, una prueba de DNS cifrado (DoH o DoT) tiene un peso de 2 y cuesta 100 puntos con 50 nodos. Un lote de 3 resolvedores con 50
+Por ejemplo, una prueba de DNS cifrado (DoH, DoT o DoQ) tiene un peso de 2 y cuesta 100 puntos con 50 nodos. Un lote de 3 resolvedores con 50
 nodos cuesta 300 puntos.
+
+## Cuota {#quota}
 
 Hay una cuota para la ventana de **5 horas** y otra para la ventana de **7 días**. Si se agota cualquiera de las dos cuotas, se pasa a usar créditos para pruebas (quienes aportan nodos
 los obtienen, como se explica en las [reglas y recompensas](../nodes/rules)). El sitio web muestra cuántos puntos quedan en cada ventana y cuándo se restablece la cuota correspondiente. Cada respuesta de la API
 incluye `X-Quota-5h-Remaining`, `X-Quota-5h-Reset`, `X-Quota-7d-Remaining` y `X-Quota-7d-Reset`.
+
+## Límites de cada plan {#plans}
 
 Los valores iniciales de la tabla pueden cambiar. `GET /api/v1/usage` devuelve los que se te aplican: tus límites (`limits`) y los puntos que
 cuesta cada tipo de prueba por nodo y destino (`points`).

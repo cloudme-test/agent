@@ -16,7 +16,7 @@ hero:
       link: ./nodes/install
 features:
   - title: Vários tipos de teste
-    details: HTTP, Ping, TCPing, Ping contínuo, DNS, DNS criptografado (DoH, DoT), traceroute, MTR, CDN, verificação de sequestro, prontidão para IPv6, comparação de resolvedores e verificação de TLS.
+    details: HTTP, Ping, TCPing, Ping contínuo, DNS, DNS criptografado (DoH, DoT, DoQ), traceroute, MTR, CDN, verificação de sequestro, prontidão para IPv6, comparação de resolvedores e verificação de TLS.
   - title: Os endereços dos nós permanecem privados
     details: O site, a API aberta e os links compartilhados nunca exibem os endereços IP dos nós.
   - title: API aberta

@@ -50,6 +50,7 @@ fail() {
 tokens=()
 for i in "${!arches[@]}"; do tokens+=(-token "tok$i=nSmoke$i"); done
 # Ephemeral ports: the center prints where it listens when it is ready.
+: >"$work/center.log" # there before serve is: it is read at once below
 "$fc" serve -listen 127.0.0.1:0 -public-host 127.0.0.1 -control 127.0.0.1:0 \
   -ca-out "$work/ca.pem" -dl "$dist/dl" -heartbeat 1 "${tokens[@]}" 2>"$work/center.log" &
 center_pid=$!

@@ -6,7 +6,7 @@ The website and the open API share the same endpoints under `/api/v1`; see the [
 
 - Create keys in My account under "API keys", at most 5 per account. A key is shown in full only once;
   the server stores a hash.
-- Permissions: read only, run tests, manage monitors, manage nodes. A key can be bound to an IP allowlist.
+- Permissions: read only, run tests, manage monitors and notification channels, manage nodes. A key can be bound to an IP allowlist.
 - Send it with every request:
 
 ```http
@@ -70,8 +70,8 @@ carries that carrier) and mainland nodes of other networks.
 
 ## Encrypted DNS tests
 
-`kind` `doh` (DNS over HTTPS) or `dot` (DNS over TLS) queries a resolver; the [tools guide](../guide/tools#encrypted-dns)
-explains what is measured and the verdicts. The target is the resolver: a DoH `https://` URL, or a DoT `host[:port]`
+`kind` `doh` (DNS over HTTPS), `dot` (DNS over TLS) or `doq` (DNS over QUIC) queries a resolver; the [tools guide](../guide/tools#encrypted-dns)
+explains what is measured and the verdicts. The target is the resolver: a DoH `https://` URL, or for DoT and DoQ `host[:port]`
 (port 853 by default). A batch test takes several resolvers, a compare test two.
 
 ```json
@@ -83,14 +83,14 @@ explains what is measured and the verdicts. The target is the resolver: a DoH `h
 - `params` (the agent protocol schemas `params-doh.json` and `params-dot.json`): `name`, `type` (default `A`; also
   `HTTPS`, `SVCB`, `DS`, `DNSKEY`), `count` 1–5 (default 2), `do`, `cd`, `nsid`, `padding` (all off by default),
   `timeout_ms` 1000–15000 (default 10000); for `doh` also `method` (`post`, the default, `get` or `json`),
-  `http_version` (`auto`, `1.1`, `2` or `3`; `3` only on nodes with HTTP/3) and `resolve_ip`; for `dot` `tls_name`.
+  `http_version` (`auto`, `1.1`, `2` or `3`; `3` only on nodes with HTTP/3) and `resolve_ip`; for `dot` and `doq` `tls_name`.
 - `"recursion": true` turns on full recursion (no cache): each node asks a one-time name instead of `name`. The
   center decides it and the nodes never see the flag; a server that does not offer the mode answers
   `invalid_request` with `details.reason` `recursion_unavailable` (`GET /api/v1/encdns/resolvers` says whether it is
   offered). Monitors cannot use it.
 - `name` goes through the same target rules as a DNS test's target, opt-outs of site owners included.
 - A private resolver runs on official nodes only, and the test summary then has `official_only: true`: a DoH URL with
-  an account ID or a token in its path, or with extra query parameters, and a DoH or DoT host (or `tls_name`) under a
+  an account ID or a token in its path, or with extra query parameters, and a DoH, DoT or DoQ host (or `tls_name`) under a
   resolver service's per-account domain or whose first label looks like a token (16 or more hex digits, a UUID, or 20
   or more letters and digits mixed).
 - Results: `result` follows `result-doh.json` / `result-dot.json`; the latency of the test is `timing.cold_ms`, the
@@ -177,6 +177,8 @@ on new nodes, described in the node rules; at that limit the answer is 409 `node
 
 Errors carry `code`, `message_key` and `details`; the website shows the text in your language, programs should use `code`.
 
+`busy` (503): a page of a list took too long to read and was ended. Try again after `details.retry_after_sec` seconds, also sent as `Retry-After`, or ask for a shorter time span.
+
 `invalid_request` names the input in `details.field`. A query parameter is `query.<name>` when the schema check or a time parameter's range refuses it (`query.limit`, `query.from`), and its bare name when the server's own check refuses a cursor or another filter (`cursor`); a path parameter likewise `path.<name>` or its bare name. When a request is refused because two time parameters are in the wrong order, it names the later one (a monitor's chart with `from` not before `to`: `query.to`). A field of the request body is its path in the body without a `body.` prefix (`expires_at`, `selection.node_ids`, `targets[0]`), and `body` is the body as a whole. Times, in parameters and in bodies, run from `0001-01-01T00:00:00Z` to `9999-12-31T23:59:59Z` (since v1.5; outside that, `invalid_request` naming the field).
 
 ## Busy nodes
@@ -199,8 +201,8 @@ A node runs at most 16 tasks at once (a router 4; the host may set less).
 ## Changes
 
 Encrypted DNS (additive; see [Encrypted DNS tests](#encrypted-dns-tests)):
-- `POST /api/v1/tests` and monitors accept the kinds `doh` and `dot`; `TestSummary.kind` and `NodeResult.kind` can be
-  `doh` or `dot`.
+- `POST /api/v1/tests` and monitors accept the kinds `doh`, `dot` and, since v1.3, `doq`; `TestSummary.kind` and
+  `NodeResult.kind` can be `doh`, `dot` or `doq`.
 - `NodeResult.verdict` adds `blocked`, `intercepted`, `filtered` and `inconsistent` (it was set for hijacking checks
   only), with reason codes in `reasons`; `NodeResult` adds `answer_digest` and `egress`; `TestDetail` adds `encdns`.
 - `NodeResult.error_reason` adds `dns_malformed`, `doh_status` and `doh_not_dns`.
@@ -210,7 +212,7 @@ English became the default language of the site and of the API:
 - `GET /api/v1/tests/{id}/export`: the `lang` parameter (language of node names in CSV) defaults to `en`; it was
   `zh-CN`. Pass `lang=zh-CN` for the earlier output.
 - `POST /api/v1/auth/register` and `POST /api/v1/auth/oauth/google/start`: `locale` defaults to `en`; it was `zh-CN`.
-- Language fields accept `en`, `zh-CN` and `zh-TW`, written exactly so.
+- Language fields accept `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `ru` and `pt-BR`, written exactly so.
 
 Node selection by continent:
 - `continent:AS` now includes mainland China, Hong Kong, Macau and Taiwan, so a script that sends it also gets nodes

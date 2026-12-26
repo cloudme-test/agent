@@ -331,6 +331,21 @@ func TestHTTP3Reasons(t *testing.T) {
 	})
 }
 
+// TestHTTP3ReceiveWindows: over QUIC the windows end where HTTP/2's do, and what a
+// server may send before anything is read is no more than the library's default.
+func TestHTTP3ReceiveWindows(t *testing.T) {
+	for method, want := range map[string]struct{ first, firstConn, most uint64 }{
+		"GET":  {512 << 10, 768 << 10, proto.MaxBodyBytes + 64<<10},
+		"HEAD": {128 << 10, 128 << 10, 128 << 10},
+	} {
+		c := quicConfig(method)
+		if c.InitialStreamReceiveWindow != want.first || c.InitialConnectionReceiveWindow != want.firstConn ||
+			c.MaxStreamReceiveWindow != want.most || c.MaxConnectionReceiveWindow != want.most || c.MaxIncomingStreams != -1 {
+			t.Errorf("%s: %+v", method, c)
+		}
+	}
+}
+
 // TestH3BodyClosesOnce: the transport and the socket go down with the body,
 // exactly once, however often Close is called.
 func TestH3BodyClosesOnce(t *testing.T) {

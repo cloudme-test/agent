@@ -145,7 +145,7 @@ func (s *session) dialQUIC(ctx context.Context, env Env, ap netip.AddrPort, cfg 
 	return conn, pc, nil
 }
 
-// exchangeDoQ sends one query for q on a new stream of c and reads the
+// exchangeDoQ opens a new stream of c, sends one query for q on it and reads the
 // framed answer, all before until (zero: no deadline of its own; ctx still
 // bounds it). Transport errors are marked with the DNS phase, so Explain
 // reports dns_timeout; a stream the server reset is conn_reset, a connection
@@ -155,7 +155,13 @@ func exchangeDoQ(ctx context.Context, c *quic.Conn, q proto.EncQuery, until time
 	if err != nil {
 		return nil, err
 	}
-	st, err := c.OpenStreamSync(ctx)
+	open := ctx // a server can hold back the leave to open a stream for as long as it likes
+	if !until.IsZero() {
+		var cancel context.CancelFunc
+		open, cancel = context.WithDeadline(ctx, until)
+		defer cancel()
+	}
+	st, err := c.OpenStreamSync(open)
 	if err != nil {
 		return nil, doqError(err)
 	}

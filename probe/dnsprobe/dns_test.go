@@ -48,6 +48,7 @@ type fakeDNS struct {
 // another process, so it retries with a new port (fixed ports fail at once).
 func startDNS(t *testing.T, addr string, h dns.HandlerFunc) *fakeDNS {
 	t.Helper()
+	netguardtest.NeedLoopback(t, netip.MustParseAddrPort(addr).Addr().String())
 	pc, ln, ap := listenUDPTCP(t, addr)
 	f := &fakeDNS{addr: ap}
 	wrapped := dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
@@ -277,6 +278,9 @@ func TestSystemResolverAnswersAreChecked(t *testing.T) {
 		{"A", []string{"SVCB 1 printer.local."}},
 		{"PTR", []string{"PTR nas.lan."}},
 		{"PTR", []string{"PTR nas."}}, // a single label: a name only the LAN knows
+		{"SOA", []string{"SOA dc01.corp. hostmaster.example.com. 7 900 600 86400 3600"}},
+		{"SOA", []string{"SOA ns1.example.com. admin.corp. 7 900 600 86400 3600"}},
+		{"SOA", []string{"SOA nas. . 7 900 600 86400 3600"}},
 	} {
 		res, err := query(e, c.typ, c.set...)
 		if err != nil || res == nil {
@@ -307,6 +311,8 @@ func TestSystemResolverAnswersAreChecked(t *testing.T) {
 		{"A", []string{"HTTPS 1 . alpn=h2 ipv4hint=93.184.215.14"}},
 		{"CNAME", []string{"CNAME edge.example.net."}},
 		{"PTR", []string{"PTR dns.google."}},
+		{"SOA", []string{"SOA ns1.example.com. hostmaster.example.com. 7 900 600 86400 3600"}},
+		{"SOA", []string{"SOA . . 7 900 600 86400 3600"}},
 	} {
 		if res, err := query(e, c.typ, c.set...); err != nil || res.AnswersBlocked || len(res.Answers) != len(c.set) {
 			t.Errorf("%v: %+v, %v; want the answer shown", c.set, res, err)

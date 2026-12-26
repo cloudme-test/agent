@@ -370,6 +370,7 @@ func (s *scenario) steps() []step {
 		{"package upgrade", s.stepPackageUpgrade},
 		{"uninstall", s.uninstall},
 		{"tmp mode", s.stepTmpMode},
+		{"tmp mode: going back after a reboot", s.stepBackAfterReboot},
 		{"final uninstall", s.uninstall},
 	}
 }
@@ -613,10 +614,17 @@ func (s *scenario) stepJail(program string) error {
 			return err
 		}
 		// A ujail without -e (OpenWrt 21.02) gets the settings as a file of root's in RAM that
-		// only the agent's group can read; any other ujail gets none.
-		if err := s.check("the settings file is there exactly when ujail drops the environment", jailConfCond("running")); err != nil {
+		// only the agent's group can read; with any other ujail that file only ever has the token.
+		if err := s.check("the settings file has settings exactly when ujail drops the environment", jailConfCond("running")); err != nil {
 			return err
 		}
+	}
+	// The agent has registered, so the token is used. procd shows the environment of a service to
+	// every LuCI user, and the jail holds the file it was started with, also when another one takes its place.
+	if err := s.check("the used install token is not in procd's list of services, in the settings file or in the jail's",
+		`l=$(ubus call service list '{"name":"cloudme-test"}') && echo "$l" | grep -q cloudme-test-agent && ! echo "$l" | grep -q CMT_TOKEN && `+
+			`p=$(agent_pid) && ! grep -qs '^CMT_TOKEN=' /var/run/cloudme-test-jail.conf /proc/$p/root/var/run/cloudme-test-jail.conf`); err != nil {
+		return err
 	}
 	if err := s.check("the jail shows the agent /etc/passwd but not /etc/shadow or the settings",
 		`p=$(agent_pid) && [ -e /proc/$p/root/etc/passwd ] && [ ! -e /proc/$p/root/etc/shadow ] && [ ! -e /proc/$p/root/etc/config/cloudme-test ]`); err != nil {
@@ -659,13 +667,14 @@ func checkProcStatus(out, program string) error {
 	return nil
 }
 
-// jailConfCond holds when the settings file for a ujail that drops the environment is there
-// exactly when this ujail drops it (want "running"), or is not there at all (want "stopped").
+// jailConfCond holds when the settings file for a ujail that drops the environment has settings
+// exactly when this ujail drops it (want "running"; with another ujail it can be there, empty,
+// after the installer has taken the used token out of it), or is not there at all (want "stopped").
 func jailConfCond(want string) string {
 	if want == "stopped" {
 		return `[ ! -e /var/run/cloudme-test-jail.conf ]`
 	}
-	return `if grep -q 'import environment variable' /sbin/ujail; then [ ! -e /var/run/cloudme-test-jail.conf ]; ` +
+	return `if grep -q 'import environment variable' /sbin/ujail; then [ ! -s /var/run/cloudme-test-jail.conf ]; ` +
 		`else ls -ln /var/run/cloudme-test-jail.conf | grep -qE '^-rw-r----- +1 +0 +377 '; fi`
 }
 
@@ -992,15 +1001,39 @@ func (s *scenario) stepTmpMode() error {
 	}
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		if _, code, _ := s.vm.Con.Run("grep -qx VERSION="+s.o.t2+" /etc/cloudme-test/pin", time.Minute); code == 0 {
+		if _, code, _ := s.vm.Con.Run("grep -qx VERSION="+s.o.t2+" /etc/cloudme-test/pin && grep -qx FROM="+s.o.t1+" /etc/cloudme-test/pin.back", time.Minute); code == 0 {
 			break
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("pin file not updated to %s", s.o.t2)
+			return fmt.Errorf("pin file not updated to %s, or no record of where it came from", s.o.t2)
 		}
 		time.Sleep(2 * time.Second)
 	}
-	return s.simulateReboot(after)
+	return s.simulateReboot(after, s.o.t2)
+}
+
+// stepBackAfterReboot takes the upgrade version back when the reboot has emptied RAM: the
+// first version is not on the router any more, and the stable manifest names the version that
+// is taken back. The agent fetches the first version again, and the next boot stays with it.
+func (s *scenario) stepBackAfterReboot() error {
+	if err := s.check("RAM has no copy of the first version", "! ls /tmp/cloudme-test/bin 2>/dev/null | grep -qF "+s.o.t1); err != nil {
+		return err
+	}
+	if err := s.k.PublishStable(s.o.t2); err != nil {
+		return err
+	}
+	if _, err := s.k.RollbackTo("nOwrtT1", s.binFile(s.o.t1), proto.PlatformOpenWrt, s.tg.Arch); err != nil {
+		return err
+	}
+	after, err := s.wait(fakectl.WaitQuery{Node: "nOwrtT1", Version: s.o.t1, UpgradeReason: "requested"}, 10*time.Minute)
+	if err != nil {
+		return fmt.Errorf("the agent did not go back to %s: %w\n%s", s.o.t1, err, jailHint)
+	}
+	if err := s.check("the pin names the first version, the record the one taken back", "grep -qx VERSION="+s.o.t1+
+		" /etc/cloudme-test/pin && grep -qx TAKEN="+s.o.t2+" /etc/cloudme-test/pin.back"); err != nil {
+		return err
+	}
+	return s.simulateReboot(after, s.o.t1)
 }
 
 // failedDownloadAfter is a condition that holds when the system log has a line of the
@@ -1013,8 +1046,8 @@ func failedDownloadAfter(mark string) string {
 // is empty, the service starts. The first fetch fails (the host refuses the
 // connection), so the service starts its fetcher, which retries by itself and then
 // starts the agent through the init script; the program it downloads is the one the
-// pin file names, the upgrade version.
-func (s *scenario) simulateReboot(after fakectl.SessionInfo) error {
+// pin file names, ver.
+func (s *scenario) simulateReboot(after fakectl.SessionInfo, ver string) error {
 	if _, err := s.sh("/etc/init.d/cloudme-test stop", 2*time.Minute); err != nil {
 		return err
 	}
@@ -1048,10 +1081,10 @@ func (s *scenario) simulateReboot(after fakectl.SessionInfo) error {
 		return err
 	}
 	unblocked = true
-	if _, err := s.waitNewSession("nOwrtT1", after.SeenUnixMs, fakectl.WaitQuery{Node: "nOwrtT1", Version: s.o.t2}, 10*time.Minute); err != nil {
-		return fmt.Errorf("the fetcher did not bring the agent back as %s: %w", s.o.t2, err)
+	if _, err := s.waitNewSession("nOwrtT1", after.SeenUnixMs, fakectl.WaitQuery{Node: "nOwrtT1", Version: ver}, 10*time.Minute); err != nil {
+		return fmt.Errorf("the fetcher did not bring the agent back as %s: %w", ver, err)
 	}
-	data, err := os.ReadFile(filepath.Join(s.o.dist, "dl", s.binFile(s.o.t2)))
+	data, err := os.ReadFile(filepath.Join(s.o.dist, "dl", s.binFile(ver)))
 	if err != nil {
 		return err
 	}
@@ -1061,7 +1094,7 @@ func (s *scenario) simulateReboot(after fakectl.SessionInfo) error {
 		return err
 	}
 	if !strings.HasPrefix(out, hex.EncodeToString(sum[:])) {
-		return fmt.Errorf("RAM binary is not %s: %s", s.o.t2, out)
+		return fmt.Errorf("RAM binary is not %s: %s", ver, out)
 	}
 	if err := s.check("the first fetch failed and the fetcher tried again", failedDownloadAfter(mark)); err != nil {
 		return err

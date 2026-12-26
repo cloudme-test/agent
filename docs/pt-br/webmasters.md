@@ -22,17 +22,22 @@ rastreiam páginas por conta própria. Os testes HTTP usam apenas GET ou HEAD, s
 da resposta, nunca enviam formulários e não retornam o conteúdo das páginas.
 
 Em uma **verificação de API**, um membro pode enviar uma requisição própria, apenas a partir dos nossos nós oficiais. A um domínio que ele não verificou,
-só pode enviar GET, HEAD ou OPTIONS sem corpo. Do texto da resposta, só são retornados os valores dos campos JSON que o membro verifica, com no máximo 256 bytes cada.
+só pode enviar GET, HEAD ou OPTIONS sem corpo. Nesse caso, do texto da resposta, só são retornados os valores dos campos JSON que o membro verifica, com no máximo 256 bytes cada.
+De um domínio que o membro verificou, também são retornados, se ele pedir, os primeiros 4 KB do texto de cada resposta; eles ficam guardados por 7 dias e só esse membro pode vê-los.
 POST, PUT, PATCH e DELETE só vão para um domínio que o membro verificou, com um registro TXT em `_cloudme-test-verify.<domínio>` ou um arquivo
 em `/.well-known/cloudme-test-verify.txt`, e só por HTTPS. O User-Agent dessas requisições é sempre o nosso, sem alterações, e elas levam o cabeçalho
-`X-CloudMe-Test` com um ID do teste. Uma solicitação de exclusão (opt-out) dos testes para um domínio também abrange as verificações de API, mesmo que um membro tenha verificado o domínio.
+`X-CloudMe-Test`, cujo valor é o mesmo em todas as requisições de um teste: se você nos escrever, informe-o e poderemos encontrar o teste. Uma solicitação de exclusão (opt-out) dos testes para um domínio também abrange as verificações de API, mesmo que um membro tenha verificado o domínio.
 <!-- api-check: end -->
+
+<!-- assistants: on -->
+**Assistentes de IA**: um membro também pode deixar que um assistente de IA inicie testes. Eles são iguais aos demais testes, seguem os mesmos limites, e um pedido de exclusão também vale para eles.
+<!-- assistants: end -->
 
 Os testes de DNS criptografado consultam um **resolvedor DNS** indicado pelo usuário, como faria qualquer cliente DNS. Via HTTPS (DoH), cada consulta
 inclui o mesmo User-Agent, seja em um `POST` com `application/dns-message`, em um `GET` com `?dns=` ou, para resolvedores com
 API JSON, em um `GET` com `?name=` e `?type=`. Cada teste envia no máximo 5 consultas em uma única conexão e nunca segue
-redirecionamentos. Assim como Ping, TCPing e traceroute, o DNS sobre TLS (DoT, na porta 853, a menos que o usuário indique outra)
-não envia User-Agent.
+redirecionamentos. Assim como Ping, TCPing e traceroute, o DNS sobre TLS (DoT, por TCP) e o DNS sobre QUIC (DoQ, por UDP), na porta 853,
+a menos que o usuário indique outra, não enviam User-Agent.
 
 Cada **verificação de TLS** faz no máximo seis handshakes TLS com o servidor (um que oferece as versões TLS 1.0 a 1.3, seguido de um para cada
 outra versão) e não envia dados pelas conexões estabelecidas nesses handshakes. Sem STARTTLS, a verificação também envia uma solicitação
@@ -51,8 +56,8 @@ exclusão (opt-out) dos testes para um domínio também abrange essas verificaç
 
 - **Para solicitar a exclusão (opt-out) dos testes**, comprove que o domínio é seu com um registro TXT no DNS chamado `_cloudme-test.<your domain>` ou com um arquivo em
   `/.well-known/cloudme-test.txt`. Em seguida, envie a solicitação em [Solicitar exclusão (opt-out)](https://www.cloud.me/pt-br/optout). Após a aprovação, o domínio pode ser excluído por completo
-  ou ter a frequência dos testes limitada. Para resolvedores, isso também abrange DoT, que não envia User-Agent. A solicitação se aplica aos
-  testes de DNS criptografado quando a URL de DoH ou o host de DoT está nesse domínio. Ela também abrange os nomes consultados nos testes. Um
+  ou ter a frequência dos testes limitada. Para resolvedores, isso também abrange DoT e DoQ, que não enviam User-Agent. A solicitação se aplica aos
+  testes de DNS criptografado quando a URL de DoH ou o host de DoT ou DoQ está nesse domínio. Ela também abrange os nomes consultados nos testes. Um
   teste de DNS criptografado não pode consultar nomes sob um domínio excluído.
 
 ## Nossos limites {#our-own-limits}

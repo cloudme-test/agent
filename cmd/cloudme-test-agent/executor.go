@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"go.cloud.me/test-agent/probe"
 	"go.cloud.me/test-agent/probe/caps"
@@ -19,11 +20,12 @@ type measurement struct {
 	runner  tasks.Runner
 	traffic func(proto.Task, proto.Result) int64
 	caps    []proto.Capability
+	watch   *caps.Watch
 }
 
-// newMeasurement detects the host capabilities once (caps.Detect) and builds
-// the probe executor with the same list, so hello and the executor's own
-// capability check always agree. Traffic is estimated with
+// newMeasurement detects the host capabilities (caps.Watch) and builds the probe
+// executor with the same list, so hello and the executor's own capability check
+// always agree; recheck keeps them so. Traffic is estimated with
 // probe.EstimateBytes.
 //
 // caps.Detect probes the network (a TCP connect to root servers' port 53 for
@@ -33,21 +35,38 @@ type measurement struct {
 // droid is the phone's setup on the android platform (nil elsewhere): see
 // androidProbeOptions.
 func newMeasurement(ctx context.Context, p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime) measurement {
-	c := caps.Detect(ctx, caps.Options{})
-	log.Info("capabilities", "caps", c)
-	return measurementFor(c, androidProbeOptions(droid))
+	w := caps.NewWatch(ctx, caps.Options{}, androidNetID(droid))
+	log.Info("capabilities", "caps", w.List())
+	m := measurementFor(w.List(), androidProbeOptions(droid))
+	m.watch = w
+	return m
 }
 
-// setupMeasurement returns the agent.Config.Setup of the real program: the
-// agent calls it once, after the router clock wait and before registering,
-// because a router starts before its network is up and the capabilities must
-// be detected when it is. ctx is the agent's: a signal cuts the detection
-// short.
-func setupMeasurement(p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime) func(context.Context) (tasks.Runner, func(proto.Task, proto.Result) int64, []proto.Capability) {
-	return func(ctx context.Context) (tasks.Runner, func(proto.Task, proto.Result) int64, []proto.Capability) {
-		m := newMeasurement(ctx, p, s, log, droid)
+// setupMeasurement returns the agent.Config.Setup and Recheck of the real
+// program. The agent calls setup once, after the router clock wait and before
+// registering, because a router starts before its network is up and the
+// capabilities must be detected when it is. ctx is the agent's: a signal cuts the
+// detection short. It calls recheck every little while after that: the network may
+// come up later, or change.
+func setupMeasurement(p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime) (setup func(context.Context) (tasks.Runner, func(proto.Task, proto.Result) int64, []proto.Capability),
+	recheck func(context.Context) []proto.Capability) {
+	var m measurement
+	setup = func(ctx context.Context) (tasks.Runner, func(proto.Task, proto.Result) int64, []proto.Capability) {
+		m = newMeasurement(ctx, p, s, log, droid)
 		return m.runner, m.traffic, m.caps
 	}
+	return setup, func(ctx context.Context) []proto.Capability { return m.recheck(ctx) }
+}
+
+// recheck looks again at what the host can do, tells the executor and returns the
+// list for the next hello.
+func (m *measurement) recheck(ctx context.Context) []proto.Capability {
+	list := m.watch.Look(ctx)
+	if !slices.Equal(list, m.caps) {
+		m.runner.(runnerAdapter).r.(*probe.Executor).SetCaps(list)
+		m.caps = list
+	}
+	return list
 }
 
 // measurementFor builds the executor for the capability list c and the

@@ -3,7 +3,7 @@
 O Cloud.me Test testa uma URL, um domínio ou um IP simultaneamente a partir de nós em vários locais e exibe os resultados em tempo real.
 
 1. Abra [www.cloud.me](https://www.cloud.me/) e escolha uma ferramenta (por exemplo, "Site" ou "Ping").
-2. Informe o destino, escolha os nós (região, rede) e clique em Iniciar.
+2. Informe o destino, escolha os nós (região, rede) e clique em "Iniciar teste".
 3. Os resultados aparecem nó por nó. Você pode exportá-los em CSV / JSON ou criar um link de compartilhamento.
 
 Você pode usar o serviço sem uma conta (visitantes têm uma cota menor, conforme as [regras de uso](./limits)). Com uma conta, você tem uma

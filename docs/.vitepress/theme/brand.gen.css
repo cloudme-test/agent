@@ -26,8 +26,8 @@
 }
 .dark {
   --vp-c-bg: #121316;
-  --vp-c-bg-alt: #16171b;
-  --vp-c-bg-soft: #1a1b1f;
+  --vp-c-bg-alt: #1a1b1f;
+  --vp-c-bg-soft: #232429;
   --vp-c-bg-elv: #1a1b1f;
   --vp-c-divider: rgba(237, 237, 239, .10);
   --vp-c-border: rgba(237, 237, 239, .38);

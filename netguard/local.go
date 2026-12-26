@@ -6,10 +6,10 @@ import (
 	"net/netip"
 )
 
-// SystemLocalNets lists the directly connected network of every address on
-// every interface that is up, the on-link IPv4 and IPv6 routes, and the gateways of
-// the routing table (systemRoutes; Linux only, empty elsewhere). It fails
-// when the IPv4 routing table cannot be read.
+// SystemLocalNets lists every address of every interface that is up, its
+// directly connected network, the on-link IPv4 and IPv6 routes, and the gateways of
+// the routing table (systemRoutes: Linux and macOS). It fails when the routing
+// table cannot be read, also on a system whose table it does not know.
 func SystemLocalNets() (LocalNets, error) { return systemLocalNets(systemRoutes) }
 
 // systemLocalNets is SystemLocalNets with the routes of routes.
@@ -42,6 +42,7 @@ func systemLocalNets(routes func() ([]netip.Addr, []netip.Prefix, error)) (Local
 				ones -= 96
 			}
 			ln.Prefixes = append(ln.Prefixes, netip.PrefixFrom(ip, ones).Masked())
+			ln.Addrs = append(ln.Addrs, ip)
 		}
 	}
 	gws, onLink, err := routes()

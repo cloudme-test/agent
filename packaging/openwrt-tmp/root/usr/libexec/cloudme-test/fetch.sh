@@ -52,6 +52,7 @@ umask 022
 DIR=/tmp/cloudme-test-pkg
 BIN=$DIR/cloudme-test-agent
 PIN=/etc/cloudme-test/pin
+BACK=$PIN.back # what the agent has taken back on request (taken_back)
 KEY=/usr/share/cloudme-test/release-ed25519.pub
 # The release key that comes after the one the agent has built in: the only key a link
 # from a key of $KEY may lead to.
@@ -932,6 +933,31 @@ load_pin() {
 	fi
 }
 
+# back_field NAME: the first NAME= line of $BACKTXT.
+back_field() {
+	printf '%s\n' "$BACKTXT" | sed -n "s/^$1=//p" | head -n 1 | tr -d '\r'
+}
+
+# taken_back VERSION: the center has had the agent go back from VERSION, within the 7 days in
+# which it accepts that. A version is taken back because it is bad, and stable.json may go on
+# naming it for a while: without this the next start of the router would bring it back. After
+# the 7 days, or once stable.json names another version, the stable one counts again.
+taken_back() {
+	[ -f "$BACK" ] && [ ! -L "$BACK" ] || return 1
+	if ! read_as_agent "$BACK" 4096 "$W/back"; then
+		log "ignoring $BACK: it can not be read as $AGENT_USER"
+		return 1
+	fi
+	BACKTXT=$(head -c 4096 "$W/back" | tr -d '\000')
+	rm -f "$W/back"
+	until=$(back_field UNTIL)
+	case "$until" in "" | *[!0-9]* | 0* | ???????????*) return 1 ;; esac
+	left=$((until - $(date +%s)))
+	[ "$left" -gt 0 ] && [ "$left" -le 604800 ] || return 1
+	case " $(back_field TAKEN) " in *" $1 "*) return 0 ;; esac
+	return 1
+}
+
 # want sets VERSION, SHA, SIZE and URL: the build that should be in RAM, as a signed
 # manifest names it.
 want() {
@@ -947,8 +973,11 @@ want() {
 	load_pin
 	[ -n "$PIN_VERSION" ] && [ "$PIN_VERSION" != "$VERSION" ] || return 0
 	if older "$PIN_VERSION" "$VERSION"; then
-		log "ignoring $PIN: it names $PIN_VERSION, older than the stable $VERSION"
-		return 0
+		if ! taken_back "$VERSION"; then
+			log "ignoring $PIN: it names $PIN_VERSION, older than the stable $VERSION"
+			return 0
+		fi
+		log "the stable $VERSION was taken back here: starting $PIN_VERSION"
 	fi
 	for ch in stable beta; do
 		m="$BASE/agent/$PIN_VERSION/manifest-$ch.json"

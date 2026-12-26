@@ -1,6 +1,10 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package sysinfo
 
-// KernelSynced is always true where adjtimex is unavailable.
-func KernelSynced() (bool, error) { return true, nil }
+import "errors"
+
+// KernelSynced cannot tell on this system: that is an error, never a "yes".
+func KernelSynced() (bool, error) {
+	return false, errors.New("sysinfo: this system does not tell whether its clock is kept")
+}

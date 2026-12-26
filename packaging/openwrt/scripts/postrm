@@ -14,6 +14,9 @@ case "$WAIT_SEC" in "" | *[!0-9]*) WAIT_SEC=15 ;; esac
 uid=$(id -u cloudme-test 2>/dev/null) || uid=""
 case "$uid" in "" | 0 | *[!0-9]*) uid=377 ;; esac
 
+# What the agent writes below /etc/cloudme-test, all of it (see clear_linked).
+AGENT_FILES="identity.json pin pin.back state/traffic.json state/bootstrap.json state/release-chain.json"
+
 # agent_pids prints the process ids of the agent's user (real, effective, saved or file
 # system uid), read from the threads in /proc; a process that has exited is not counted.
 # The same as the installer's (openwrt-install.sh).
@@ -67,7 +70,55 @@ owned_by_us() {
 	set -- $l
 	set +f
 	case "${1:-}" in d????-??-*) ;; *) return 1 ;; esac
-	[ "${3:-}" = 0 ] || [ "${3:-x}" = "$uid" ]
+	owner=${3:-x}
+	[ "$owner" = 0 ] || [ "$owner" = "$uid" ]
+}
+
+# roots_only DIR: DIR is such a directory of root's.
+roots_only() {
+	owned_by_us "$1" || return 1
+	[ "$owner" = 0 ]
+}
+
+# link_target LINK prints the directory that a link of the router's owner (to a disk) leads to.
+# It fails when there is none, and when somebody else could put another one in its place: every
+# directory above it must be root's and writable by nobody else (the init script's conf_ok, without
+# which the agent does not start).
+link_target() {
+	t=$(readlink -f -- "$1") || return 1
+	case "$t" in /?*) ;; *) return 1 ;; esac
+	[ -d "$t" ] || return 1
+	p=${t%/*}
+	while :; do
+		[ -n "$p" ] || p=/
+		roots_only "$p" || return 1
+		[ "$p" = / ] && break
+		p=${p%/*}
+	done
+	printf '%s\n' "$t"
+}
+
+# clear_linked DIR: DIR, which /etc/cloudme-test led to, is a directory of the router's owner, who
+# may keep other files there: only the agent's go, by their names (AGENT_FILES, and what is left
+# of one that was being written: .NAME.tmp*), and state/ when nothing else is in it. DIR itself stays and
+# is given back to root. No process of the agent is left, so nothing changes DIR meanwhile.
+clear_linked() {
+	if ! owned_by_us "$1"; then
+		echo "cloudme-test: $1, where /etc/cloudme-test led, is not a directory of root or cloudme-test that only they can write; it was left alone" >&2
+		return 0
+	fi
+	for f in $AGENT_FILES; do
+		d=$1
+		case "$f" in state/*)
+			d=$1/state
+			owned_by_us "$d" || continue
+			;;
+		esac
+		rm -f -- "$d/${f##*/}" "$d/.${f##*/}.tmp"* 2>/dev/null || true
+	done
+	if owned_by_us "$1/state"; then rmdir -- "$1/state" 2>/dev/null || true; fi
+	chown -h root:root "$1" 2>/dev/null || true
+	return 0
 }
 
 # remove PATH: a link, or anything else that is not a directory, is unlinked (rm -f does not
@@ -97,6 +148,15 @@ remove() {
 }
 
 if agent_gone; then
+	# The owner of the router may have made /etc/cloudme-test a link to a disk: the agent's files
+	# there go too, and nothing else there does.
+	if [ -L /etc/cloudme-test ]; then
+		if linked=$(link_target /etc/cloudme-test); then
+			clear_linked "$linked"
+		else
+			echo "cloudme-test: /etc/cloudme-test was a link to $(readlink -- /etc/cloudme-test), which is not there now or could be changed by others; what the agent left there was not removed" >&2
+		fi
+	fi
 	remove /etc/cloudme-test
 	remove /tmp/cloudme-test
 	for f in /etc/passwd /etc/shadow /etc/group; do
@@ -108,7 +168,9 @@ else
 	echo "cloudme-test: $msg" >&2
 fi
 rm -rf /etc/config/cloudme-test
-# The copy of the settings for a ujail that does not pass the environment on (init script).
+# The CA certificate of a private center, which the installer (--extra-ca) puts there.
+rm -f /etc/cloudme-test-extra-ca.pem /etc/cloudme-test-extra-ca.pem.new
+# The init script's copy of the install token and the settings for the agent.
 rm -f /var/run/cloudme-test-jail.conf /var/run/cloudme-test-jail.conf.new
 # The copy of the settings file an upgrade leaves next to the owner's changed one: opkg
 # writes the packaged one to <file>-opkg, apk to <file>.apk-new.

@@ -266,6 +266,33 @@ func Protocols(version, scheme string) *http.Protocols {
 	return &p
 }
 
+const (
+	// bodyWindow is a little more than the probe reads of a body, so that a
+	// window never makes a download take longer than the network does: with a
+	// smaller one a server a long way off waits for the leave to go on, once
+	// for every window, and the speed shown would be the window's.
+	bodyWindow = proto.MaxBodyBytes + 64<<10
+	// headWindow is for a response without a body.
+	headWindow = 128 << 10
+)
+
+// window is how many bytes of a response to method a server may send over
+// HTTP/2 and HTTP/3 before the probe has read them. What comes in after the
+// probe has turned away, from a redirect or at the end of what it reads, is
+// memory and traffic for nothing: the defaults allow 4 MiB (HTTP/2) and up to
+// 6 MiB (HTTP/3) of it for every request.
+func window(method string) int {
+	if method == http.MethodHead {
+		return headWindow
+	}
+	return bodyWindow
+}
+
+// http2Config is the HTTP/2 configuration of a request with method.
+func http2Config(method string) *http.HTTP2Config {
+	return &http.HTTP2Config{MaxReceiveBufferPerStream: window(method), MaxReceiveBufferPerConnection: window(method)}
+}
+
 // afterConnect (tests only; nil otherwise) runs once a TCP connection is
 // established, before anything is written on it.
 var afterConnect func(net.Conn)
@@ -308,7 +335,8 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 	}
 
 	tlsCfg := &tls.Config{
-		ServerName: host,
+		ServerName:       host,
+		CurvePreferences: tlsx.Groups(),
 		// Verification is done in VerifyConnection so that the certificate
 		// chain is recorded even when it does not verify.
 		InsecureSkipVerify: true,
@@ -378,6 +406,7 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 		},
 		TLSClientConfig:        tlsCfg,
 		Protocols:              Protocols(p.params.HTTPVersion, u.Scheme),
+		HTTP2:                  http2Config(method),
 		DisableKeepAlives:      true,
 		DisableCompression:     true,
 		MaxResponseHeaderBytes: MaxHeaderBytes,
@@ -522,6 +551,21 @@ func credentialsFollow(from, to *url.URL) bool {
 	return err1 == nil && err2 == nil && fp == tp
 }
 
+// asciiName turns a host name of u in other letters into its ASCII form, the
+// one that is looked up, asked for and in the certificate; an ASCII one stays as
+// it is. False: it has none.
+func asciiName(u *url.URL) bool {
+	host := u.Hostname()
+	if !strings.ContainsFunc(host, func(r rune) bool { return r >= 0x80 }) {
+		return true
+	}
+	if host = asciiHost(host); host == "" {
+		return false
+	}
+	setHost(u, host)
+	return true
+}
+
 // Run executes KindHTTP. Every hop resolves its host again and goes through
 // the guard; up to MaxRedirects redirects are followed, and a redirect
 // beyond the limit is reported as the final response. One whose query names
@@ -605,9 +649,11 @@ func (pr *prober) run(ctx context.Context) (*proto.HTTPResult, error) {
 					res.URL = cur.String() // loc is the server's text, whatever it is
 					return res, core.Fail(proto.StatusFailed, proto.CodeHTTPFailed, err)
 				}
-			} else if err != nil || (next.Scheme != "http" && next.Scheme != "https") || next.User != nil || next.Hostname() == "" {
-				res.URL = loc
-				return res, core.Failf(proto.StatusFailed, proto.CodeHTTPFailed, "unusable redirect location %q", loc)
+			} else if err != nil || (next.Scheme != "http" && next.Scheme != "https") || next.User != nil || next.Hostname() == "" || !asciiName(next) {
+				// loc is the server's text and is not repeated: it may hold a
+				// user name and a password, or name a host of its own network.
+				res.URL = cur.String()
+				return res, core.Fail(proto.StatusFailed, proto.CodeHTTPFailed, errNoTarget)
 			}
 			if proto.QueryNamesMethod(next.RawQuery) {
 				res.URL = cur.String()

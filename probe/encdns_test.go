@@ -141,6 +141,31 @@ func TestEncDNSRun(t *testing.T) {
 	}
 }
 
+// TestCheckResolveIPFamily: a task that names a resolve_ip of the other family
+// than its ip_version is refused before it is accepted; of the same one it is not.
+func TestCheckResolveIPFamily(t *testing.T) {
+	e := New(Options{Caps: allCaps, LocalNets: noLocal})
+	for kind, params := range map[proto.Kind]string{
+		proto.KindHTTP: `{"url":"https://example.com/","resolve_ip":%q}`,
+		proto.KindDoH:  `{"url":"https://dns.example.com/dns-query","resolve_ip":%q,"name":"example.com"}`,
+		proto.KindAPI:  `{"url":"https://api.example.com/","resolve_ip":%q}`,
+	} {
+		for ip, version := range map[string]int{"1.1.1.1": 4, "2606:4700:4700::1111": 6} {
+			for _, asked := range []int{0, 4, 6} {
+				tk := task(kind, fmt.Sprintf(params, ip))
+				tk.IPVersion = asked
+				want := proto.ErrorCode("")
+				if asked != 0 && asked != version {
+					want = proto.CodeInvalidParams
+				}
+				if code, msg := e.Check(tk, cfg); code != want {
+					t.Errorf("%s at %s, ip_version %d: Check = %q %q, want %q", kind, ip, asked, code, msg, want)
+				}
+			}
+		}
+	}
+}
+
 // TestEncDNSCheck: Check refuses the resolver's IP literals the guard blocks
 // (the URL's host, resolve_ip, the DoT host), HTTP/3 without the capability,
 // and a kind the node does not allow; DoH and DoT run on the default kinds.

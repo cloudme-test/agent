@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -141,6 +142,27 @@ func TestPublishManifestsRewritesThePrefix(t *testing.T) {
 	}
 }
 
+// The pointer of the macOS installer is served the same way, also where there is no stable.txt.
+func TestPublishManifestsServesTheMacPointer(t *testing.T) {
+	dl := t.TempDir()
+	c := fakegw.Start(t, fakegw.Options{DLDir: dl})
+	_ = os.MkdirAll(filepath.Join(dl, "agent"), 0o755)
+	in := "version v1.0.0\nmacos arm64 " + strings.Repeat("a", 64) + " 4 " + DefaultDLPrefix + "agent/v1.0.0/x\n"
+	_ = os.WriteFile(filepath.Join(dl, "agent", "stable-macos.txt"), []byte(in), 0o644)
+	if err := New(c, nil, dl).PublishManifests(); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := c.Client.Get(c.URL + "/dl/agent/stable-macos.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if want := strings.Replace(in, DefaultDLPrefix, c.URL+"/dl/", 1); string(b) != want {
+		t.Fatalf("served %q, want %q", b, want)
+	}
+}
+
 // With a release key the controller also serves what the RAM variant's fetch.sh reads: the
 // signed manifest of each channel (agent/<channel>.json) and of each version
 // (agent/<version>/manifest-stable.json), with the URLs on this center and a release
@@ -214,6 +236,16 @@ func TestPublishManifestsSignsJSONManifests(t *testing.T) {
 		if !found {
 			t.Fatalf("%s: no openwrt mipsle_softfloat artifact: %+v", tc.name, m.Artifacts)
 		}
+	}
+	// Another version becomes the stable one; one without builds does not.
+	if err := k.PublishStable("v1.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.PublishStable("v9.9.9"); err == nil {
+		t.Fatal("a version without builds became the stable one")
+	}
+	if m, want := get("agent/stable.json"), get("agent/v1.2.0/manifest-stable.json"); m.Version != "v1.2.0" || !reflect.DeepEqual(m, want) {
+		t.Fatalf("agent/stable.json after PublishStable: %+v, want %+v", m, want)
 	}
 }
 
@@ -439,6 +471,17 @@ func TestControlAPI(t *testing.T) {
 	f, err = node.read(ctxT(t, 10*time.Second))
 	if got, _ := proto.Payload[proto.Upgrade](f); err != nil || f.Type != proto.TypeUpgrade || !got.Rollback || got.Version != "v1.2.3" {
 		t.Fatalf("rollback frame: %+v (%v)", f, err)
+	}
+	// A rollback that names its build is the signed offer with the mark of a rollback.
+	back, err := k.RollbackTo("nRaw1", rel, proto.PlatformOpenWrt, proto.ArchMIPSLE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err = node.read(ctxT(t, 10*time.Second))
+	build := up
+	build.Rollback = true
+	if got, _ := proto.Payload[proto.Upgrade](f); err != nil || f.Type != proto.TypeUpgrade || got != back || back != build {
+		t.Fatalf("rollback frame with its build: %+v (%v), returned %+v, want %+v", f, err, back, build)
 	}
 	code, body = do("POST", "/task", `{"node_id":"nRaw1","task_id":"kRaw1","kind":"dns","params":{"name":"example.com"}}`)
 	want(200, code, body, "task")

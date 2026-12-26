@@ -18,6 +18,13 @@ function show(): void {
   root.setAttribute('data-theme-pref', choice.value)
   root.setAttribute('data-theme', dark ? 'b-dark' : 'b-light')
   root.classList.toggle('dark', dark)
+  paintBar()
+}
+
+/** The browser's own bar has the colour of the page's ground, whichever theme it is in. */
+function paintBar(): void {
+  const ground = getComputedStyle(document.documentElement).getPropertyValue('--vp-c-bg').trim()
+  if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground)
 }
 
 export function choose(c: Choice): void {
@@ -35,7 +42,16 @@ export function choose(c: Choice): void {
 export function followTheme(): () => void {
   const drawn = document.documentElement.getAttribute('data-theme-pref')
   if (isChoice(drawn)) choice.value = drawn
+  paintBar()
   const system = matchMedia(DARK)
+  // Paper is light, whatever the screen is (custom.css has what else a printed page leaves out); after it the choice again.
+  const paper = () => document.documentElement.classList.remove('dark')
   system.addEventListener('change', show)
-  return () => system.removeEventListener('change', show)
+  addEventListener('beforeprint', paper)
+  addEventListener('afterprint', show)
+  return () => {
+    system.removeEventListener('change', show)
+    removeEventListener('beforeprint', paper)
+    removeEventListener('afterprint', show)
+  }
 }

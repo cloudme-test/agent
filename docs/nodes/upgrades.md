@@ -21,6 +21,10 @@ nothing and keeps running the current version; "My nodes" in My account shows th
 - **Podman**: the same as Docker. With rootless Podman, "the user the node runs as in the container" of a host directory is
   uid 377 inside your user's namespace: give the directory to it with `podman unshare chown 377:377 <directory>`.
 <!-- open-source: end -->
+<!-- macos: on -->
+- **macOS**: the upgrade directory is `/private/var/db/cloudme-test/bin` and belongs to the node's own account; nothing to do. Do not change the
+  owner or the mode of `/private/var/db/cloudme-test`.
+<!-- macos: end -->
 - **OpenWrt**: the init script creates `/tmp/cloudme-test` and hands it to the `cloudme-test` user; nothing to do.
 - **Android**: the upgrade directory is `/data/adb/cloudme-test/bin` and the node runs as root. Android's `/data`
   belongs to the `system` user (uid 1000) and is writable by its group (0771), as the system sets it up; for that one
@@ -37,3 +41,6 @@ package replaces `/usr/bin/cloudme-test-agent`; the agent starts whichever of th
 
 If a version has a problem, we can roll back only the nodes that installed it less than 7 days ago; for the others we
 publish a fixed new version, which the nodes install as usual.
+
+An OpenWrt router that downloads the program into memory at every boot fetches the version before it again. It stays with that
+version after a restart too, until a fixed one is out or the 7 days are over.

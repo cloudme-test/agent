@@ -47,7 +47,8 @@ const errServerMisbehaving = "server misbehaving"
 //     the refused addresses is a fake-IP answer (198.18.0.0/15, a local NAT64
 //     prefix: a proxy such as Clash answers so), else refused_private when one
 //     is an address no public server has (private, loopback, unspecified,
-//     link-local, ...; netguard.ClassifyAnswer). A public address refused
+//     link-local, ..., also inside an address of the node's NAT64;
+//     netguard.AnswerClassOf). A public address refused
 //     for any other reason than lying in the node's own networks (a policy
 //     entry of the center's blocklist; the node cannot read its networks)
 //     has no class. Otherwise the refused addresses are all in the node's own
@@ -74,7 +75,7 @@ func (b *bootstrap) failed(res *proto.EncDNSResult, err error) bool {
 			if b.guard.Check(a) == nil {
 				continue // not what the guard refused
 			}
-			switch netguard.ClassifyAnswer(a) {
+			switch netguard.AnswerClassOf(b.guard, a) {
 			case netguard.AnswerFakeIP:
 				fake = true
 			case netguard.AnswerNotGlobal:

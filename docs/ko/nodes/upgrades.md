@@ -21,6 +21,10 @@
 - **Podman**에서는 Docker와 같습니다. 루트 없는 Podman에서 호스트 디렉터리를 마운트할 때 "컨테이너에서 노드를 실행하는 사용자"는
   해당 사용자의 네임스페이스 안의 uid 377입니다. `podman unshare chown 377:377 <directory>`로 디렉터리를 이 uid의 소유로 만드세요.
 <!-- open-source: end -->
+<!-- macos: on -->
+- **macOS**의 업그레이드 디렉터리는 `/private/var/db/cloudme-test/bin`이며 노드 전용 계정이 소유하므로 별도 작업이 필요하지 않습니다.
+  `/private/var/db/cloudme-test`의 소유자와 권한을 바꾸지 마세요.
+<!-- macos: end -->
 - **OpenWrt**에서는 init 스크립트가 `/tmp/cloudme-test`를 만들고 소유자를 `cloudme-test` 사용자로 지정하므로 별도 작업이 필요하지 않습니다.
 - **Android**의 업그레이드 디렉터리는 `/data/adb/cloudme-test/bin`이며 노드는 root로 실행됩니다.
   Android의 `/data`는 시스템 기본 설정에 따라 `system` 사용자(uid 1000)의 소유이며 소유 그룹에 쓰기 권한이 있습니다(0771).
@@ -37,3 +41,6 @@
 
 특정 버전에 문제가 있으면 해당 버전을 설치한 지 7일 미만인 노드만 롤백할 수 있습니다. 나머지 노드에는
 문제를 수정한 새 버전을 배포하며, 해당 노드는 평소와 같이 새 버전을 설치합니다.
+
+부팅할 때마다 프로그램을 메모리로 다운로드하는 OpenWrt 라우터는 이전 버전을 다시 다운로드합니다. 재부팅한 뒤에도
+수정된 버전이 나오거나 이 7일이 지날 때까지 그 버전을 사용합니다.

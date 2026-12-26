@@ -1,8 +1,9 @@
 #!/bin/sh /etc/rc.common
 # Cloud.me Test agent as a procd service in a ujail that keeps CAP_NET_RAW and
 # nothing else. Settings come from /etc/config/cloudme-test (the LuCI page or
-# uci) and reach the agent as environment variables (CMT_TOKEN, CMT_CENTER, ...),
-# and with the ujail of OpenWrt 21.02 also as a file in RAM (see SETTINGS).
+# uci) and reach the agent as environment variables (CMT_CENTER, CMT_LOG_LEVEL, ...),
+# and with the ujail of OpenWrt 21.02 also as a file in RAM; the install token only
+# ever goes into that file (see SETTINGS).
 # Identity and state live in /etc/cloudme-test, logs and runtime files in
 # /tmp/cloudme-test (RAM).
 # The same script ships in cloudme-test-agent (binary on flash) and in
@@ -32,6 +33,11 @@ AGENT_UID=""
 # readable by the agent's group, which the jail mounts read-only. In RAM, like the environment
 # it stands in for (written at every start, gone at the next boot), in root's /var/run, where
 # nobody else can put anything in its place (see write_settings).
+# The install token goes to the agent through this file with every ujail, and never into the
+# environment: procd shows the environment of a service to everybody ubus lets ask for it (any
+# LuCI user), keeps it until the service is loaded again, and gets it as an argument of a
+# command, which every user of the router can read while it runs. Once the token is used, the
+# installer takes it out of the settings and out of this file.
 RUNDIR=/var/run
 SETTINGS=$RUNDIR/cloudme-test-jail.conf
 SETTINGS_TEXT=""
@@ -42,7 +48,8 @@ NL='
 
 # setting NAME VALUE: hand one setting to the agent: an environment variable of its instance
 # (SINK=env), or a line of SETTINGS_TEXT (SINK=text). A value of more than one line, or a very
-# long one, can not be such a line: it only goes to the environment, and that is logged.
+# long one, can not be such a line: it only goes to the environment (the token goes nowhere),
+# and that is logged.
 setting() {
 	if [ "$SINK" = env ]; then
 		procd_append_param env "$1=$2"
@@ -67,11 +74,11 @@ env_opt() {
 }
 
 # agent_settings hands the settings of /etc/config/cloudme-test (and the UTC offset) to the
-# agent, through SINK.
+# agent, through SINK; the install token only as text (see SETTINGS).
 agent_settings() {
 	local kinds
 	[ -n "$TZ_OFFSET" ] && setting CMT_TZ_OFFSET "$TZ_OFFSET"
-	env_opt token CMT_TOKEN
+	[ "$SINK" = env ] || env_opt token CMT_TOKEN
 	env_opt center CMT_CENTER
 	env_opt fallback_url CMT_FALLBACK_URL
 	env_opt extra_ca CMT_EXTRA_CA
@@ -308,23 +315,32 @@ start_service() {
 	[+-][0-9][0-9][0-9][0-9]) ;;
 	*) TZ_OFFSET="" ;;
 	esac
-	# A ujail that drops the environment gets the settings as a file (SETTINGS), written
-	# before any instance is opened: one that can not be written stops the start here.
-	settings=0
-	if [ -x "$UJAIL" ] && ujail_drops_env; then
-		SINK="text"
-		SETTINGS_TEXT=""
+	# SETTINGS, before any instance is opened: every setting for a ujail that drops the
+	# environment (when the file can not be written, the start ends here); with any other one
+	# the install token alone, while there is one (without the file the agent starts all the
+	# same: once it is registered it needs no token).
+	SINK="text"
+	SETTINGS_TEXT=""
+	if ujail_drops_env; then
+		settings=1
 		agent_settings
-		SINK="env"
-		if ! write_settings; then
-			# nothing of an earlier start is left behind either
-			rm -f "$SETTINGS"
+	else
+		settings=0
+		env_opt token CMT_TOKEN
+	fi
+	SINK="env"
+	if [ "$settings" = 0 ] && [ -z "$SETTINGS_TEXT" ]; then
+		rm -f "$SETTINGS"
+	elif write_settings; then
+		settings=1
+	else
+		# nothing of an earlier start is left behind either
+		rm -f "$SETTINGS"
+		if [ "$settings" = 1 ]; then
 			logger -t cloudme-test "cannot write $SETTINGS (this ujail does not pass the environment on to the agent); not starting"
 			return 1
 		fi
-		settings=1
-	else
-		rm -f "$SETTINGS"
+		logger -t cloudme-test "cannot write $SETTINGS: the agent starts without the install token"
 	fi
 
 	procd_open_instance agent
@@ -367,8 +383,8 @@ start_service() {
 	procd_close_instance
 }
 
-# stop_service: the settings copy for a ujail that drops the environment (SETTINGS) is only
-# there while the service runs; start_service writes it again. Not when only another instance
+# stop_service: the file with the settings or the install token (SETTINGS) is only there
+# while the service runs; start_service writes it again. Not when only another instance
 # (the RAM variant's downloader) is stopped: the agent may still run and be restarted by procd.
 stop_service() {
 	[ -z "${1:-}" ] || [ "$1" = agent ] || return 0

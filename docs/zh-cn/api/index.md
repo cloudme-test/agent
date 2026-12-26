@@ -5,7 +5,7 @@
 ## 认证
 
 - 在会员中心「API Key」里创建，每人最多 5 个；只在创建时完整显示一次，服务器只存哈希。
-- 权限可选：只读、发起测试、管理监控、管理节点；可以绑定 IP 白名单。
+- 权限可选：只读、发起测试、管理监控和通知渠道、管理节点；可以绑定 IP 白名单。
 - 请求时带上：
 
 ```http
@@ -61,7 +61,7 @@ PING、持续 PING、路由追踪和 MTR 没写地址族时默认 IPv4，要测 
 
 ## 加密 DNS 测试
 
-`kind` 为 `doh`（DNS over HTTPS）或 `dot`（DNS over TLS）时测的是解析器；测什么、怎么判定见[各工具和参数](../guide/tools#加密-dns)。目标是解析器：DoH 填 `https://` 网址，DoT 填 `主机[:端口]`（端口默认 853）。批量测试可以填多个解析器，对比测试填两个。
+`kind` 为 `doh`（DNS over HTTPS）、`dot`（DNS over TLS）或 `doq`（DNS over QUIC）时测的是解析器；测什么、怎么判定见[各工具和参数](../guide/tools#encrypted-dns)。目标是解析器：DoH 填 `https://` 网址，DoT 和 DoQ 填 `主机[:端口]`（端口默认 853）。批量测试可以填多个解析器，对比测试填两个。
 
 ```json
 {"kind": "doh", "mode": "batch",
@@ -72,7 +72,7 @@ PING、持续 PING、路由追踪和 MTR 没写地址族时默认 IPv4，要测 
 - `params`（节点通信协议的 `params-doh.json` 和 `params-dot.json`）：`name`、`type`（默认 `A`，另有 `HTTPS`、`SVCB`、`DS`、`DNSKEY`）、`count` 1–5（默认 2）、`do`、`cd`、`nsid`、`padding`（默认都关）、`timeout_ms` 1000–15000（默认 10000）；`doh` 另有 `method`（`post` 默认、`get` 或 `json`）、`http_version`（`auto`、`1.1`、`2` 或 `3`；`3` 只在支持 HTTP/3 的节点上跑）和 `resolve_ip`；`dot` 另有 `tls_name`。
 - `"recursion": true` 打开全程递归（不走缓存）：每个节点查询一个一次性域名，而不是 `name`。这一项由中心处理，节点看不到；服务器没有提供这个模式时报错 `invalid_request`，`details.reason` 为 `recursion_unavailable`（是否提供见 `GET /api/v1/encdns/resolvers`）。监控不能用。
 - `name` 和 DNS 测试的目标一样要过目标规则，包括站长的「不被测」申请。
-- 私人专用的解析器只派给官方节点，测试概要里 `official_only` 为 `true`：路径里带账号编号或令牌、或者带额外查询参数的 DoH 网址，以及主机（或 `tls_name`）落在解析器服务按账号分配的域名下、或者第一级标签像令牌（16 位以上十六进制、UUID，或 20 位以上字母数字混排）的 DoH 或 DoT。
+- 私人专用的解析器只派给官方节点，测试概要里 `official_only` 为 `true`：路径里带账号编号或令牌、或者带额外查询参数的 DoH 网址，以及主机（或 `tls_name`）落在解析器服务按账号分配的域名下、或者第一级标签像令牌（16 位以上十六进制、UUID，或 20 位以上字母数字混排）的 DoH、DoT 或 DoQ。
 - 结果：`result` 的结构见 `result-doh.json` / `result-dot.json`；测试的延迟取 `timing.cold_ms`，即含握手的首次查询。`error_reason` 新增 `dns_malformed`（回的不是对应这次查询的 DNS 报文）、`doh_status`（HTTP 状态码不是 200，跳转也算）和 `doh_not_dns`（状态码 200，但正文不是 DNS 答案，常见于拦截页）。`NXDOMAIN` 这类响应码是结果，不算失败。
 - `verdict`：`ok`、`blocked`、`intercepted`、`filtered` 或 `inconsistent`，原因码在 `reasons` 里（界面文案 `encdnsReason.<code>`）：`port_refused`、`ip_timeout`、`conn_reset`（TLS 之前连接被重置，1.3.1 起）、`sni_reset`（发出 TLS 服务器名后被重置）、`http_blocked`（疑似拦截）；`cert_untrusted`、`cert_unknown_key`（疑似中间人）；`ede_blocked`、`nxdomain_vs_baseline`、`sinkhole_answer`（解析器过滤）；`outside_baseline`（答案不一致）。`ok` 表示答案核对过且一致；没法核对的答案（记录类型没有基准、空答案、SERVFAIL）没有 `verdict`。节点程序 1.3.0 起，`blocked` 还有两个原因来自节点自己解析解析器主机名的结果（`result.bootstrap_class`）：`dns_poisoned`（被解析到私网地址，或解析到不属于该解析器网络的公网地址、随后连不上；解析到 198.18.0.0/15 这种代理的假地址不判定）和 `dns_failed`（这里 NXDOMAIN 或 SERVFAIL，而其他网络的节点拿到了应答）。
 - TLS 连接验证不通过时，`result.tls.certs[]` 只保留 `not_before` 和 `not_after`（`subject`、`issuer` 为空，没有 `sans`）；`verify_error` 和 `leaf_spki` 保留。
@@ -119,6 +119,8 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 
 错误统一返回 `code`、`message_key`、`details`；文案按语言在网页上显示，程序请判断 `code`。
 
+`busy`（503）：列表的一页读取用时过长，已被中止。请在 `details.retry_after_sec` 秒后重试（`Retry-After` 头也会给出），或缩短时间范围。
+
 `invalid_request` 用 `details.field` 指出是哪个输入。查询参数被格式检查或时间范围拒绝时写作 `query.<名称>`（如 `query.limit`、`query.from`），游标和其他筛选参数被服务器自己的检查拒绝时写参数名本身（如 `cursor`）；路径参数同理，写作 `path.<名称>` 或参数名本身。因两个时间参数先后关系不对而被拒绝时，写后一个参数（如监控图表的 `from` 不早于 `to`，写 `query.to`）。请求体字段写它在请求体里的路径，不带 `body.` 前缀（如 `expires_at`、`selection.node_ids`、`targets[0]`），整个请求体有问题时是 `body`。参数和请求体里的时间只接受 `0001-01-01T00:00:00Z` 至 `9999-12-31T23:59:59Z`（v1.5 起；超出时返回 `invalid_request`，`details.field` 指向该字段）。
 
 ## 节点忙
@@ -132,7 +134,7 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 ## 变更
 
 加密 DNS（只增不改，见[加密 DNS 测试](#加密-dns-测试)）：
-- `POST /api/v1/tests` 和监控接受 `doh`、`dot` 两种测试类型；`TestSummary.kind` 和 `NodeResult.kind` 可能是 `doh` 或 `dot`。
+- `POST /api/v1/tests` 和监控接受 `doh`、`dot` 和 `doq`（v1.3 起）三种测试类型；`TestSummary.kind` 和 `NodeResult.kind` 可能是 `doh`、`dot` 或 `doq`。
 - `NodeResult.verdict` 新增 `blocked`、`intercepted`、`filtered`、`inconsistent`（原来只用于劫持检测），原因码在 `reasons` 里；`NodeResult` 新增 `answer_digest` 和 `egress`；`TestDetail` 新增 `encdns`。
 - `NodeResult.error_reason` 新增 `dns_malformed`、`doh_status`、`doh_not_dns`。
 - 新接口 `GET /api/v1/encdns/resolvers`。
@@ -140,7 +142,7 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 网站和 API 的默认语言改成了英文：
 - `GET /api/v1/tests/{id}/export` 的 `lang`（CSV 里节点名称的语言）默认改为 `en`，原来是 `zh-CN`；要原来的结果请带 `lang=zh-CN`。
 - `POST /api/v1/auth/register` 和 `POST /api/v1/auth/oauth/google/start` 的 `locale` 默认改为 `en`，原来是 `zh-CN`。
-- 语言字段只接受 `en`、`zh-CN`、`zh-TW`，大小写也要一致。
+- 语言字段只接受 `en`、`zh-CN`、`zh-TW`、`ja`、`ko`、`es`、`ru`、`pt-BR`，大小写也要一致。
 
 节点范围改为按大洲：
 - `continent:AS` 现在包括中国大陆、香港、澳门和台湾，发送它的脚本也会选到这些地方的节点；原来指的是它们以外的亚洲（要原来的范围请列出国家和地区）。其他大洲以及 `cn`、`hmt`、`overseas` 不变。

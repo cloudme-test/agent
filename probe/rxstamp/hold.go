@@ -30,8 +30,12 @@ var holder struct {
 // Hold makes sure the kernel stamps received packets until release is
 // called (and HoldIdle after the last release). It never fails: without a
 // holder socket (no loopback, stamps refused) the probe sockets ask for
-// stamps on their own. release may be called more than once.
+// stamps on their own. release may be called more than once. On macOS every
+// socket has its own stamps, and there is nothing to hold.
 func Hold() (release func()) {
+	if monotonic {
+		return func() {}
+	}
 	h := &holder
 	h.mu.Lock()
 	h.users++
@@ -77,8 +81,11 @@ func closeIdleHolder(gen uint64) {
 // lives, holder or not, and every stamp it reads is the arrival of its packet:
 // one at or after the start of the read (Use's rejection) is a packet that
 // arrived while the read was under way, which a burst of answers often does,
-// and Adjust takes it.
+// and Adjust takes it. Always so on macOS.
 func On() bool {
+	if monotonic {
+		return true
+	}
 	holder.mu.Lock()
 	defer holder.mu.Unlock()
 	return holder.conn != nil && holder.on

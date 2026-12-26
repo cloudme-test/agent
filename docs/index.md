@@ -16,7 +16,7 @@ hero:
       link: ./nodes/install
 features:
   - title: Many test types
-    details: HTTP, ping, TCPing, continuous ping, DNS, encrypted DNS (DoH, DoT), traceroute, MTR, CDN, hijack check, IPv6 readiness, resolver comparison, TLS check.
+    details: HTTP, ping, TCPing, continuous ping, DNS, encrypted DNS (DoH, DoT, DoQ), traceroute, MTR, CDN, hijack check, IPv6 readiness, resolver comparison, TLS check.
   - title: Node addresses stay private
     details: The website, the open API and shared links never show node IPs.
   - title: Open API

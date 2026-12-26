@@ -95,6 +95,7 @@ agent_env=(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/
 as_agent() { "${agent_env[@]}" "$@"; }
 
 # --- the fake center, on loopback ------------------------------------------------
+: >"$work/center.log" # there before serve is: it is read at once below
 "$fc" serve -listen 127.0.0.1:0 -public-host 127.0.0.1 -control 127.0.0.1:0 -ca-out "$work/ca.pem" \
   -token tok=nLinPkg1 -heartbeat 1 2>"$work/center.log" &
 center_pid=$!

@@ -1,4 +1,4 @@
-// The specification without the API check, for the reference while the tool is not open to everybody (.vitepress/api-check.mts). The specification itself
+// The specification without the API check, for the reference while the tool is not open to everybody (.vitepress/switches.mts). The specification itself
 // has it all the time: it is the server's. Every entry must be where this file says, so that a field with another name or a sentence with other words stops
 // the generator instead of coming up in the docs; and nothing else may speak of the tool (MENTION).
 

@@ -15,12 +15,12 @@ Contents
   Go standard library and runtime            every binary
   github.com/coder/websocket v1.8.15         every binary
   github.com/miekg/dns v1.1.73               every binary
-  github.com/quic-go/qpack v0.6.0            server builds only
-  github.com/quic-go/quic-go v0.66.0         server builds only
-  golang.org/x/crypto v0.60.0                server builds only
+  github.com/quic-go/qpack v0.6.0            server and macOS builds only
+  github.com/quic-go/quic-go v0.66.0         server and macOS builds only
+  golang.org/x/crypto v0.60.0                server and macOS builds only
   golang.org/x/net v0.64.0                   every binary
   golang.org/x/sys v0.50.0                   every binary
-  golang.org/x/text v0.44.0                  server builds only
+  golang.org/x/text v0.44.0                  server and macOS builds only
   Mozilla CA certificates (ca-certificates)  Docker image only
 
 ================================================================================
@@ -154,7 +154,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 github.com/quic-go/qpack v0.6.0
-https://pkg.go.dev/github.com/quic-go/qpack@v0.6.0 -- linked into server builds only
+https://pkg.go.dev/github.com/quic-go/qpack@v0.6.0 -- linked into server and macOS builds only
 --------------------------------------------------------------------------------
 LICENSE.md
 
@@ -168,7 +168,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ================================================================================
 github.com/quic-go/quic-go v0.66.0
-https://pkg.go.dev/github.com/quic-go/quic-go@v0.66.0 -- linked into server builds only
+https://pkg.go.dev/github.com/quic-go/quic-go@v0.66.0 -- linked into server and macOS builds only
 --------------------------------------------------------------------------------
 LICENSE
 
@@ -196,7 +196,7 @@ SOFTWARE.
 
 ================================================================================
 golang.org/x/crypto v0.60.0
-https://pkg.go.dev/golang.org/x/crypto@v0.60.0 -- linked into server builds only
+https://pkg.go.dev/golang.org/x/crypto@v0.60.0 -- linked into server and macOS builds only
 --------------------------------------------------------------------------------
 LICENSE
 
@@ -376,7 +376,7 @@ shall terminate as of the date such litigation is filed.
 
 ================================================================================
 golang.org/x/text v0.44.0
-https://pkg.go.dev/golang.org/x/text@v0.44.0 -- linked into server builds only
+https://pkg.go.dev/golang.org/x/text@v0.44.0 -- linked into server and macOS builds only
 --------------------------------------------------------------------------------
 LICENSE
 

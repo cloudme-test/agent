@@ -414,6 +414,7 @@ curl https://www.cloud.me/api/v1/account/contributor \
       "node_type": "home",
       "removed": false,
       "score": 45,
+      "taken_days": 0,
       "waiting_days": 0,
       "watch": false
     },
@@ -424,6 +425,7 @@ curl https://www.cloud.me/api/v1/account/contributor \
       "node_type": "idc",
       "removed": false,
       "score": 20,
+      "taken_days": 0,
       "waiting_days": 0,
       "watch": false
     },
@@ -434,6 +436,7 @@ curl https://www.cloud.me/api/v1/account/contributor \
       "node_type": "home",
       "removed": false,
       "score": 0,
+      "taken_days": 0,
       "waiting_days": 1.6,
       "watch": true
     }
@@ -470,6 +473,7 @@ curl https://www.cloud.me/api/v1/account/contributor \
   ],
   "score": 65,
   "score_before": 12.5,
+  "subnet_days": 90,
   "window_days": 30
 }
 ```
@@ -501,6 +505,7 @@ The level is worked out once a day (UTC) from what the caller's nodes did over t
 | `rewards` | lista de [ContributorReward](#object-contributorreward) | The rewards of the levels the caller has reached, the highest level first. Each level pays once: one that is here pays no more, whatever its state |
 | `score` | number | What the caller's nodes contributed over the last window_days days: the sum of the scores of the nodes that count, rounded down to one decimal |
 | `score_before` | number | The score 30 days before the last daily check; 0 when no node counted yet |
+| `subnet_days` | integer | A subnet (IPv4 /24, IPv6 /48) counts for one account only: a day of a node does not count when the subnet counted for another account in this many days before it. Mobile networks are left out |
 | `window_days` | integer | Days the score looks back |
 | `withheld` | `cheating` | Why the account gets no rewards and no medals now and is on none of the community's pages. cheating: a confirmed case of cheating stands against it; an approved appeal ends that. Absent: nothing is withheld |
 
@@ -611,6 +616,46 @@ curl https://www.cloud.me/api/v1/account/community/profile \
 | `visibility` | `none`, `name`, `ranking` | none: not public; name: the nickname and the places of the nodes; ranking: those with the level, the score, the rank, the medals and an approved link |
 | `withheld` | `cheating` | Why the caller is on none of the community's pages now, whatever is chosen here, and cannot join the ranking. cheating: a confirmed case of cheating stands against the account. Absent: nothing is withheld |
 
+## Listar tus dominios {#list-domains}
+
+`GET /api/v1/account/domains` · Permiso: Solo lectura
+
+The domains you have proven to be yours, or are to prove
+
+```sh
+curl https://www.cloud.me/api/v1/account/domains \
+  -H "Authorization: Bearer $CMT_API_KEY"
+```
+
+```json
+{
+  "items": [
+    {
+      "checked_at": "2026-12-24T03:10:00Z",
+      "dns_name": "_cloudme-test-verify.api.example.com",
+      "dns_value": "cmt-verify=k3Vd9sQ1mXzB7aLwP1cVeYd",
+      "domain": "api.example.com",
+      "id": 12,
+      "method": "dns",
+      "scope": "zone",
+      "status": "verified",
+      "token": "k3Vd9sQ1mXzB7aLwP1cVeYd",
+      "verified_at": "2026-12-20T08:00:00Z"
+    }
+  ],
+  "max": 20
+}
+```
+
+API checks may send POST, PUT, PATCH and DELETE only to a proven domain. A proof is looked for again once a day; while the last look did not find it, writing requests are refused, and when it is not found for several days in a row, the domain is suspended and you get an email.
+
+**Respuesta** `200`
+
+| Nombre | Tipo | Descripción |
+|---|---|---|
+| `items` | lista de [VerifiedDomain](#object-verifieddomain) | The caller's domains, by name |
+| `max` | integer | How many an account can have |
+
 ## Objetos {#objects}
 
 ### Appeal {#object-appeal}
@@ -711,6 +756,7 @@ curl https://www.cloud.me/api/v1/account/community/profile \
 
 | Nombre | Tipo | Descripción |
 |---|---|---|
+| `counts_from` | string | YYYY-MM-DD (UTC): the first day that can count while the node's subnet is another account's; it is a later one when the subnet counts for that account again until then. Absent: the days count now |
 | `days` | number | Days online in the window that count, rounded down to one decimal. Hours at a low reliability and hours whose credits are withheld or were taken back do not count, those beyond the limits of a network or subnet are in left_days, and those of a node in its first days of checks wait (waiting_days) |
 | `id` | string | ID of the node |
 | `left` | `network`, `subnet` | Why most of the left_days do not count. network: on those days per_network other hosted nodes of its country and network counted; subnet: per_subnet other nodes of its subnet did. Absent: no day is left out |
@@ -718,6 +764,7 @@ curl https://www.cloud.me/api/v1/account/community/profile \
 | `node_type` | `idc`, `home`, `mobile` | The network the node is on now. idc: hosted; home: a home connection; mobile: a mobile network |
 | `removed` | boolean | The node was removed |
 | `score` | number | The node's part of the score: its days divided by full_online, at most window_days, times the factor of the network it was on hour by hour (a phone at home counts as a home node for that time); rounded down to one decimal. The parts add up to the score |
+| `taken_days` | number | Days online that do not count because the node's subnet (IPv4 /24, IPv6 /48) had counted for another account in the subnet_days days before them; rounded down to one decimal, 0: none |
 | `waiting_days` | number | Days online that will count once the node passes its first days of checks, rounded down to one decimal; 0 when watch is false |
 | `watch` | boolean | The node is in its first days of checks after going live. The days it is online meanwhile are in waiting_days; once it passes the checks they count from the first one, and move to days |
 
@@ -781,6 +828,23 @@ curl https://www.cloud.me/api/v1/account/community/profile \
 | `nodes` | integer | Nodes per test; -1: every node |
 | `retention_days` | integer | How long a new test is kept, days |
 | `trace_nodes` | integer | Nodes per traceroute or MTR; -1: every node |
+
+### VerifiedDomain {#object-verifieddomain}
+
+| Nombre | Tipo | Descripción |
+|---|---|---|
+| `checked_at` | string (RFC 3339) | When the proof was looked for last; once a day while it is verified |
+| `dns_name` | string | dns: name of the TXT record |
+| `dns_value` | string | dns: value of the TXT record |
+| `domain` | string | The domain, in lower case and ASCII (Punycode) |
+| `file_url` | string | file: address of the file, whose content is the token |
+| `id` | integer | Number of the entry |
+| `method` | `dns`, `file` | dns: a TXT record; file: a file on the host |
+| `scope` | `zone`, `host` | What the proof covers. zone (dns): the domain and every name below it; host (file): this one host |
+| `status` | `pending`, `verified`, `suspended` | pending: not proven yet; verified; suspended: writing requests are refused (suspended_reason) |
+| `suspended_reason` | `proof_missing`, `administrator` | proof_missing: the proof was not found for several days in a row, prove it again; administrator: an administrator suspended it |
+| `token` | string | Your token for this domain; another account's is different |
+| `verified_at` | string (RFC 3339) | When it was proven first |
 
 ### WindowUsage {#object-windowusage}
 

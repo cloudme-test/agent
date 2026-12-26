@@ -6,7 +6,7 @@ O site e a API aberta usam os mesmos endpoints com o prefixo `/api/v1`. Consulte
 
 - Em Minha conta, na seção "Chaves de API", você pode criar até 5 chaves por conta. Cada chave é exibida na íntegra uma única vez.
   O servidor armazena um hash da chave.
-- As permissões disponíveis são somente leitura, execução de testes, gerenciamento de monitores e gerenciamento de nós. Você pode vincular uma chave a uma lista de endereços IP permitidos.
+- As permissões disponíveis são somente leitura, execução de testes, gerenciamento de monitores e canais de notificação, e gerenciamento de nós. Você pode vincular uma chave a uma lista de endereços IP permitidos.
 - Envie a chave em todas as requisições usando o cabeçalho abaixo.
 
 ```http
@@ -69,8 +69,8 @@ fica associado a essa operadora) e os nós de outras redes na China continental.
 
 ## Testes de DNS criptografado {#encrypted-dns-tests}
 
-Quando `kind` é `doh` (DNS sobre HTTPS) ou `dot` (DNS sobre TLS), o teste consulta um resolvedor. O [guia de ferramentas](../guide/tools#encrypted-dns)
-explica o que é medido e o significado dos vereditos. O alvo é o resolvedor, indicado por uma URL `https://` para DoH ou por `host[:port]` para DoT
+Quando `kind` é `doh` (DNS sobre HTTPS), `dot` (DNS sobre TLS) ou `doq` (DNS sobre QUIC), o teste consulta um resolvedor. O [guia de ferramentas](../guide/tools#encrypted-dns)
+explica o que é medido e o significado dos vereditos. O alvo é o resolvedor, indicado por uma URL `https://` para DoH ou por `host[:port]` para DoT e DoQ
 (porta padrão 853). Um teste em lote aceita vários resolvedores, e um teste de comparação aceita dois.
 
 ```json
@@ -82,14 +82,14 @@ explica o que é medido e o significado dos vereditos. O alvo é o resolvedor, i
 - `params` segue os esquemas `params-doh.json` e `params-dot.json` do protocolo dos agentes e inclui `name`, `type` (`A` por padrão, com suporte também a
   `HTTPS`, `SVCB`, `DS` e `DNSKEY`), `count` de 1 a 5 (padrão 2), `do`, `cd`, `nsid` e `padding` (os quatro desativados por padrão) e
   `timeout_ms` de 1000 a 15000 (padrão 10000). Para `doh`, inclui também `method` (`post` por padrão, com `get` e `json` como opções),
-  `http_version` (`auto`, `1.1`, `2` ou `3`, com `3` disponível apenas em nós com HTTP/3) e `resolve_ip`. Para `dot`, inclui também `tls_name`.
+  `http_version` (`auto`, `1.1`, `2` ou `3`, com `3` disponível apenas em nós com HTTP/3) e `resolve_ip`. Para `dot` e `doq`, inclui também `tls_name`.
 - `"recursion": true` ativa a recursão completa (sem cache). Cada nó consulta um nome de uso único que substitui o valor de `name`. A
   central determina o uso do modo sem enviar o sinalizador aos nós. Se o servidor não oferecer esse modo, ele retorna
   `invalid_request` com `details.reason` igual a `recursion_unavailable` (`GET /api/v1/encdns/resolvers` informa se o modo está
   disponível). Monitores não podem usar esse modo.
 - `name` está sujeito às mesmas regras aplicadas ao alvo de um teste de DNS, incluindo a exclusão (opt-out) a pedido dos proprietários de sites.
 - Um resolvedor privado é testado apenas em nós oficiais, e o resumo do teste inclui `official_only: true`. São considerados privados os resolvedores DoH cuja URL contém
-  um ID de conta ou um token no caminho, ou parâmetros de consulta adicionais, assim como os resolvedores DoH ou DoT cujo host (ou `tls_name`) pertence a um
+  um ID de conta ou um token no caminho, ou parâmetros de consulta adicionais, assim como os resolvedores DoH, DoT ou DoQ cujo host (ou `tls_name`) pertence a um
   domínio específico da conta no serviço de resolução ou tem um primeiro rótulo que se parece com um token (16 ou mais dígitos hexadecimais, um UUID ou uma sequência
   de 20 ou mais caracteres que mistura letras e dígitos).
 - Nos resultados, `result` segue `result-doh.json` / `result-dot.json`. A latência do teste é dada por `timing.cold_ms`, que mede o tempo da
@@ -177,6 +177,8 @@ de nós novos, descrito nas regras dos nós. Ao atingi-lo, a resposta é 409 `no
 
 Os erros incluem `code`, `message_key` e `details`. O site exibe a mensagem no seu idioma. Os programas devem usar `code`.
 
+`busy` (503): a leitura de uma página de uma lista demorou demais e foi interrompida. Tente novamente após `details.retry_after_sec` segundos, valor também enviado em `Retry-After`, ou peça um período mais curto.
+
 Em `invalid_request`, `details.field` indica a entrada. Um parâmetro de consulta é `query.<nome>` quando a validação do esquema ou o intervalo de um parâmetro de data e hora o recusa (`query.limit`, `query.from`), e o próprio nome quando a verificação do servidor recusa um cursor ou outro filtro (`cursor`); um parâmetro de caminho, da mesma forma, `path.<nome>` ou o próprio nome. Quando uma requisição é recusada porque dois parâmetros de data e hora estão na ordem errada, indica o posterior (o gráfico de um monitor com `from` não anterior a `to`: `query.to`). Um campo do corpo da requisição é o caminho dentro do corpo, sem o prefixo `body.` (`expires_at`, `selection.node_ids`, `targets[0]`), e `body` é o corpo inteiro. Datas e horas, em parâmetros e no corpo, vão de `0001-01-01T00:00:00Z` a `9999-12-31T23:59:59Z` (desde a v1.5; fora desse intervalo, `invalid_request` com esse campo).
 
 ## Nós ocupados {#busy-nodes}
@@ -199,8 +201,8 @@ Cada nó executa até 16 tarefas ao mesmo tempo, ou até 4 no caso de um roteado
 ## Alterações {#changes}
 
 As alterações no DNS criptografado são apenas acréscimos. Consulte [Testes de DNS criptografado](#encrypted-dns-tests).
-- `POST /api/v1/tests` e os monitores aceitam os tipos `doh` e `dot`. `TestSummary.kind` e `NodeResult.kind` podem ter os valores
-  `doh` ou `dot`.
+- `POST /api/v1/tests` e os monitores aceitam os tipos `doh`, `dot` e, desde a v1.3, `doq`. `TestSummary.kind` e `NodeResult.kind` podem ter os valores
+  `doh`, `dot` ou `doq`.
 - `NodeResult.verdict` passa a aceitar `blocked`, `intercepted`, `filtered` e `inconsistent` (antes, o campo só era preenchido em testes
   de Verificação de sequestro), com códigos de motivo em `reasons`. `NodeResult` ganha `answer_digest` e `egress`, e `TestDetail` ganha `encdns`.
 - `NodeResult.error_reason` passa a aceitar `dns_malformed`, `doh_status` e `doh_not_dns`.
@@ -210,7 +212,7 @@ O inglês passou a ser o idioma padrão do site e da API.
 - Em `GET /api/v1/tests/{id}/export`, o parâmetro `lang` (idioma dos nomes dos nós no CSV) agora tem `en` como valor padrão. Antes, o padrão era
   `zh-CN`. Para obter a saída no idioma anterior, informe `lang=zh-CN`.
 - Em `POST /api/v1/auth/register` e `POST /api/v1/auth/oauth/google/start`, o valor padrão de `locale` agora é `en`. Antes, era `zh-CN`.
-- Os campos de idioma aceitam `en`, `zh-CN` e `zh-TW`, exatamente com essa grafia.
+- Os campos de idioma aceitam `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `ru` e `pt-BR`, exatamente com essa grafia.
 
 Seleção de nós por continente
 - `continent:AS` agora inclui China continental, Hong Kong, Macau e Taiwan. Um script que envia esse valor também obtém nós

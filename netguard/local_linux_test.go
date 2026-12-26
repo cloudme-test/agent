@@ -5,6 +5,7 @@ package netguard
 import (
 	"net"
 	"net/netip"
+	"slices"
 	"testing"
 )
 
@@ -34,6 +35,9 @@ func TestSystemLocalNets(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("interface address %s not covered by %v", ip, ln.Prefixes)
+		}
+		if !slices.Contains(ln.Addrs, ip) {
+			t.Errorf("interface address %s not in %v", ip, ln.Addrs)
 		}
 	}
 	g, err := New(Options{})

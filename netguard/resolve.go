@@ -46,7 +46,8 @@ var ErrNoAddress = errors.New("no address of the requested family")
 //     the family is returned (IPv4 first for Family 0).
 //   - Except (since agent 1.3.1): a public answer the guard refuses only
 //     because it lies in the node's own networks (OwnNetworker: an on-link
-//     network, which holds the node's own IPv6 /64, or a gateway) is left out,
+//     network, which holds the node's own IPv6 /64, or a gateway; not one the
+//     center's policy entries cover) is left out,
 //     and the target is measured on its other addresses; when none of the
 //     family is left, the target is refused with the first such answer's
 //     BlockedError. Leaving an address out before connecting exposes nothing
@@ -132,10 +133,24 @@ type OwnNetworker interface {
 
 // ownNetwork reports whether c refused a only because a is in the node's own
 // networks: a is an address the fixed rules allow (not private, reserved or
-// fake; ClassifyAnswer), and c says it lies in the node's own networks.
+// fake; AnswerClassOf), and c says it lies in the node's own networks.
 func ownNetwork(c Checker, a netip.Addr) bool {
 	o, ok := c.(OwnNetworker)
-	return ok && ClassifyAnswer(a) == AnswerGlobal && o.OwnNetwork(a)
+	return ok && AnswerClassOf(c, a) == AnswerGlobal && o.OwnNetwork(a)
+}
+
+// AnswerClassifier is a Checker that knows more of an answer than the address
+// alone tells: the node's own NAT64 prefixes (Guard).
+type AnswerClassifier interface {
+	ClassifyAnswer(a netip.Addr) AnswerClass
+}
+
+// AnswerClassOf is c's ClassifyAnswer, or the plain one when c has none.
+func AnswerClassOf(c Checker, a netip.Addr) AnswerClass {
+	if k, ok := c.(AnswerClassifier); ok {
+		return k.ClassifyAnswer(a)
+	}
+	return ClassifyAnswer(a)
 }
 
 // localSuffixes are name suffixes that only a local network answers: RFC 6761
@@ -209,7 +224,8 @@ const (
 	// NAT64/6to4 address carrying one of those.
 	AnswerNotGlobal
 	// AnswerFakeIP: a synthetic answer of a fake-IP resolver or a local
-	// NAT64 (FakeIP), which says nothing about the name.
+	// NAT64 (FakeIP), or a NAT64/6to4 address carrying one, which says
+	// nothing about the name.
 	AnswerFakeIP
 )
 
@@ -217,12 +233,22 @@ const (
 // DNS probes tell a lookup of the resolver's own name that was answered with
 // an address no public server has, a sign of DNS poisoning, from the normal
 // answer of a proxy's fake-IP DNS).
-func ClassifyAnswer(a netip.Addr) AnswerClass {
+func ClassifyAnswer(a netip.Addr) AnswerClass { return classify(LocalNets{}, a) }
+
+// classify is ClassifyAnswer on a node with the networks ln: an address that
+// carries an IPv4 address (Embedded4, or one of ln.NAT64) is what that one is.
+// To the resolver of a phone behind a carrier's NAT64 a private IPv4 address
+// looks like any public IPv6 address.
+func classify(ln LocalNets, a netip.Addr) AnswerClass {
 	a = a.Unmap()
+	v4, _, ok := Embedded4(a)
+	if !ok {
+		v4, ok = localEmbedded4(ln, a)
+	}
 	switch {
-	case FakeIP(a):
+	case FakeIP(a), ok && FakeIP(v4):
 		return AnswerFakeIP
-	case Static(a) != "":
+	case Static(a) != "", ok && Static(v4) != "":
 		return AnswerNotGlobal
 	}
 	return AnswerGlobal

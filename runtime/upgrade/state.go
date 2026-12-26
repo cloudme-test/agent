@@ -26,6 +26,15 @@ const (
 	MaxStarts    = 3
 	BinaryPrefix = "cloudme-test-agent-"
 	graceMs      = int64(time.Minute / time.Millisecond)
+	// launchDeadline is how long after an install the launcher goes on starting a
+	// version that has not reached welcome (Pending.DeadlineUnixMs). It is no
+	// judgement of the version: that one watches its own health while it runs
+	// (agent healthWatch), and MaxStarts ends a crash loop. The clock goes on while
+	// nothing runs, on a phone that has gone to Wi-Fi, a machine that is off, a
+	// router that waits for the time, and minutes would turn every such pause into
+	// a rollback and a day without the version. The launcher is the package's
+	// binary, however old, so the state has to say it.
+	launchDeadline = 30 * 24 * time.Hour
 	// RolledBackBlock is how long a rolled-back version is not installed again.
 	RolledBackBlock = 24 * time.Hour
 	// RollbackWindow is how long after an install a rollback frame may undo it:
@@ -97,6 +106,16 @@ type State struct {
 	// after it rolled it back, so a second rollback can only come from a
 	// gateway that should not send it.
 	RequestedRollbacks []string `json:"requested_rollbacks,omitempty"`
+	// TakenBack is the launcher's own version when a rollback frame has taken it
+	// back and an older one was fetched in its place (takeback.go): that launcher
+	// alone starts a version older than itself.
+	TakenBack string `json:"taken_back,omitempty"`
+}
+
+// requested notes that a rollback frame has undone ver.
+func (s *State) requested(ver string) {
+	s.RequestedRollbacks = append(s.RequestedRollbacks, ver)
+	s.RequestedRollbacks = s.RequestedRollbacks[max(0, len(s.RequestedRollbacks)-maxRequestedRollbacks):]
 }
 
 // sameVersion reports whether a and b are the same version: "1.2.3" and
@@ -221,9 +240,15 @@ func (s *State) Reanchor(now time.Time) bool {
 	return true
 }
 
-// LoadState reads binDir/state.json; a missing file is an empty state.
+// maxStateBytes bounds what is read of state.json: maxBlocked entries with a URL
+// each are the most it holds.
+const maxStateBytes = 512 << 10
+
+// LoadState reads binDir/state.json; a missing file is an empty state. The file
+// has to be the agent's own (readOwnFile); whether binDir is safe is for the
+// caller to ask (safeDir).
 func LoadState(binDir string) (State, error) {
-	b, err := os.ReadFile(filepath.Join(binDir, StateFile))
+	b, err := readOwnFile(filepath.Join(binDir, StateFile), maxStateBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return State{Format: 1}, nil
 	}
@@ -294,8 +319,9 @@ func DecideLaunch(s State, self Binary, now time.Time, exists func(string) bool)
 			return d
 		}
 		newer, err := version.Compare(cur.Version, self.Version)
-		if err != nil || newer <= 0 || !exists(cur.Path) {
-			st.Current, st.Previous, st.Pending = nil, nil, nil
+		back := newer < 0 && st.TakenBack != "" && sameVersion(st.TakenBack, self.Version)
+		if err != nil || newer <= 0 && !back || !exists(cur.Path) {
+			st.Current, st.Previous, st.Pending, st.TakenBack = nil, nil, nil, ""
 			d.Changed = true
 			return d
 		}

@@ -154,12 +154,14 @@ seed() {
   echo id > "$t/etc/cloudme-test/identity.json"; echo log > "$t/tmp/cloudme-test/agent.log"; echo cfg > "$t/etc/config/cloudme-test"
   echo new > "$t/etc/config/cloudme-test-opkg"; echo new > "$t/etc/config/cloudme-test.apk-new"
   mkdir -p "$t/var/run"; echo "CMT_TOKEN='t'" > "$t/var/run/cloudme-test-jail.conf"
+  echo ca > "$t/etc/cloudme-test-extra-ca.pem"; echo ca > "$t/etc/cloudme-test-extra-ca.pem.new"
   echo bin > "$t/tmp/cloudme-test-pkg/cloudme-test-agent"
   for f in passwd shadow group; do printf 'root:x:0\ncloudme-test:x:377\ncloudme-tester:x:1\n' > "$t/etc/$f"; done
 }
 seed; rm "$t/etc/init.d/cloudme-test"
 is "postrm exit status" "$(run postrm)" 0
-for f in etc/cloudme-test tmp/cloudme-test tmp/cloudme-test-pkg etc/config/cloudme-test etc/config/cloudme-test-opkg etc/config/cloudme-test.apk-new var/run/cloudme-test-jail.conf; do
+for f in etc/cloudme-test tmp/cloudme-test tmp/cloudme-test-pkg etc/config/cloudme-test etc/config/cloudme-test-opkg etc/config/cloudme-test.apk-new var/run/cloudme-test-jail.conf \
+  etc/cloudme-test-extra-ca.pem etc/cloudme-test-extra-ca.pem.new; do
   [ ! -e "$t/$f" ] || bad "postrm left $f"
 done
 # the trees are renamed into a directory of root's next to them and removed there: nothing is left
@@ -176,7 +178,7 @@ for f in passwd shadow group; do
 done
 # ... except when the init script is there (a newer version or the other variant took over), or during an image build
 seed; run postrm >/dev/null
-for f in etc/cloudme-test/identity.json tmp/cloudme-test/agent.log tmp/cloudme-test-pkg/cloudme-test-agent etc/config/cloudme-test etc/config/cloudme-test-opkg etc/config/cloudme-test.apk-new var/run/cloudme-test-jail.conf; do [ -e "$t/$f" ] || bad "postrm deleted $f although the init script is there"; done
+for f in etc/cloudme-test/identity.json tmp/cloudme-test/agent.log tmp/cloudme-test-pkg/cloudme-test-agent etc/config/cloudme-test etc/config/cloudme-test-opkg etc/config/cloudme-test.apk-new var/run/cloudme-test-jail.conf etc/cloudme-test-extra-ca.pem; do [ -e "$t/$f" ] || bad "postrm deleted $f although the init script is there"; done
 grep -q '^cloudme-test:' "$t/etc/passwd" || bad "postrm deleted the user although the init script is there"
 seed; rm "$t/etc/init.d/cloudme-test"
 PATH="$t/bin:$PATH" CMT_T="$t" IPKG_INSTROOT=/some/root sh "$t/postrm" >/dev/null 2>&1
@@ -186,6 +188,31 @@ seed; rm "$t/etc/init.d/cloudme-test"; rm -rf "$t/etc/cloudme-test"; echo keep >
 run postrm >/dev/null
 { [ ! -e "$t/etc/cloudme-test" ] && [ ! -L "$t/etc/cloudme-test" ]; } || bad "the link was kept"
 [ "$(cat "$t/victim/file" 2>/dev/null)" = keep ] || bad "postrm deleted what the link points to"
+# ... but the agent's own files behind the owner's link to a disk go, and nothing else there, when
+# every directory above is root's and writable by nobody else; else what is there is left, and that is said
+if [ "$(id -u)" = 0 ]; then
+  ctp="/cmt-check-scripts.$$"
+  for c in good "parent 777"; do
+    seed; rm "$t/etc/init.d/cloudme-test"
+    rm -rf "$ctp"; mkdir -p "$ctp/disk"; chmod 0755 "$ctp" "$ctp/disk"; mv "$t/etc/cloudme-test" "$ctp/disk/cmt"; ln -s "$ctp/disk/cmt" "$t/etc/cloudme-test"
+    for f in pin pin.back .pin.back.tmp3 state/traffic.json state/bootstrap.json state/release-chain.json state/.bootstrap.json.tmp77 .pin.tmp1; do echo x > "$ctp/disk/cmt/$f"; done
+    mkdir "$ctp/disk/cmt/photos"; echo mine > "$ctp/disk/cmt/photos/pin"; echo mine > "$ctp/disk/cmt/notes.txt"; echo mine > "$ctp/disk/identity.json"
+    [ "$c" = good ] || chmod 0777 "$ctp/disk"
+    before="$(cd "$ctp/disk" && find . | sort)"
+    rc=0; PATH="$t/bin:$PATH" CMT_T="$t" sh "$t/postrm" >/dev/null 2>"$t/postrm.err" || rc=$?
+    is "postrm exit status ($c link)" "$rc" 0
+    { [ ! -e "$t/etc/cloudme-test" ] && [ ! -L "$t/etc/cloudme-test" ]; } || bad "postrm kept the owner's link ($c)"
+    if [ "$c" = good ]; then
+      is "postrm behind the owner's link" "$(cd "$ctp/disk" && find . | sort | tr '\n' ' ')" ". ./cmt ./cmt/notes.txt ./cmt/photos ./cmt/photos/pin ./identity.json "
+      is "the owner's files behind the link" "$(cat "$ctp/disk/cmt/notes.txt" "$ctp/disk/cmt/photos/pin" "$ctp/disk/identity.json" | tr '\n' ' ')" "mine mine mine "
+      grep -qx -- "-h root:root $ctp/disk/cmt" "$t/chown.log" || bad "postrm did not give the directory on the disk back to root"
+    else
+      is "postrm behind a link others could change" "$(cd "$ctp/disk" && find . | sort)" "$before"
+      grep -q "was not removed" "$t/postrm.err" || bad "postrm did not say what it left behind the link"
+    fi
+  done
+  rm -rf "$ctp"
+fi
 # the binary directory of the RAM variant is root's: removed with what is in it. A link or a
 # file in its place is unlinked and never followed; a directory of somebody else is not entered.
 seed; rm "$t/etc/init.d/cloudme-test"; rm -rf "$t/tmp/cloudme-test-pkg"; echo keep > "$t/victim/file"; ln -s "$t/victim" "$t/tmp/cloudme-test-pkg"

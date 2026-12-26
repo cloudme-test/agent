@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package perf
 
@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// The agent runs on Linux; other systems (development builds) measure the CPU
-// parts in wall time at normal priority, and only the sleep overshoot of the
-// wake-up part.
+// The agent runs on Linux and macOS; other systems (development builds) measure
+// the CPU parts in wall time at normal priority, and only the sleep overshoot of
+// the wake-up part.
 
 func threadCPU() time.Duration { return time.Duration(time.Now().UnixNano()) }
 

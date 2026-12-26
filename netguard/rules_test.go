@@ -314,7 +314,7 @@ func TestLocalCacheRefreshesInBackground(t *testing.T) {
 	if ln, err := c.Get(); err != nil || len(ln.Prefixes) != 1 {
 		t.Fatalf("first Get = %v, %v", ln, err)
 	}
-	clock.Add(int64(2 * time.Minute))
+	clock.Add(int64(90 * time.Second))
 	// The refresh this Get starts blocks until release is closed: a Get that waited for it would not return at all,
 	// so whether it returns is the check, not how fast (a 50 ms bound failed nothing and could fail a busy host). The
 	// 5 s only bounds the hang.

@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"net/http"
 	"net/netip"
-	"time"
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
@@ -34,7 +33,7 @@ func callH3(ctx context.Context, p *prober, h *hop, req *http.Request, tlsCfg *t
 	h.m.enter(core.PhaseConnect) // until the server answers
 	tlsCfg.NextProtos = []string{http3.NextProtoH3}
 	h.m.set(&h.m.tlsStart)
-	conn, err := pc.Dial(ctx, tlsCfg, &quic.Config{MaxIncomingStreams: -1, KeepAlivePeriod: 10 * time.Second})
+	conn, err := pc.Dial(ctx, tlsCfg, quicConfig(req.Method))
 	h.m.set(&h.m.tlsDone)
 	if err != nil {
 		_ = pc.Close()

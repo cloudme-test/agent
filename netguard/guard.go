@@ -18,6 +18,10 @@ type LocalNets struct {
 	// plus the on-link IPv4 and IPv6 routes of the routing table.
 	Prefixes []netip.Prefix
 	Gateways []netip.Addr // next-hop routers from the routing table, IPv4 and IPv6
+	// Addrs are the addresses of the interfaces themselves. They tell the
+	// blocklist's entries for the node's own address from the center's policy
+	// entries (OwnNetwork).
+	Addrs []netip.Addr
 	// NAT64 are network-specific NAT64 prefixes of the node's networks (RFC
 	// 6052; v1.5: what Android names for a carrier's 464XLAT). An address in
 	// one carries an IPv4 address, which gets every IPv4 check, as one in
@@ -149,10 +153,22 @@ func (g *Guard) Check(a netip.Addr) error {
 	return nil
 }
 
+// ClassifyAnswer implements AnswerClassifier: the function of the same name,
+// also for the IPv4 address that a carries in one of the node's own NAT64
+// prefixes (LocalNets.NAT64).
+func (g *Guard) ClassifyAnswer(a netip.Addr) AnswerClass {
+	ln, _ := g.local.Get() // an error: no prefix, and Check refuses every address
+	return classify(ln, a)
+}
+
 // OwnNetwork implements OwnNetworker: a (or the IPv4 address a NAT64 or 6to4
 // address carries) is in a network directly connected to the node (which
-// holds the node's own IPv6 /64) or is one of its gateways. False when the
-// node's networks cannot be read.
+// holds the node's own IPv6 /64) or is one of its gateways, and no policy
+// entry of the center covers it: an address that must not be tested refuses
+// the target on a node next to it as on any other. A network wider than a LAN
+// or a routed block (minOnLinkBits4, minOnLinkBits) is a tunnel's catch-all and
+// says nothing of an address; Check refuses what is in it all the same. False
+// when the node's networks cannot be read.
 func (g *Guard) OwnNetwork(a netip.Addr) bool {
 	ln, err := g.local.Get()
 	if err != nil {
@@ -167,8 +183,15 @@ func (g *Guard) OwnNetwork(a netip.Addr) bool {
 		targets = append(targets, v4)
 	}
 	for _, t := range targets {
+		for _, p := range g.blocked {
+			if p.Contains(t) && !ownEntry(ln, p) {
+				return false
+			}
+		}
+	}
+	for _, t := range targets {
 		for _, p := range ln.Prefixes {
-			if p.Contains(t) {
+			if p.Contains(t) && p.Bits() >= minOnLink(p) {
 				return true
 			}
 		}
@@ -181,10 +204,43 @@ func (g *Guard) OwnNetwork(a netip.Addr) bool {
 	return false
 }
 
+// ownEntry reports whether the blocklist entry p is the one the center or the
+// gateway wrote for the node itself (Options.BlockedCIDRs): its IPv4 address,
+// or the /64 of its IPv6 address, with an address of the node's in it. The list
+// does not say which entries those are. A policy entry for exactly the node's
+// own /64 reads the same and counts as the node's.
+func ownEntry(ln LocalNets, p netip.Prefix) bool {
+	bits := 64
+	if p.Addr().Is4() {
+		bits = 32
+	}
+	if p.Bits() != bits {
+		return false
+	}
+	for _, a := range ln.Addrs {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// minOnLink is the length from which on a network of p's family counts as one
+// the node is in.
+func minOnLink(p netip.Prefix) int {
+	if p.Addr().Is4() {
+		return minOnLinkBits4
+	}
+	return minOnLinkBits
+}
+
 // LocalCache caches LocalNets. The first Get reads synchronously. Later,
 // once the value is older than the TTL, Get starts one background refresh
 // and returns the cached value at once, so a check made while a probe is
-// timing a connection never waits for /proc or the interface list. A refresh
+// timing a connection never waits for /proc or the interface list. A Mac sleeps
+// and moves to other networks (movesAbout): there a value older than two TTLs by
+// the wall clock, which goes on during a sleep, is read anew before Get returns.
+// A node with work never gets there, its checks refresh the value. A refresh
 // that fails or panics stores the error, and Get reports it until a later
 // refresh succeeds: every Check then fails closed.
 type LocalCache struct {
@@ -217,7 +273,7 @@ func (c *LocalCache) Get() (LocalNets, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	switch {
-	case !c.loaded:
+	case !c.loaded, movesAbout && c.now().Round(-1).Sub(c.at.Round(-1)) >= 2*c.ttl:
 		c.val, c.err = safeLoad(c.fn)
 		c.at, c.loaded = c.now(), true
 	case !c.refreshing && c.now().Sub(c.at) >= c.ttl:

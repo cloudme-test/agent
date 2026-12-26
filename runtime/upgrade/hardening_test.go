@@ -8,11 +8,14 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -339,6 +342,9 @@ func TestLaunchRefusesWhatOthersCouldHaveWritten(t *testing.T) {
 			chmod(t, filepath.Join(l.bin, StateFile), 0o666)
 		},
 		"bin directory of another user": func(t *testing.T, l layout) {
+			if os.Geteuid() != 0 && runtime.GOOS == "darwin" {
+				t.Skip("needs root to give the directory away: on a Mac this case runs in a virtual machine only")
+			}
 			if os.Geteuid() != 0 {
 				t.Fatal("needs root to give the directory away: the tests run as root (the CI containers)")
 			}
@@ -507,5 +513,85 @@ func TestBinDirCreationFailureIsRefused(t *testing.T) {
 	}
 	if r := u.Report(); r == nil || r.Reason != "unsafe_bin_dir" || r.ToVersion != "v2.0.0" {
 		t.Fatalf("report = %+v, want the refusal in memory", r)
+	}
+}
+
+// The running agent looks into the bin directory every few seconds. What others could have put there it neither reads nor
+// follows nor waits for, and it changes nothing there: it goes by an empty state, as the launcher that did not start
+// anything from it. Nor does a rollback frame, which nobody signs, act on such a state.
+func TestUpgraderRefusesWhatOthersCouldHaveWritten(t *testing.T) {
+	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	for name, spoil := range map[string]func(t *testing.T, bin, state string){
+		"bin directory writable by others":    func(t *testing.T, bin, _ string) { chmod(t, bin, 0o777) },
+		"bin directory writable by the group": func(t *testing.T, bin, _ string) { chmod(t, bin, 0o775) },
+		"parent writable by others":           func(t *testing.T, bin, _ string) { chmod(t, filepath.Dir(bin), 0o777) },
+		"state.json writable by others":       func(t *testing.T, _, state string) { chmod(t, state, 0o666) },
+		"state.json is a FIFO": func(t *testing.T, _, state string) {
+			if err := errors.Join(os.Remove(state), syscall.Mkfifo(state, 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"state.json is a link": func(t *testing.T, bin, state string) {
+			real := filepath.Join(filepath.Dir(bin), "elsewhere.json")
+			if err := errors.Join(os.Rename(state, real), os.Symlink(real, state)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"state.json is huge": func(t *testing.T, _, state string) {
+			f, err := os.OpenFile(state, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.Write(bytes.Repeat([]byte(" "), maxStateBytes)); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bin := filepath.Join(t.TempDir(), "run", "bin")
+			if err := os.MkdirAll(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			prev, cur := filepath.Join(bin, BinaryPrefix+"v1.0.0"), filepath.Join(bin, BinaryPrefix+"v2.0.0")
+			for _, p := range []string{prev, cur} {
+				if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := SaveState(bin, State{Format: 1, Current: &Binary{Version: "v2.0.0", Path: cur}, Previous: &Binary{Version: "v1.0.0", Path: prev},
+				RollbackUntilUnixMs: now.Add(time.Hour).UnixMilli(), Report: &proto.UpgradeReport{ToVersion: "v9.9.9"}}); err != nil {
+				t.Fatal(err)
+			}
+			mk := func() *Upgrader {
+				return New(Options{BinDir: bin, Platform: proto.PlatformLinux, Self: Binary{Version: "v2.0.0", Path: cur}, Now: func() time.Time { return now }})
+			}
+			if r := mk().Report(); r == nil || r.ToVersion != "v9.9.9" {
+				t.Fatalf("the control: report %+v", r)
+			}
+			state := filepath.Join(bin, StateFile)
+			spoil(t, bin, state)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				u := mk()
+				if r := u.Report(); r != nil {
+					t.Errorf("read: %+v", r)
+				}
+				if restart, err := u.Apply(t.Context(), proto.Upgrade{Version: "v1.0.0", Rollback: true}); restart || err != nil {
+					t.Errorf("a rollback acted on it: %v, %v", restart, err)
+				}
+			}()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("it waits for what somebody put there")
+			}
+			if !exists(prev) || !exists(cur) {
+				t.Fatal("binaries were removed")
+			}
+		})
 	}
 }

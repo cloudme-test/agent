@@ -2,8 +2,8 @@
 
 Cloud.me Test tests a URL, domain or IP from nodes in many places at once and shows the results live.
 
-1. Open [www.cloud.me](https://www.cloud.me/) and pick a tool (for example "Website" or "PING").
-2. Enter the target, choose which nodes (region, network), and press Start.
+1. Open [www.cloud.me](https://www.cloud.me/) and pick a tool (for example "Website" or "Ping").
+2. Enter the target, choose which nodes (region, network), and press "Start test".
 3. Results appear node by node; export them as CSV / JSON or create a share link.
 
 You can use it without an account (guests get a smaller quota, see [usage rules](./limits)). With an account you get more

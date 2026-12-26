@@ -1,2 +1,3 @@
 /etc/cloudme-test/
 /etc/config/cloudme-test
+/etc/cloudme-test-extra-ca.pem

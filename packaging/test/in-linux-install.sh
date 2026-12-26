@@ -58,6 +58,7 @@ start_center() { # <dl dir> [serve flags...]: sets C_URL C_CTL C_CA C_PID
   local dl="$1" log line; shift
   ncenter=$((ncenter + 1))
   log="$work/center$ncenter.log"; C_CA="$work/ca$ncenter.pem"
+  : >"$log" # there before serve is: it is read at once below
   # serve reads the manifests once at start: they are written before this is called.
   "$fc" serve -listen 127.0.0.1:0 -public-host 127.0.0.1 -control 127.0.0.1:0 -ca-out "$C_CA" -dl "$dl" \
     -heartbeat 1 "$@" 2>"$log" &
@@ -136,7 +137,7 @@ dpkg_entry() { # <Status: field>: pretend the deb is in that state
 
 # --- the center the real installs talk to ---------------------------------------------
 # -dl serves dist/dl; agent/stable.txt is served with https://www.cloud.me/dl/ replaced by this center.
-start_center "$dist/dl" -token tok=nLinInst1 -token tok2=nLinInst2 -token tok3=nLinInst3
+start_center "$dist/dl" -token tok=nLinInst1 -token tok2=nLinInst2 -token tok3=nLinInst3 -token toknf=nLinFile
 main_url="$C_URL"; main_ctl="$C_CTL"; main_ca="$C_CA"; main_pid="$C_PID"
 base=(--base-url "$main_url" --extra-ca "$main_ca")
 { [ -n "$(cat "$dist/dl/agent/stable.txt")" ] && grep -q '^linux amd64 ' "$dist/dl/agent/stable.txt"; } || fail "the test manifest has no linux amd64 line"
@@ -147,6 +148,11 @@ refused 2 "needs a value" --token
 refused 2 "needs a value" --base-url
 refused 2 "https://" --base-url http://example.com
 refused 2 "not allowed" --token "two words"
+refused 2 "needs a value" --token-file
+refused 2 "no such file" --token-file /nonexistent/token
+printf '\ntok\n' >"$work/token"; refused 2 "no token in the first line" --token-file "$work/token"
+echo "two words" >"$work/token"; refused 2 "not allowed" --token-file "$work/token"
+echo tok >"$work/token"; refused 2 "use one of them" --token tok --token-file "$work/token"
 refused 2 "no such file" --extra-ca /nonexistent/ca.pem
 { sh "$inst" --help >"$work/out" && grep -q -- "--uninstall" "$work/out"; } || fail "--help does not print the usage"
 rc=0; setpriv --reuid 65534 --regid 65534 --clear-groups sh "$inst" --token tok >"$work/out" 2>&1 || rc=$?
@@ -241,6 +247,27 @@ refuse_manifest nosize "malformed size" < <(awk '$1 == "linux" && $2 == "amd64" 
 refuse_manifest esc "size mismatch" < <(awk '$1 == "version" { $2 = $2 "\033[31m" } $1 == "linux" && $2 == "amd64" { $4 = $4 + 1 } { print }' "$manifest")
 ! grep -q "$(printf '\033')" "$work/out" || fail "a control character of the manifest reached the terminal"
 step "malformed manifest fields (a fourth field, a glob or upper-case checksum, a size with a unit) are refused; the version is printed without control characters"
+
+# The token from a file: no command has it as an argument at any time, which every user of the
+# machine could read. What runs is written down all the while (the test's own center, which is
+# started with its tokens, left out).
+printf ' toknf \r\nsecond line\n' >"$work/token"; chmod 0600 "$work/token"
+(while :; do for f in /proc/[0-9]*/cmdline; do { tr '\0' ' ' <"$f"; echo; } 2>/dev/null || true; done; done) >"$work/ps" &
+ps_pid=$!; pids+=("$ps_pid")
+install_ok "$work/out-file" --token-file "$work/token" "${base[@]}"
+kill "$ps_pid"; wait "$ps_pid" 2>/dev/null || true
+grep -q "connected as node nLinFile" "$work/out-file" || fail "no install with --token-file"
+! grep -q "can read" "$work/out-file" || fail "a warning about a token file that only root can read"
+grep -v 'cmt-fakecenter' "$work/ps" >"$work/ps.ours"; rm -f "$work/ps"
+grep -q -- "--token-file $work/token" "$work/ps.ours" || fail "the list of what ran lacks the installer"
+! grep -q toknf "$work/ps.ours" || fail "the token of --token-file is an argument of a command: $(grep -m 3 toknf "$work/ps.ours")"
+! grep -Eq '^[[:space:]]*CMT_TOKEN[[:space:]]*=' /etc/cloudme-test/agent.conf || fail "the token of --token-file is left in agent.conf"
+[ "$(wc -l <"$work/token")" = 2 ] || fail "the owner's token file was changed"
+sh "$inst" --uninstall >/dev/null
+chmod 0644 "$work/token"; rc=0; sh "$inst" --token-file "$work/token" --base-url http://example.com >"$work/out" 2>&1 || rc=$?
+{ [ "$rc" = 2 ] && ! grep -q toknf "$work/out"; } || fail "a refused run with --token-file: exit $rc: $(cat "$work/out")"
+assert_clean "after --token-file"
+step "the token from a file (--token-file): connected as nLinFile, never an argument of a command, gone from agent.conf"
 
 # --- 2. a good install ----------------------------------------------------------------
 : >/tmp/systemctl.log

@@ -201,6 +201,16 @@ func (k *Controller) live(nodeID string) (*fakegw.Session, error) {
 // The version is taken from the path (agent/<version>/cloudme-test-agent-...,
 // the layout of the download directory) or, for test scripts, from a line "echo vX.Y.Z".
 func (k *Controller) Offer(nodeID, file string, platform proto.Platform, arch proto.Arch) (proto.Upgrade, error) {
+	return k.sendBuild(nodeID, file, platform, arch, false)
+}
+
+// RollbackTo sends a rollback frame that names the signed build it goes back to, as the
+// centers do from 2.2.0 on.
+func (k *Controller) RollbackTo(nodeID, file string, platform proto.Platform, arch proto.Arch) (proto.Upgrade, error) {
+	return k.sendBuild(nodeID, file, platform, arch, true)
+}
+
+func (k *Controller) sendBuild(nodeID, file string, platform proto.Platform, arch proto.Arch, rollback bool) (proto.Upgrade, error) {
 	s, err := k.live(nodeID)
 	if err != nil {
 		return proto.Upgrade{}, err
@@ -224,6 +234,7 @@ func (k *Controller) Offer(nodeID, file string, platform proto.Platform, arch pr
 	if up.Signature, err = proto.SignUpgrade(k.key, up, platform, arch); err != nil {
 		return proto.Upgrade{}, err
 	}
+	up.Rollback = rollback // the signature is the build's
 	return up, s.Send(proto.TypeUpgrade, up)
 }
 
@@ -246,7 +257,7 @@ func versionOf(path string, data []byte) string {
 // (packaging/test/write-manifest.sh), as in production.
 const DefaultDLPrefix = "https://www.cloud.me/dl/"
 
-// PublishManifests serves dl/agent/stable.txt and beta.txt, when they exist in
+// PublishManifests serves dl/agent/stable.txt, beta.txt and stable-macos.txt, when they exist in
 // the dl directory, with DefaultDLPrefix replaced by this center's own /dl/, so
 // install scripts and fetch.sh download from the fake center through the same
 // code path as in production. Missing files are skipped. With a release key it
@@ -276,6 +287,12 @@ func (k *Controller) PublishManifests() error {
 			k.C.PutFile("agent/"+ch+".json", m)
 		}
 	}
+	// Macs have a pointer of their own, plain text only: macos/install.sh reads it.
+	if b, err := os.ReadFile(filepath.Join(k.dlDir, "agent", "stable-macos.txt")); err == nil {
+		k.C.PutFile("agent/stable-macos.txt", []byte(strings.ReplaceAll(string(b), DefaultDLPrefix, k.C.URL+"/dl/")))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	if len(k.key) != ed25519.PrivateKeySize {
 		return nil
 	}
@@ -288,6 +305,20 @@ func (k *Controller) PublishManifests() error {
 		}
 		k.C.PutFile("agent/"+ver+"/manifest-stable.json", m)
 	}
+	return nil
+}
+
+// PublishStable makes version the stable one: the signed manifest the routers read at a
+// start (agent/stable.json) names it from now on.
+func (k *Controller) PublishStable(version string) error {
+	if len(k.key) != ed25519.PrivateKeySize {
+		return errors.New("fakectl: no release key")
+	}
+	m, err := k.manifestFromSums(filepath.Join(k.dlDir, "agent", version, "SHA256SUMS"), version)
+	if err != nil {
+		return err
+	}
+	k.C.PutFile("agent/stable.json", m)
 	return nil
 }
 
@@ -378,7 +409,7 @@ func (k *Controller) manifestFromSums(file, version string) ([]byte, error) {
 	return k.signedJSON(version, proto.ChannelStable, arts)
 }
 
-// Rollback sends a rollback frame for version.
+// Rollback sends a rollback frame that names the version alone, as the centers before 2.2.0 do.
 func (k *Controller) Rollback(nodeID, version string) error {
 	s, err := k.live(nodeID)
 	if err != nil {

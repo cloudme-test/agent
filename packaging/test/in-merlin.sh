@@ -106,6 +106,7 @@ start_center() { # <dl dir> [serve flags...]: sets C_URL C_CTL C_CA C_PID
 	dl="$1"; shift
 	ncenter=$((ncenter + 1))
 	log="$work/center$ncenter.log"; C_CA="$work/ca$ncenter.pem"
+	: >"$log" # there before serve is: it is read at once below
 	# serve reads the manifests once at start: they are written before this is called.
 	"$fc" serve -listen 127.0.0.1:0 -public-host 127.0.0.1 -control 127.0.0.1:0 -ca-out "$C_CA" -dl "$dl" \
 		-release-key "$dist/test-keys/release.key" -heartbeat 1 "$@" 2>"$log" &
@@ -165,7 +166,7 @@ restore_ca() { if [ -f "$work/ca-bundle.orig" ]; then mv "$work/ca-bundle.orig" 
 # --- the center the real installs talk to ---------------------------------------------
 # -dl serves dist/dl; agent/stable.txt is served with https://www.cloud.me/dl/ replaced by this center.
 start_center "$dist/dl" -token tok=nMerlin1 -token tok2=nMerlin2 -token tok3=nMerlin3 -token tokrom=nMerlinRom \
-	-token tokopt=nMerlinOpt -token tokscr=nMerlinScr
+	-token tokopt=nMerlinOpt -token tokscr=nMerlinScr -token toknf=nMerlinFile
 main_url="$C_URL"; main_ctl="$C_CTL"; main_ca="$C_CA"; main_pid="$C_PID"
 
 # --- 1. everything install.sh refuses leaves the machine as it was ----------------------
@@ -175,6 +176,11 @@ refused 2 "needs a value" --base-url
 refused 2 "needs a value" --extra-ca
 refused 2 "https://" --base-url http://example.com
 refused 2 "not allowed" --token "two words"
+refused 2 "needs a value" --token-file
+refused 2 "no such file" --token-file /nonexistent/token
+printf '\ntok\n' >"$work/token"; refused 2 "no token in the first line" --token-file "$work/token"
+echo "two words" >"$work/token"; refused 2 "not allowed" --token-file "$work/token"
+echo tok >"$work/token"; refused 2 "use one of them" --token tok --token-file "$work/token"
 refused 2 "not allowed" --base-url "https://example.com/?x=1"
 refused 2 "no such file" --extra-ca /nonexistent/ca.pem
 { sh "$inst" --help >"$work/out" && grep -q -- "--uninstall" "$work/out"; } || fail "--help does not print the usage"
@@ -198,6 +204,23 @@ grep -q "connected as node nMerlinScr" "$work/out-noscripts" || fail "no install
 	|| fail "services-start is not what a new one should be: $(cat "$HOOK")"
 sh "$inst" --uninstall >/dev/null
 ! grep -q '# cloudme-test$' "$HOOK" || fail "hook line left after the uninstall: $(cat "$HOOK")"
+# The token from a file: no command has it as an argument at any time, which every user of the
+# router could read. What runs is written down all the while (the test's own center, which is
+# started with its tokens, left out).
+printf ' toknf \r\nsecond line\n' >"$work/token"; chmod 0600 "$work/token"
+(while :; do for f in /proc/[0-9]*/cmdline; do { tr '\0' ' ' <"$f"; echo; } 2>/dev/null || true; done; done) >"$work/ps" 2>/dev/null &
+ps_pid=$!; pids="$pids $ps_pid"
+install_ok "$work/out-file" --token-file "$work/token"
+kill "$ps_pid"; wait "$ps_pid" 2>/dev/null || true
+grep -q "connected as node nMerlinFile" "$work/out-file" || fail "no install with --token-file"
+! grep -q "can read" "$work/out-file" || fail "a warning about a token file that only root can read"
+grep -v 'cmt-fakecenter' "$work/ps" >"$work/ps.ours"; rm -f "$work/ps"
+grep -q -- "--token-file $work/token" "$work/ps.ours" || fail "the list of what ran lacks the installer"
+! grep -q toknf "$work/ps.ours" || fail "the token of --token-file is an argument of a command: $(grep -m 3 toknf "$work/ps.ours")"
+! grep -Eq '^[[:space:]]*CMT_TOKEN[[:space:]]*=' "$CONF" || fail "the token of --token-file is left in agent.conf"
+[ "$(wc -l <"$work/token")" = 2 ] || fail "the owner's token file was changed"
+sh "$inst" --uninstall >/dev/null
+step "the token from a file (--token-file): connected as nMerlinFile, never an argument of a command, gone from agent.conf"
 rm -rf /jffs/scripts /tmp/fake-nvram /tmp/fake-nvram.log   # back to the router before this case
 step "without /jffs/scripts: a file in its place is refused untouched; otherwise it is made (0755, root) with the boot script in it"
 mkdir -p /jffs/scripts

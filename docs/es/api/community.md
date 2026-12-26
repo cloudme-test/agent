@@ -391,6 +391,8 @@ curl https://www.cloud.me/api/v1/site \
 
 ```json
 {
+  "api_check": "all",
+  "api_check_writes": true,
   "default_theme": "auto",
   "open": true,
   "turnstile_site_key": "0x4AAAAAAAexample"
@@ -401,6 +403,8 @@ curl https://www.cloud.me/api/v1/site \
 
 | Nombre | Tipo | Descripción |
 |---|---|---|
+| `api_check` | `off`, `admins`, `all` | The API check tool (kind api): off; admins: open to administrators' accounts only; all: open to members |
+| `api_check_writes` | boolean | API checks may send POST, PUT, PATCH and DELETE (to proven domains) |
 | `default_theme` | `auto`, `b-light`, `b-dark` | Theme for visitors who have not chosen one; set by the site administrators |
 | `open` | boolean | false = pre-open mode: the site is viewable, write operations are refused with 503 not_open for non-admin callers, and pages show 「即将开放」 and hide community node recruitment; set by the site administrators |
 | `turnstile_site_key` | string | Site key of Cloudflare Turnstile; the widget is hidden when it is empty, and on an https origin the server then refuses the actions that need a captcha, so production must configure it |
@@ -432,7 +436,7 @@ curl https://www.cloud.me/api/v1/site \
 | `have` | number | Nodes it has, weighted by online share and reliability |
 | `location_key` | string | Pricing location. Mainland China by province, without the operator: CN-GD (CN when the province is not known). Hong Kong, Macau and Taiwan: HK, MO, TW. A country or region where 80 % or more of the people use the internet (World Bank WDI, IT.NET.USER.ZS, original source ITU, CC BY 4.0) by city: country code and GeoNames city ID, US\|5368361. Every other country or region, and one without data, by first-level subdivision (ISO 3166-2): IN-MH. CC\|0 (US\|0, IN\|0) is anywhere in the country or region (one none of whose cities or subdivisions is tracked yet, listed that way for the larger ones only, or a node whose subdivision or city is not known). Which group a country or region is in is fixed for a rules version and changes only with a new one, about once a year; keys of earlier versions with an operator in them (CN-GD\|telecom) no longer appear |
 | `network_directory` | boolean | True: networks is the directory of the major networks of the location's country or region. Absent (false): the country or region has no directory yet, and networks lists only the networks of the location's nodes; it is not complete, so a page names it as the networks of the nodes here, never as major networks |
-| `networks` | lista de [GapNetwork](#object-gapnetwork) | Networks of the location and how many of its nodes (active, out of their watch; official nodes count outside mainland China only) are on each. With network_directory: the major networks of the location's country or region, in order, nodes 0 for one without a node (mainland China: China Telecom, China Unicom, China Mobile; elsewhere derived from DB-IP IP to ASN Lite and IP to City Lite, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), with the credit IP Geolocation by DB-IP linking to https://db-ip.com, and from Wikidata). Without network_directory: only the networks the location's nodes are on, most nodes first, and absent when it has none; that is not a list of the major networks of the country or region and must not be shown as one (say networks of the nodes here, not major networks). Absent in top |
+| `networks` | lista de [GapNetwork](#object-gapnetwork) | Networks of the location and how many of its nodes (active, out of their watch; official nodes count outside mainland China only) are on each. With network_directory: the major networks of the location's country or region, in order, nodes 0 for one without a node (mainland China: China Telecom, China Unicom, China Mobile; elsewhere derived from DB-IP IP to ASN Lite and IP to City Lite, CC BY 4.0 (`https://creativecommons.org/licenses/by/4.0/`), with the credit IP Geolocation by DB-IP linking to `https://db-ip.com`, and from Wikidata). Without network_directory: only the networks the location's nodes are on, most nodes first, and absent when it has none; that is not a list of the major networks of the country or region and must not be shown as one (say networks of the nodes here, not major networks). Absent in top |
 | `pioneer` | boolean | A node joining now would lock this coefficient for pioneer_days days |
 | `scarcity` | number | Current published scarcity coefficient |
 | `target` | number | Nodes this location should have |
@@ -476,7 +480,7 @@ curl https://www.cloud.me/api/v1/site \
 
 | Nombre | Tipo | Descripción |
 |---|---|---|
-| `now` | integer | After the last daily check |
+| `now` | integer | Now, as in the list of nodes |
 | `target` | integer | The next goal; reached goals make room for the next one, the last one stays |
 
 ### RankingGoals {#object-rankinggoals}

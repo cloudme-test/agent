@@ -3,7 +3,9 @@
 package netguardtest
 
 import (
+	"net"
 	"net/netip"
+	"runtime"
 	"testing"
 
 	"go.cloud.me/test-agent/netguard"
@@ -28,6 +30,11 @@ func (a allow) Check(ip netip.Addr) error {
 func (a allow) OwnNetwork(ip netip.Addr) bool {
 	o, ok := a.inner.(netguard.OwnNetworker)
 	return ok && o.OwnNetwork(ip)
+}
+
+// ClassifyAnswer forwards to inner in the same way (netguard.AnswerClassifier).
+func (a allow) ClassifyAnswer(ip netip.Addr) netguard.AnswerClass {
+	return netguard.AnswerClassOf(a.inner, ip)
 }
 
 // Allow permits exactly addrs and asks inner about every other address. Only
@@ -56,4 +63,21 @@ func Guard(t testing.TB, local netguard.LocalNets, blocked ...string) *netguard.
 func Loopback(t testing.TB, addrs ...netip.Addr) netguard.Checker {
 	t.Helper()
 	return Allow(Guard(t, netguard.LocalNets{}), addrs...)
+}
+
+// NeedLoopback skips the test on a Mac without the loopback addresses ips. Linux
+// answers on all of 127.0.0.0/8, macOS on 127.0.0.1 alone until root adds the
+// others: ifconfig lo0 alias 127.0.0.2.
+func NeedLoopback(t testing.TB, ips ...string) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	for _, ip := range ips {
+		c, err := net.ListenPacket("udp", net.JoinHostPort(ip, "0"))
+		if err != nil {
+			t.Skipf("this Mac has no %s (ifconfig lo0 alias %s): %v", ip, ip, err)
+		}
+		c.Close()
+	}
 }

@@ -6,7 +6,7 @@
 ## 認證
 
 - 在會員中心「API Key」裡建立，每人最多 5 個；只在建立時完整顯示一次，伺服器只存雜湊。
-- 權限可選：唯讀、發起測試、管理監控、管理節點；可以綁定 IP 白名單。
+- 權限可選：唯讀、發起測試、管理監控和通知管道、管理節點；可以綁定 IP 白名單。
 - 請求時帶上：
 
 ```http
@@ -62,7 +62,7 @@ PING、持續 PING、路由追蹤和 MTR 沒寫位址族時預設 IPv4，要測 
 
 ## 加密 DNS 測試
 
-`kind` 為 `doh`（DNS over HTTPS）或 `dot`（DNS over TLS）時測的是解析器；測什麼、怎麼判定見[各工具和參數](../guide/tools#加密-dns)。目標是解析器：DoH 填 `https://` 網址，DoT 填 `主機[:連接埠]`（連接埠預設 853）。批次測試可以填多個解析器，對比測試填兩個。
+`kind` 為 `doh`（DNS over HTTPS）、`dot`（DNS over TLS）或 `doq`（DNS over QUIC）時測的是解析器；測什麼、怎麼判定見[各工具和參數](../guide/tools#encrypted-dns)。目標是解析器：DoH 填 `https://` 網址，DoT 和 DoQ 填 `主機[:連接埠]`（連接埠預設 853）。批次測試可以填多個解析器，對比測試填兩個。
 
 ```json
 {"kind": "doh", "mode": "batch",
@@ -73,7 +73,7 @@ PING、持續 PING、路由追蹤和 MTR 沒寫位址族時預設 IPv4，要測 
 - `params`（節點通訊協定的 `params-doh.json` 和 `params-dot.json`）：`name`、`type`（預設 `A`，另有 `HTTPS`、`SVCB`、`DS`、`DNSKEY`）、`count` 1–5（預設 2）、`do`、`cd`、`nsid`、`padding`（預設都關）、`timeout_ms` 1000–15000（預設 10000）；`doh` 另有 `method`（`post` 預設、`get` 或 `json`）、`http_version`（`auto`、`1.1`、`2` 或 `3`；`3` 只在支援 HTTP/3 的節點上跑）和 `resolve_ip`；`dot` 另有 `tls_name`。
 - `"recursion": true` 開啟全程遞迴（不走快取）：每個節點查詢一個一次性網域，而不是 `name`。這一項由中心處理，節點看不到；伺服器沒有提供這個模式時報錯 `invalid_request`，`details.reason` 為 `recursion_unavailable`（是否提供見 `GET /api/v1/encdns/resolvers`）。監控不能用。
 - `name` 和 DNS 測試的目標一樣要過目標規則，包括站長的「不被測」申請。
-- 私人專用的解析器只派給官方節點，測試概要裡 `official_only` 為 `true`：路徑裡帶帳號編號或權杖、或者帶額外查詢參數的 DoH 網址，以及主機（或 `tls_name`）落在解析器服務按帳號分配的網域下、或者第一級標籤像權杖（16 位以上十六進位、UUID，或 20 位以上字母數字混排）的 DoH 或 DoT。
+- 私人專用的解析器只派給官方節點，測試概要裡 `official_only` 為 `true`：路徑裡帶帳號編號或權杖、或者帶額外查詢參數的 DoH 網址，以及主機（或 `tls_name`）落在解析器服務按帳號分配的網域下、或者第一級標籤像權杖（16 位以上十六進位、UUID，或 20 位以上字母數字混排）的 DoH、DoT 或 DoQ。
 - 結果：`result` 的結構見 `result-doh.json` / `result-dot.json`；測試的延遲取 `timing.cold_ms`，即含交握的首次查詢。`error_reason` 新增 `dns_malformed`（回的不是對應這次查詢的 DNS 報文）、`doh_status`（HTTP 狀態碼不是 200，跳轉也算）和 `doh_not_dns`（狀態碼 200，但正文不是 DNS 答案，常見於攔截頁）。`NXDOMAIN` 這類回應碼是結果，不算失敗。
 - `verdict`：`ok`、`blocked`、`intercepted`、`filtered` 或 `inconsistent`，原因碼在 `reasons` 裡（介面文案 `encdnsReason.<code>`）：`port_refused`、`ip_timeout`、`conn_reset`（TLS 之前連線被重置，1.3.1 起）、`sni_reset`（發出 TLS 伺服器名後被重置）、`http_blocked`（疑似攔截）；`cert_untrusted`、`cert_unknown_key`（疑似中間人）；`ede_blocked`、`nxdomain_vs_baseline`、`sinkhole_answer`（解析器過濾）；`outside_baseline`（答案不一致）。`ok` 表示答案核對過且一致；沒法核對的答案（記錄類型沒有基準、空答案、SERVFAIL）沒有 `verdict`。節點程式 1.3.0 起，`blocked` 還有兩個原因來自節點自己解析解析器主機名的結果（`result.bootstrap_class`）：`dns_poisoned`（被解析到私有網路地址，或解析到不屬於該解析器網路的公網位址、隨後連不上；解析到 198.18.0.0/15 這種代理的假地址不判定）和 `dns_failed`（這裡 NXDOMAIN 或 SERVFAIL，而其他網路的節點拿到了回應）。
 - TLS 連線驗證不通過時，`result.tls.certs[]` 只保留 `not_before` 和 `not_after`（`subject`、`issuer` 為空，沒有 `sans`）；`verify_error` 和 `leaf_spki` 保留。
@@ -120,6 +120,8 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 
 錯誤統一回傳 `code`、`message_key`、`details`；文案按語言在網頁上顯示，程式請判斷 `code`。
 
+`busy`（503）：列表的一頁讀取用時過長，已被中止。請在 `details.retry_after_sec` 秒後重試（`Retry-After` 頭也會給出），或縮短時間範圍。
+
 `invalid_request` 用 `details.field` 指出是哪個輸入。查詢參數被格式檢查或時間範圍拒絕時寫作 `query.<名稱>`（如 `query.limit`、`query.from`），游標和其他篩選參數被伺服器自己的檢查拒絕時寫參數名本身（如 `cursor`）；路徑參數同理，寫作 `path.<名稱>` 或參數名本身。因兩個時間參數先後關係不對而被拒絕時，寫後一個參數（如監控圖表的 `from` 不早於 `to`，寫 `query.to`）。請求體欄位寫它在請求體裡的路徑，不帶 `body.` 前綴（如 `expires_at`、`selection.node_ids`、`targets[0]`），整個請求體有問題時是 `body`。參數和請求體裡的時間只接受 `0001-01-01T00:00:00Z` 至 `9999-12-31T23:59:59Z`（v1.5 起；超出時回傳 `invalid_request`，`details.field` 指向該欄位）。
 
 ## 節點忙
@@ -133,7 +135,7 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 ## 變更
 
 加密 DNS（只增不改，見[加密 DNS 測試](#加密-dns-測試)）：
-- `POST /api/v1/tests` 和監控接受 `doh`、`dot` 兩種測試類型；`TestSummary.kind` 和 `NodeResult.kind` 可能是 `doh` 或 `dot`。
+- `POST /api/v1/tests` 和監控接受 `doh`、`dot` 和 `doq`（v1.3 起）三種測試類型；`TestSummary.kind` 和 `NodeResult.kind` 可能是 `doh`、`dot` 或 `doq`。
 - `NodeResult.verdict` 新增 `blocked`、`intercepted`、`filtered`、`inconsistent`（原來只用於劫持偵測），原因碼在 `reasons` 裡；`NodeResult` 新增 `answer_digest` 和 `egress`；`TestDetail` 新增 `encdns`。
 - `NodeResult.error_reason` 新增 `dns_malformed`、`doh_status`、`doh_not_dns`。
 - 新介面 `GET /api/v1/encdns/resolvers`。
@@ -141,7 +143,7 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 網站和 API 的預設語言改成了英文：
 - `GET /api/v1/tests/{id}/export` 的 `lang`（CSV 裡節點名稱的語言）預設改為 `en`，原來是 `zh-CN`；要原來的結果請帶 `lang=zh-CN`。
 - `POST /api/v1/auth/register` 和 `POST /api/v1/auth/oauth/google/start` 的 `locale` 預設改為 `en`，原來是 `zh-CN`。
-- 語言欄位只接受 `en`、`zh-CN`、`zh-TW`，大小寫也要一致。
+- 語言欄位只接受 `en`、`zh-CN`、`zh-TW`、`ja`、`ko`、`es`、`ru`、`pt-BR`，大小寫也要一致。
 
 節點範圍改為按大洲：
 - `continent:AS` 現在包括中國大陸、香港、澳門和臺灣，傳送它的指令碼也會選到這些地方的節點；原來指的是它們以外的亞洲（要原來的範圍請列出國家與地區）。其他大洲以及 `cn`、`hmt`、`overseas` 不變。

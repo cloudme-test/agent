@@ -13,8 +13,10 @@
 # remove it. Later upgrades are done by the agent itself (signed). Not for machines
 # that installed the deb or rpm package: manage those with apt, dnf or yum.
 #
-# Usage: install.sh [--token T] [--base-url URL] [--extra-ca FILE] [--uninstall]
+# Usage: install.sh [--token T | --token-file FILE] [--base-url URL] [--extra-ca FILE] [--uninstall]
 #   --token T        one-time install token from the member center
+#   --token-file FILE  the same, from the first line of a file: for a machine with other
+#                    users, who can see the arguments of a command while it runs
 #   --base-url URL   center and download origin (default: https://www.cloud.me);
 #                    for test centers and private deployments only
 #   --extra-ca FILE  CA certificate of such a center: trusted for the downloads
@@ -34,6 +36,7 @@ umask 022
 DEFAULT_BASE=https://www.cloud.me
 BASE=$DEFAULT_BASE
 TOKEN=""
+TOKEN_FILE=""
 EXTRA_CA=""
 ACTION=install
 WAIT_SEC=${CMT_INSTALL_WAIT_SEC:-60}
@@ -56,13 +59,14 @@ HAS_TOKEN=0
 die() { echo "cloudme-test: $*" >&2; exit 1; }
 bad_usage() {
 	echo "cloudme-test: $*" >&2
-	echo "usage: install.sh [--token T] [--base-url URL] [--extra-ca FILE] [--uninstall]" >&2
+	echo "usage: install.sh [--token T | --token-file FILE] [--base-url URL] [--extra-ca FILE] [--uninstall]" >&2
 	exit 2
 }
 usage() {
 	cat <<'EOF'
-usage: install.sh [--token T] [--base-url URL] [--extra-ca FILE] [--uninstall]
+usage: install.sh [--token T | --token-file FILE] [--base-url URL] [--extra-ca FILE] [--uninstall]
   --token T        one-time install token from the member center
+  --token-file FILE  the token from a file (other users can see the arguments of a command)
   --base-url URL   center and download origin (default: https://www.cloud.me);
                    for test centers and private deployments only
   --extra-ca FILE  CA certificate of such a center
@@ -76,12 +80,26 @@ cleanup() {
 	return 0
 }
 
+# read_token_file FILE: the token from the first line of a file. The arguments of a command can be
+# read by every user of the machine in the process list, a file of mode 0600 can not.
+read_token_file() {
+	{ [ -f "$1" ] && [ -r "$1" ]; } || bad_usage "--token-file: no such file: $1"
+	case "$(ls -ldL -- "$1" 2>/dev/null)" in
+	???????r*) echo "cloudme-test: warning: every user of this machine can read $1; delete it when the installation is done" >&2 ;;
+	esac
+	TOKEN=$(sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' < "$1")
+	[ -n "$TOKEN" ] || bad_usage "--token-file: no token in the first line of $1"
+}
+
 parse_args() {
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--token)
 			[ $# -ge 2 ] || bad_usage "--token needs a value"
 			TOKEN=$2; shift 2 ;;
+		--token-file)
+			[ $# -ge 2 ] || bad_usage "--token-file needs a value"
+			TOKEN_FILE=$2; shift 2 ;;
 		--base-url)
 			[ $# -ge 2 ] || bad_usage "--base-url needs a value"
 			BASE=$2; shift 2 ;;
@@ -100,6 +118,10 @@ parse_args() {
 		bad_usage "--base-url has characters that are not allowed" ;;
 	esac
 	case "$WAIT_SEC" in "" | *[!0-9]*) WAIT_SEC=60 ;; esac
+	if [ -n "$TOKEN_FILE" ]; then
+		[ -z "$TOKEN" ] || bad_usage "--token and --token-file: use one of them"
+		read_token_file "$TOKEN_FILE"
+	fi
 	if [ -n "$TOKEN" ]; then
 		# The token goes into agent.conf: one line, no quoting surprises.
 		case "$TOKEN" in
@@ -303,7 +325,7 @@ default_conf() {
 #CMT_MAX_CONCURRENCY=0
 #CMT_TRAFFIC_DAY_MB=0
 #CMT_TRAFFIC_MONTH_MB=0
-#CMT_ALLOWED_KINDS=http,ping,tcping,dns,trace,mtr,ping_stream,tcping_stream,pollution_probe,doh,dot,doq
+#CMT_ALLOWED_KINDS=http,ping,tcping,dns,trace,mtr,ping_stream,tcping_stream,pollution_probe,doh,dot,doq,tls
 #CMT_ACTIVE_HOURS=08:00-23:00
 #CMT_TZ_OFFSET=+0800
 #CMT_LOG_LEVEL=info

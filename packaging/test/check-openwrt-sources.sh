@@ -117,11 +117,12 @@ done
 for f in "${shared[@]}"; do
   cmp -s "openwrt/$f" "openwrt-tmp/$f" || bad "openwrt/$f and openwrt-tmp/$f differ"
 done
-# A firmware upgrade (sysupgrade) keeps what keep.d lists: the identity and state, and the settings
-# (the apk feeds carry no conffiles, so /etc/config/cloudme-test is not protected by the package manager there).
+# A firmware upgrade (sysupgrade) keeps what keep.d lists: the identity and state, the settings (the apk
+# feeds carry no conffiles, so /etc/config/cloudme-test is not protected by the package manager there), and
+# the CA certificate that the installer's --extra-ca put where the settings say.
 for d in openwrt openwrt-tmp; do
-  [ "$(cat "$d/root/lib/upgrade/keep.d/cloudme-test")" = "$(printf '/etc/cloudme-test/\n/etc/config/cloudme-test')" ] \
-    || bad "$d: keep.d/cloudme-test must list /etc/cloudme-test/ and /etc/config/cloudme-test"
+  [ "$(cat "$d/root/lib/upgrade/keep.d/cloudme-test")" = "$(printf '/etc/cloudme-test/\n/etc/config/cloudme-test\n%s' "$(sed -n 's/^CA_FILE=//p' openwrt-install.sh)")" ] \
+    || bad "$d: keep.d/cloudme-test must list /etc/cloudme-test/, /etc/config/cloudme-test and the installer's CA_FILE"
 done
 [ ! -e openwrt/root/usr/bin/cloudme-test-agent ] || bad "the binary is added by cmt-release, not kept under root/"
 # Only the RAM variant has the downloader, and the flash variant's init script must not need it.
@@ -151,6 +152,70 @@ while IFS= read -r line; do
     */etc/cloudme-test*) [ "$line" = "PIN=/etc/cloudme-test/pin" ] || bad "$f refers to /etc/cloudme-test other than to read the pin file: $line" ;;
   esac
 done <<< "$code"
+# The files the agent writes below /etc/cloudme-test, by name: what an uninstall removes from the
+# directory of the owner's that /etc/cloudme-test may be a link to, where nothing else may go. The
+# same names in the installer and in the post-remove script, and every one the agent has.
+agent_files() { sed -n 's/^AGENT_FILES="\(.*\)"$/\1/p' "$1"; }
+[ -n "$(agent_files openwrt-install.sh)" ] || bad "openwrt-install.sh has no AGENT_FILES"
+[ "$(agent_files openwrt-install.sh)" = "$(agent_files openwrt/scripts/postrm)" ] || bad "openwrt-install.sh and openwrt/scripts/postrm have different AGENT_FILES"
+# Every place in the agent's code that writes a file (its package, the function and the path it is given), and the name of
+# that file below /etc/cloudme-test, or - for one that is not there (in RAM, or of the system). A place
+# that is not in this list fails: say here where it writes, and put a new name into AGENT_FILES. A name
+# whose writer is gone stays in both: an earlier version of the agent may have left the file.
+# (logfile, OpenAppend, path: the trace of a crash, CatchCrash, which only a build for macOS calls.)
+writers='identity|fsutil.WriteFileAtomic|filepath.Join(dir, FileName)|identity.json
+limits|fsutil.WriteFileAtomic|l.o.StorePath|state/traffic.json
+centerapi|fsutil.WriteFileAtomic|path|state/bootstrap.json
+upgrade|fsutil.WriteFileAtomic|p|state/release-chain.json
+upgrade|fsutil.WriteFileAtomic|u.o.PinFile|pin
+upgrade|fsutil.WriteFileAtomic|u.backFile()|pin.back
+upgrade|fsutil.WriteFileAtomic|filepath.Join(binDir, StateFile)|-
+upgrade|os.CreateTemp|dir|-
+agent|fsutil.WriteFileAtomic|path|-
+agent|fsutil.ReplaceFile|path|-
+logfile|fsutil.OpenAppend|w.path|-
+logfile|fsutil.OpenAppend|path|-
+limits|os.WriteFile|path|-
+awake|os.OpenFile|file|-'
+# agent_writes DIR...: "<package>|<function>|<first argument>" of every call that can make or change a file:
+# every function of fsutil but the two that only read, and those of os (an os.OpenFile with O_RDONLY left
+# out). Tests, generators and fsutil itself are left out.
+agent_writes() {
+  grep -rlE --include='*.go' --exclude='*_test.go' --exclude='gen_*.go' --exclude-dir=fsutil '(fsutil\.[A-Z]|os\.(WriteFile|Create|CreateTemp|OpenFile)\()' "$@" | while read -r f; do
+    awk -v pkg="$(basename "$(dirname "$f")")" '
+      /^[ \t]*\/\// { next }
+      {
+        s = $0
+        while (match(s, /(fsutil\.[A-Z][A-Za-z]*|os\.(WriteFile|Create|CreateTemp|OpenFile))\(/)) {
+          fn = substr(s, RSTART, RLENGTH - 1); s = substr(s, RSTART + RLENGTH); a = ""; d = 0
+          if (fn == "fsutil.Exists" || fn == "fsutil.ReadRegular" || (fn == "os.OpenFile" && s ~ /O_RDONLY/)) continue
+          for (k = 1; k <= length(s); k++) {
+            c = substr(s, k, 1)
+            if (d == 0 && (c == "," || c == ")")) break
+            if (c == "(") d++
+            if (c == ")") d--
+            a = a c
+          }
+          print pkg "|" fn "|" a
+        }
+      }' "$f"
+  done | sort -u
+}
+wrote="$(agent_writes ../runtime ../cmd ../probe)"
+while read -r w; do
+  [ -n "$w" ] || continue
+  grep -qF -- "$w|" <<< "$writers" || bad "the agent writes a file this check does not know ($w): is it below /etc/cloudme-test? See writers and AGENT_FILES"
+done <<< "$wrote"
+for w in 'identity|fsutil.WriteFileAtomic|filepath.Join(dir, FileName)' 'limits|fsutil.WriteFileAtomic|l.o.StorePath' 'centerapi|fsutil.WriteFileAtomic|path' \
+  'upgrade|fsutil.WriteFileAtomic|p' 'upgrade|fsutil.WriteFileAtomic|u.o.PinFile'; do
+  grep -qxF -- "$w" <<< "$wrote" || bad "the check of the files the agent writes no longer finds $w: $wrote"
+done
+[ "$(cut -d'|' -f4 <<< "$writers" | grep -vx -- - | sort)" = "$(agent_files openwrt-install.sh | tr ' ' '\n' | sort)" ] \
+  || bad "AGENT_FILES is '$(agent_files openwrt-install.sh)', not the files the agent writes: $(cut -d'|' -f4 <<< "$writers" | grep -vx -- - | tr '\n' ' ')"
+# the check finds a new writer
+mkdir -p "$work/new/extra"
+printf 'package extra\n\nfunc f() error {\n\t// os.WriteFile(comment, b, 0)\n\treturn fsutil.WriteFileAtomic(filepath.Join(dir(a, b), "new"), b, 0o600)\n}\n' > "$work/new/extra/x.go"
+[ "$(agent_writes "$work/new")" = 'extra|fsutil.WriteFileAtomic|filepath.Join(dir(a, b), "new")' ] || bad "the check of the files the agent writes misses a new one: $(agent_writes "$work/new")"
 # Root never works inside a directory the agent can write while the agent may run: no command
 # of the init script, the maintainer scripts, the installer or the downloader creates, removes,
 # renames, copies, links, chmods or chowns anything below /etc/cloudme-test or /tmp/cloudme-test

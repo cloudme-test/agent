@@ -2,7 +2,7 @@
 
 ## O que o nó executa {#what-runs}
 
-O nó executa testes de velocidade do site, Ping, TCPing, DNS, DNS criptografado (DoH, DoT), verificações de TLS, traceroute, MTR e outros semelhantes para
+O nó executa testes de velocidade do site, Ping, TCPing, DNS, DNS criptografado (DoH, DoT, DoQ), verificações de TLS, traceroute, MTR e outros semelhantes para
 alvos escolhidos pelos usuários. Você pode limitar o tráfego, os horários de funcionamento e os tipos de teste na área Minha conta. **Para ganhar créditos
 e obter aprovação automática, permita testes de HTTP, DNS e TCPing**. Um nó que bloqueia qualquer um desses tipos não ganha créditos e
 só pode ser aprovado manualmente.
@@ -14,12 +14,18 @@ Os tipos de teste se dividem em três categorias.
   fica desativado até que você o marque. Marcar todos os tipos equivale a não impor restrições.
 - **Mediante ativação** — tipos mais exigentes (que geram mais tráfego ou custos maiores para você), executados em um nó da comunidade somente se o responsável pela hospedagem os marcar.
   Ainda não há nenhum.
+<!-- api-check: off -->
 - **Somente em nós oficiais** — tipos que nunca são executados em nós da comunidade. Ainda não há nenhum. Tarefas que precisam ser executadas nos nossos próprios nós por causa dos seus
   parâmetros, como requisições com credenciais, são encaminhadas individualmente a esses nós.
+<!-- api-check: end -->
+<!-- api-check: on -->
+- **Somente em nós oficiais** — tipos que nunca são executados em nós da comunidade. Por enquanto, só a [verificação de API](../guide/api-check). Outras tarefas que precisam ser executadas nos nossos próprios nós por causa dos seus
+  parâmetros, como requisições com credenciais, são encaminhadas individualmente a esses nós.
+<!-- api-check: end -->
 
-DNS criptografado (DoH e DoT) é um tipo padrão. A partir da versão 1.2.0 do agente, seu nó o executa, a menos que você tenha restringido os tipos de teste.
-Para desativá-lo, desmarque DoH e DoT em "Meus nós", na área Minha conta (ou, nas configurações locais do nó, liste os
-tipos permitidos em `CMT_ALLOWED_KINDS` sem incluir `doh` nem `dot`). Esse tipo não é obrigatório para ganhar créditos e
+DNS criptografado (DoH, DoT e DoQ) é um tipo padrão. A partir da versão 1.2.0 do agente (DoQ, a partir da 1.3.0 e só em servidores), seu nó o executa, a menos que você tenha restringido os tipos de teste.
+Para desativá-lo, desmarque DoH, DoT e DoQ em "Meus nós", na área Minha conta (ou, nas configurações locais do nó, liste os
+tipos permitidos em `CMT_ALLOWED_KINDS` sem incluir `doh`, `dot` nem `doq`). Esse tipo não é obrigatório para ganhar créditos e
 obter aprovação automática.
 
 A verificação de TLS também é um tipo padrão. A partir da versão 1.3.0 do agente, seu nó a executa, a menos que você tenha restringido os tipos de teste (para desativá-la, desmarque esse tipo
@@ -47,10 +53,11 @@ STARTTLS, que se comunica com servidores de e-mail, é executada apenas nos noss
 - Durante o período de observação (atualmente, de pelo menos 1 hora), um nó que entrou em operação automaticamente executa tarefas reais e ganha créditos sob condições específicas.
   - O nó recebe mais tarefas de verificação do que os outros nós.
   - Os créditos ganhos durante a observação ficam retidos e são liberados no fim do período. Para encerrar a observação, é preciso completar esse tempo e conferir um número suficiente de
-    tarefas de verificação (atualmente, 30), o que costuma levar algumas horas no total. Se o nosso sistema de verificação ficar temporariamente indisponível, os créditos continuam retidos até que ele
+    tarefas de verificação (atualmente, 30), o que costuma levar cerca de 8 horas no total. Se o nosso sistema de verificação ficar temporariamente indisponível, os créditos continuam retidos até que ele
     volte a funcionar e verifique o nó. Até lá, o nó não é selecionado para testes que indiquem uma província, um ISP ou um
     nó específico.
-  - O nó só executa tarefas de HTTP, DNS, TCPing e Ping e não é usado para verificar outros nós.
+  - O nó só executa tarefas de HTTP, DNS, TCPing e Ping e não é usado para verificar outros nós. Os testes de HTTP, DNS e TCPing precisam
+    continuar permitidos até o fim do período, pois a verificação depende deles; você pode pausar o nó a qualquer momento.
 - Quando são detectados resultados fabricados durante a observação, o nó é suspenso e perde os créditos retidos (os créditos são devolvidos se o
   recurso for deferido). Se for detectada uma localização fisicamente impossível (o que também pode ocorrer por erro na base de dados de geolocalização de IP),
   o nó é suspenso e seus créditos continuam retidos até que haja uma decisão sobre um recurso ou que um administrador decida o caso.
@@ -93,9 +100,10 @@ contribuir com medições de redes móveis. Esses nós também seguem as regras 
   endereço em nenhuma rede. Os créditos continuam a ser distribuídos por bloco IPv4 /24, como nos demais
   nós.
 - Se a rede do celular for de um data center (o ASN pertence a essa classe), o nó é reprovado
-  automaticamente na fase experimental (`platform_mismatch`). Os nós da comunidade não podem ser
-  executados no Android para x86_64 (amd64), usado em emuladores.
-- Depois que o nó entra em operação, se o celular mudar de local, o nó só é encaminhado para análise quando
+  automaticamente na fase experimental (`platform_mismatch`). Se o celular passar para uma rede assim depois
+  de o nó entrar em operação, inclusive por uma VPN, o nó é encaminhado para análise. Os nós da comunidade
+  não podem ser executados no Android para x86_64 (amd64), usado em emuladores.
+- Fora esse caso, depois que o nó entra em operação, se o celular mudar de local, o nó só é encaminhado para análise quando
   o novo endereço IP corresponder a outro local segundo as regras de precificação (outra província na China
   continental ou, nos demais lugares, outra divisão administrativa de primeiro nível ou outra cidade,
   conforme o critério local de precificação dos nós) ou a outro país. Uma troca de operadora, de rede (ASN)
@@ -127,8 +135,27 @@ Ao hospedar um nó, você aceita os termos de serviço do site. As obrigações 
 Tarefas concluídas rendem créditos de teste, que você pode usar quando sua cota se esgotar. Quem contribui e atende aos critérios
 recebe o plano "Colaborador de nós" (consulte as [regras de uso](../guide/limits)). Os créditos são registrados a cada hora como pendentes e ficam disponíveis automaticamente
 após 48 horas se a verificação for bem-sucedida nesse intervalo (os créditos que um novo nó ganha durante o período de observação são liberados quando esse período
-termina). Os créditos expiram 180 dias após a liberação, a começar pelos mais antigos. As taxas de recompensa
-vigentes são exibidas na área Minha conta. Os testes que você inicia e os testes em que seu próprio nó é selecionado pelo nome não rendem créditos.
+termina). Os créditos expiram 180 dias após a liberação, a começar pelos mais antigos. O cálculo e os valores
+atuais estão em [Como são calculados](#rates). Os testes que você inicia e os testes em que seu próprio nó é selecionado pelo nome não rendem créditos.
+
+### Como são calculados {#rates}
+
+- Por tarefa concluída: pontos × escassez × fator do tipo de nó × confiabilidade ÷ 100.
+- Por hora on-line, também um valor-base: valor-base × escassez × fator do tipo de nó.
+
+| Item | Valor atual |
+|---|---|
+| Pontos | o que o teste custa por nó para quem o inicia (veja as [regras de uso](../guide/limits)) |
+| Escassez | de 0,5 a 5; é calculada a cada hora pela oferta e pela demanda e é maior onde faltam nós. Os valores de todos os lugares estão no [mapa de nós](https://www.cloud.me/pt-br/nodes#gaps) |
+| Data center | 1 |
+| Banda larga residencial | 1,5 |
+| Rede móvel | 2 |
+| Um nó com IPv6 | soma 0,1 ao fator do seu tipo |
+| Valor-base por hora on-line | 0,5 |
+| Horas com confiabilidade abaixo de 60 | não rendem créditos |
+| Mais de 2 nós no mesmo bloco IPv4 /24 ou IPv6 /48 | dividem o que 2 nós ganhariam |
+
+Esses valores podem mudar.
 
 ## Privacidade {#privacy}
 

@@ -11,7 +11,8 @@
 //
 // Everything here takes a nil Keeper and then does nothing special: every
 // platform but a phone. Only the time asleep is known there too (Linux): a
-// computer or a virtual machine can be suspended as well.
+// computer or a virtual machine can be suspended as well. A Mac is a case of its
+// own (computer.go).
 package awake
 
 import (
@@ -83,6 +84,9 @@ func (never) Stop()               {}
 
 // Sleep waits d, also while the phone sleeps, or until ctx is done.
 func Sleep(ctx context.Context, k Keeper, d time.Duration) error {
+	if watches && cutsOff(k) {
+		return sleepThrough(ctx, k, d)
+	}
 	t := time.NewTimer(d)
 	defer t.Stop()
 	a := NewAlarm(k)

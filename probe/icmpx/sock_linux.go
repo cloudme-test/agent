@@ -22,6 +22,16 @@ import (
 	"go.cloud.me/test-agent/probe/rxstamp"
 )
 
+// pingMode, errorLead and arrivalClock: see sock_darwin.go. Here a ping socket
+// is one, a packet is queued before its error shows (Demux.Sync), and arrivals
+// are stamped with the real-time clock.
+const (
+	pingMode  = ModePing
+	errorLead = 0
+)
+
+func arrivalClock(t time.Time) int64 { return t.UnixNano() }
+
 // linuxSock is an ICMP socket the agent opened itself (the ones x/net/icmp
 // opens do not give their file descriptor away) and reads with recvmsg
 // through the Go runtime's poller, so that a read can carry the kernel's

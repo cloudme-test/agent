@@ -287,6 +287,9 @@ components:
         settings_kept:
           description: The request is still kept with its values, so the test can be run again (CreateTestRequest.repeat). They are kept encrypted and deleted 24 hours after it ended; encrypted database backups hold the encrypted copy for some weeks longer
           type: boolean
+        test_header:
+          description: "Writing methods only: the value of the header X-CloudMe-Test, the same in the request of every node, by which the test is found in the server's logs. It is not the test's ID and opens nothing"
+          type: string
         url:
           description: The whole address of the request, the values of its query as ***. Only with one test read by itself, and only while settings_kept; targets has scheme, host and port
           type: string
@@ -332,6 +335,9 @@ components:
     Account:
       additionalProperties: false
       properties:
+        assistants:
+          description: "The account can connect AI assistants now (the same as available of GET /account/assistants); absent: it cannot"
+          type: boolean
         contributor:
           description: Hosts a node and was granted the node contributor tier
           type: boolean
@@ -777,6 +783,148 @@ components:
       required:
         - body
       type: object
+    Assistant:
+      additionalProperties: false
+      properties:
+        client:
+          description: The program it was made for, as chosen when it was made
+          enum:
+            - claude-code
+            - claude-desktop
+            - codex
+            - cursor
+            - vscode
+            - trae
+            - qoder
+            - codebuddy
+            - cherry-studio
+            - other
+          type: string
+        created_at:
+          description: When it was made
+          format: date-time
+          type: string
+        expires_at:
+          description: The key works until then
+          format: date-time
+          type: string
+        id:
+          description: Number of the connection
+          format: int64
+          type: integer
+        last_used_at:
+          description: The last call with it; absent until the first one, which is how a page sees that the assistant is connected
+          format: date-time
+          type: string
+        name:
+          description: Your name for it
+          type: string
+        prefix:
+          description: The first 12 characters of the key, to recognise it
+          type: string
+        scopes:
+          description: read (see your tests, their results, nodes and usage) and test (start and stop tests); neither includes the other
+          items:
+            type: string
+          type: array
+      required:
+        - id
+        - name
+        - client
+        - prefix
+        - scopes
+        - created_at
+        - expires_at
+      type: object
+    AssistantActivity:
+      additionalProperties: false
+      properties:
+        items:
+          description: The calls
+          items:
+            $ref: "#/components/schemas/AssistantCall"
+          type: array
+        next_cursor:
+          description: Pass it as cursor for the next page; absent on the last one
+          type: string
+      required:
+        - items
+      type: object
+    AssistantCall:
+      additionalProperties: false
+      properties:
+        at:
+          description: When it was called
+          format: date-time
+          type: string
+        ms:
+          description: How long the call took, in milliseconds
+          format: int64
+          type: integer
+        outcome:
+          description: ok, client_gone (the assistant did not wait for the answer), or the code of the error it was answered with
+          type: string
+        points:
+          description: Points reserved for the test it started; 0 for everything else
+          format: int64
+          type: integer
+        test_id:
+          description: The test it started or read; absent when there was none
+          type: string
+        tool:
+          description: The tool, e.g. test_website
+          type: string
+      required:
+        - at
+        - tool
+        - outcome
+        - points
+        - ms
+      type: object
+    AssistantList:
+      additionalProperties: false
+      properties:
+        available:
+          description: "Assistants can connect now. false: the service is switched off, or not open to this account yet"
+          type: boolean
+        items:
+          description: The connections in force, the newest first
+          items:
+            $ref: "#/components/schemas/Assistant"
+          type: array
+        usage:
+          $ref: "#/components/schemas/AssistantUsage"
+          description: What all assistants of the account used of its free quota together, and how much they may use
+      required:
+        - items
+        - available
+        - usage
+      type: object
+    AssistantUsage:
+      additionalProperties: false
+      properties:
+        limit_5h:
+          description: "The most they may use of it; -1: no limit"
+          format: int64
+          type: integer
+        limit_7d:
+          description: "The most they may use of it; -1: no limit"
+          format: int64
+          type: integer
+        used_5h:
+          description: Points assistants used in the current 5-hour window
+          format: int64
+          type: integer
+        used_7d:
+          description: Points assistants used in the current 7-day window
+          format: int64
+          type: integer
+      required:
+        - used_5h
+        - limit_5h
+        - used_7d
+        - limit_7d
+      type: object
     BGPAddress:
       additionalProperties: false
       properties:
@@ -1063,7 +1211,7 @@ components:
           format: int64
           type: integer
         last_error:
-          description: "Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled or unavailable; absent when it arrived"
+          description: "Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived"
           type: string
         last_sent_at:
           description: The last notification that arrived; absent when there was none
@@ -1713,6 +1861,10 @@ components:
           description: The score 30 days before the last daily check; 0 when no node counted yet
           format: double
           type: number
+        subnet_days:
+          description: "A subnet (IPv4 /24, IPv6 /48) counts for one account only: a day of a node does not count when the subnet counted for another account in this many days before it. Mobile networks are left out"
+          format: int64
+          type: integer
         window_days:
           description: Days the score looks back
           format: int64
@@ -1732,6 +1884,7 @@ components:
         - factors
         - per_network
         - per_subnet
+        - subnet_days
         - nodes
         - score_before
         - rank
@@ -1853,6 +2006,9 @@ components:
     ContributorNode:
       additionalProperties: false
       properties:
+        counts_from:
+          description: "YYYY-MM-DD (UTC): the first day that can count while the node's subnet is another account's; it is a later one when the subnet counts for that account again until then. Absent: the days count now"
+          type: string
         days:
           description: Days online in the window that count, rounded down to one decimal. Hours at a low reliability and hours whose credits are withheld or were taken back do not count, those beyond the limits of a network or subnet are in left_days, and those of a node in its first days of checks wait (waiting_days)
           format: double
@@ -1884,6 +2040,10 @@ components:
           description: "The node's part of the score: its days divided by full_online, at most window_days, times the factor of the network it was on hour by hour (a phone at home counts as a home node for that time); rounded down to one decimal. The parts add up to the score"
           format: double
           type: number
+        taken_days:
+          description: "Days online that do not count because the node's subnet (IPv4 /24, IPv6 /48) had counted for another account in the subnet_days days before them; rounded down to one decimal, 0: none"
+          format: double
+          type: number
         waiting_days:
           description: Days online that will count once the node passes its first days of checks, rounded down to one decimal; 0 when watch is false
           format: double
@@ -1899,6 +2059,7 @@ components:
         - left_days
         - watch
         - waiting_days
+        - taken_days
         - removed
       type: object
     ContributorPublicRanks:
@@ -1975,6 +2136,53 @@ components:
         - name
         - scopes
       type: object
+    CreateAssistantRequest:
+      additionalProperties: false
+      properties:
+        client:
+          description: The program that will use it
+          enum:
+            - claude-code
+            - claude-desktop
+            - codex
+            - cursor
+            - vscode
+            - trae
+            - qoder
+            - codebuddy
+            - cherry-studio
+            - other
+          type: string
+        current_password:
+          description: "Required while two-step verification is off, unless the account has no password (made with Google): those re-verify with an emailed code (POST /auth/reauth/email/begin)"
+          maxLength: 512
+          type: string
+        expires_in_days:
+          description: "Days the key works; 0 or left out: 90"
+          format: int64
+          maximum: 365
+          minimum: 0
+          type: integer
+        name:
+          description: Your name for it, for example the computer it runs on
+          maxLength: 64
+          minLength: 1
+          type: string
+        scopes:
+          description: read (see your tests, their results, nodes and usage) and test (start and stop tests); neither includes the other
+          items:
+            enum:
+              - read
+              - test
+            type: string
+          maxItems: 2
+          minItems: 1
+          type: array
+      required:
+        - name
+        - client
+        - scopes
+      type: object
     CreateTestRequest:
       additionalProperties: false
       properties:
@@ -1983,6 +2191,7 @@ components:
           description: "API checks (kind api) only, and required for them: the request to send and what to expect. The one target is the URL (http or https, no user name in it); params is not used. For signed-in members and API keys with the test scope"
         captcha_token:
           description: Cloudflare Turnstile token; required for guests
+          maxLength: 2048
           type: string
         kind:
           description: "doq (DNS over QUIC) runs on nodes with the doq capability (server builds, agents 1.3.0 and later). dnscompare compares resolvers: the targets are query names (single or batch mode), params.resolvers the resolvers"
@@ -2045,6 +2254,19 @@ components:
       required:
         - key
         - token
+      type: object
+    CreatedAssistant:
+      additionalProperties: false
+      properties:
+        assistant:
+          $ref: "#/components/schemas/Assistant"
+          description: The connection as it is listed from now on
+        key:
+          description: "The key for the assistant's settings: cmk_ and more characters. Only shown now; the server keeps a hash. It works at https://www.cloud.me/mcp only, not for the API"
+          type: string
+      required:
+        - assistant
+        - key
       type: object
     CreditBalance:
       additionalProperties: false
@@ -2227,6 +2449,27 @@ components:
           type: array
       required:
         - targets
+      type: object
+    EmailChange:
+      additionalProperties: false
+      properties:
+        account:
+          description: "The account's present address, masked: a***@gmail.com"
+          type: string
+        new_email:
+          description: The address it changes to
+          type: string
+        state:
+          description: "ready: the caller is signed in to this account and can confirm; sign_in: nobody is signed in; other_account: another account is"
+          enum:
+            - ready
+            - sign_in
+            - other_account
+          type: string
+      required:
+        - account
+        - new_email
+        - state
       type: object
     EncDNSResolver:
       additionalProperties: false
@@ -2436,6 +2679,9 @@ components:
             - nothing_to_retry
             - retry_not_supported
             - settings_expired
+            - too_many_assistants
+            - assistant_quota
+            - busy
           type: string
         details:
           additionalProperties: {}
@@ -3033,7 +3279,7 @@ components:
           description: Parameters of the kind, as they were sent
           type: object
         paused_reason:
-          description: credits | tier | policy | account | invalid; resume with PUT enabled true
+          description: credits | tier | policy | account | invalid; resume with PATCH enabled true
           type: string
         rules:
           description: When it raises an alert
@@ -3351,6 +3597,15 @@ components:
         - ok
         - counted
       type: object
+    MonitorSwitch:
+      additionalProperties: false
+      properties:
+        enabled:
+          description: "true: it runs, also when the center had paused it; false: it does not"
+          type: boolean
+      required:
+        - enabled
+      type: object
     MonitorTLSCert:
       additionalProperties: false
       properties:
@@ -3435,6 +3690,72 @@ components:
       required:
         - certs
       type: object
+    MonitorUpdate:
+      additionalProperties: false
+      properties:
+        channel_ids:
+          description: Channels that get its alerts
+          items:
+            format: int64
+            type: integer
+          maxItems: 10
+          type: array
+        enabled:
+          description: "Create: default true. PUT: absent keeps the current value; true also resumes a monitor the center paused"
+          type: boolean
+        interval_sec:
+          description: Must also cover one run (the kind's timeout + 15 s). A tls monitor of a mail server (STARTTLS, or port 110, 143, 465, 587, 993 or 995) at least 300 (details.reason tls_mail_interval, min_interval_sec 300)
+          format: int64
+          maximum: 86400
+          minimum: 60
+          type: integer
+        kind:
+          description: "tls (v1.5): only where limits.kinds lists it (400 on kind, details.reason kind_not_available otherwise: creating one, or changing a monitor to tls); a tls monitor already there can always be saved"
+          enum:
+            - http
+            - ping
+            - tcping
+            - dns
+            - cdn
+            - trace
+            - mtr
+            - hijack
+            - doh
+            - dot
+            - doq
+            - tls
+          type: string
+        name:
+          description: Your name for the monitor
+          maxLength: 100
+          type: string
+        params:
+          additionalProperties: {}
+          description: Kind parameters as in create-test
+          type: object
+        rules:
+          description: "At most one rule per type. Default: one fail_ratio rule. Every save (PUT) takes a new dns_changed baseline. tls: no hijack rule with STARTTLS; a run's test has no HSTS request"
+          items:
+            $ref: "#/components/schemas/AlertRule"
+          maxItems: 7
+          type: array
+        selection:
+          $ref: "#/components/schemas/NodeSelection"
+          description: "node_ids pins the nodes; otherwise the center picks count nodes (default: the tier's free node count, and since v1.5 also by selection.networks) once and keeps them. Since v1.5 a monitor that runs on official nodes only (credentials, a private resolver, STARTTLS) or to a port a hosting provider blocks (mail ports) is held to that: the center picks again when a change of kind, target or params makes a node it picked unfit (503 no_nodes_available on selection, details.reason official_only or mail_ports_blocked, when none is left), and named nodes that do not fit are 400 on selection.node_ids (details.reason official_only or mail_ports_blocked, details.node_ids) when they are added or the definition's needs change. Nodes that do not fit any more are skipped by runs and count for no allowance"
+        target:
+          description: What to test, as a target of a test of the same kind
+          maxLength: 2048
+          type: string
+        updated_at:
+          description: "updated_at of the monitor as you read it. When it was saved since then nothing is changed: 409 conflict with details.reason monitor_changed, read it again. Absent: your definition replaces whatever is there"
+          format: date-time
+          type: string
+      required:
+        - name
+        - kind
+        - target
+        - interval_sec
+      type: object
     MyNode:
       additionalProperties: false
       properties:
@@ -3450,6 +3771,9 @@ components:
         container_rootless:
           description: "With container_engine podman only: the container runs without root"
           type: boolean
+        counts_from:
+          description: "The first day (YYYY-MM-DD, UTC) that can count for the contributor level while the node's subnet is another account's, as in the contributor level's nodes; the credits are not affected. Absent: the days count now"
+          type: string
         created_at:
           description: When it was installed
           format: date-time
@@ -3602,6 +3926,10 @@ components:
           type: string
         watch_until:
           description: When the watch after going live ends (open, verifying or failed watches)
+          format: date-time
+          type: string
+        watch_usual_until:
+          description: "When a watch like this one usually ends, later than watch_until: it takes a number of passed verification tasks as well as that time. A node that is offline or fails some takes longer. Absent when the watch usually ends at watch_until, and once it has failed"
           format: date-time
           type: string
       required:
@@ -3978,6 +4306,7 @@ components:
           description: "telecom | unicom | mobile | cbn | cernet | bgp | other. The operators of mainland China, as in v1.0; other is a node without a mainland operator: most nodes outside mainland China (a node abroad on a mainland carrier's network carries that carrier) and mainland nodes of other networks"
           items:
             type: string
+          maxItems: 20
           type: array
         networks:
           description: "Nodes on these networks (v1.4.1), the values of NodeInfo.network: an operator ID of the operator table (digitalocean, hkbn, ...) or AS<number> for an AS whose operator the node information sends (NodeInfo.isp: an AS the operator table does not list, by its registered name, or one an administrator named). A cloud platform's or hosting company's nodes are used anywhere, a network operator's outside mainland China (mainland nodes' operators are isps). With isps, a node matching either is used. AS<number> of an AS the operator table lists is refused (details.reason network_is_operator, details.operator the ID to use), and so is an operator ID whose every AS an administrator named (details.reason network_renamed, details.networks the AS<number> values to use). A monitor keeps the networks it was saved with: sending them back unchanged (saving, pausing, resuming) is accepted. A client that does not know the field leaves it out"
@@ -3995,11 +4324,13 @@ components:
           description: "idc | home | mobile: the node type, which is the class of the network (ASN) of the address the node comes over, for every platform (v1.5: a rooted Android phone too, whatever it reports about its network). mobile (a mobile network) is a node on a mobile network's address"
           items:
             type: string
+          maxItems: 20
           type: array
         regions:
           description: "continent:AS | country:JP | cn:CN-GD | cn | hmt | overseas. A node matching any entry is used. continent:XX (AF AN AS EU NA OC SA) is every node of that continent; Asia (continent:AS) includes mainland China, Hong Kong, Macau and Taiwan. country:XX is one country or region by its ISO 3166-1 code (country:CN is mainland China; country:HK, country:MO and country:TW are Hong Kong, Macau and Taiwan). cn:<ISO 3166-2> is one province of mainland China. The aliases keep their meaning: cn is mainland China, hmt is Hong Kong, Macau and Taiwan, overseas is everywhere else. continent:AS-legacy can appear on monitors saved before v1.1. It means Asia excluding CN/HK/MO/TW, and it can only be kept, not newly set"
           items:
             type: string
+          maxItems: 300
           type: array
         reuse_test_id:
           description: Use the same nodes as this earlier test
@@ -4290,7 +4621,7 @@ components:
       additionalProperties: false
       properties:
         now:
-          description: After the last daily check
+          description: Now, as in the list of nodes
           format: int64
           type: integer
         target:
@@ -4363,6 +4694,19 @@ components:
     ReauthCodeRequest:
       additionalProperties: false
       properties:
+        action:
+          description: "The operation the code was asked for. Another one is refused: 409 conflict, details.reason reauth_action, and the code stays good. Without it: 409 conflict, details.reason page_outdated"
+          enum:
+            - set_password
+            - add_passkey
+            - remove_passkey
+            - enable_two_step
+            - change_email
+            - link_google
+            - create_api_key
+            - connect_assistant
+            - delete_account
+          type: string
         code:
           description: The 6-digit code from the email
           pattern: ^[0-9]{6}$
@@ -4383,6 +4727,40 @@ components:
       required:
         - sent_to
         - expires_at
+      type: object
+    ReauthCodeStart:
+      additionalProperties: false
+      properties:
+        action:
+          description: The operation the code is for, as reauth_required named it in details.action. The email says it. The code opens this operation once, with the values given here, within 5 minutes after it was entered; enable_two_step also adds the passkey it needs first, while the account has none
+          enum:
+            - set_password
+            - add_passkey
+            - remove_passkey
+            - enable_two_step
+            - change_email
+            - link_google
+            - create_api_key
+            - connect_assistant
+            - delete_account
+          type: string
+        api_key:
+          $ref: "#/components/schemas/CreateAPIKeyRequest"
+          description: "create_api_key: the request create-api-key will be sent with. The email shows its scopes"
+        assistant:
+          $ref: "#/components/schemas/CreateAssistantRequest"
+          description: "connect_assistant: the request create-assistant will be sent with. The email shows what the assistant may do"
+        new_email:
+          description: "change_email: the new address, which the email shows"
+          maxLength: 254
+          type: string
+        passkey_id:
+          description: "remove_passkey: number of the passkey"
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - action
       type: object
     ReauthPasswordRequest:
       additionalProperties: false
@@ -4619,6 +4997,7 @@ components:
       properties:
         captcha_token:
           description: Cloudflare Turnstile token; required for guests
+          maxLength: 2048
           type: string
         node_ids:
           description: "The nodes to try again, of the test's own; empty or left out: every node whose latest result is not a success. A node counts as failed when its result is not ok, or its answer is an error (an HTTP status of 400 or above, a DNS answer other than NOERROR and NXDOMAIN, a certificate that did not verify)"
@@ -4749,10 +5128,14 @@ components:
           description: Recovery codes not used yet
           format: int64
           type: integer
+        recovery_codes_unsaved:
+          description: "The recovery codes were shown and nobody has said to have saved them (POST /account/recovery-codes/saved): ask for new ones, they cannot be shown again"
+          type: boolean
       required:
         - mfa_enabled
         - passkeys
         - recovery_codes_remaining
+        - recovery_codes_unsaved
         - recommend_mfa
       type: object
     SessionDevice:
@@ -4847,6 +5230,9 @@ components:
             - b-light
             - b-dark
           type: string
+        macos_node:
+          description: "true: a Mac can run a node, and the pages offer it among the devices. Absent otherwise"
+          type: boolean
         open:
           description: "false = pre-open mode: the site is viewable, write operations are refused with 503 not_open for non-admin callers, and pages show 「即将开放」 and hide community node recruitment; set by the site administrators"
           type: boolean
@@ -5195,7 +5581,7 @@ components:
             $ref: "#/components/schemas/NodeResult"
           type: array
         results_pending:
-          description: "The test has just finished and some of its results are still on their way to this read (results from another region reach it a few seconds later): read again in a second or two for the rest. A read of a test that has just finished waits a few seconds for them before it answers, so this is rare"
+          description: "The test has just finished and some of its results are still on their way to this read (results from another region reach it a few seconds later): read again in a second or two for the rest. A read of a test that has just finished waits a few seconds for them before it answers, so this is rare. A result that has not come a minute after the end was lost: this is then absent, and results has fewer nodes than summary.node_count"
           type: boolean
         results_unavailable:
           description: "The result store could not be read: only the summary and the slots the center closed are shown; try again later"
@@ -6028,6 +6414,139 @@ paths:
       summary: Appeal against withheld or clawed-back credits
       tags:
         - account
+  /account/assistants:
+    get:
+      operationId: list-assistants
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantList"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+      summary: List the connected AI assistants
+      tags:
+        - account
+    post:
+      operationId: create-assistant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAssistantRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedAssistant"
+          description: Created
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+      summary: "Connect an AI assistant: make its key (shown once)"
+      tags:
+        - account
+  /account/assistants/{id}:
+    delete:
+      operationId: delete-assistant
+      parameters:
+        - description: Number of the connection
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Number of the connection
+            format: int64
+            type: integer
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+      summary: Disconnect an AI assistant
+      tags:
+        - account
+  /account/assistants/{id}/activity:
+    get:
+      operationId: list-assistant-activity
+      parameters:
+        - description: Number of the connection
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Number of the connection
+            format: int64
+            type: integer
+        - description: Calls per page; 0 = 50
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Calls per page; 0 = 50
+            format: int64
+            maximum: 100
+            minimum: 0
+            type: integer
+        - description: next_cursor of the previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: next_cursor of the previous page
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantActivity"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+      summary: What an AI assistant called in the last 30 days
+      tags:
+        - account
   /account/community/profile:
     get:
       operationId: get-community-profile
@@ -6313,6 +6832,7 @@ paths:
                     node_type: home
                     removed: false
                     score: 45
+                    taken_days: 0
                     waiting_days: 0
                     watch: false
                   - days: 18
@@ -6321,6 +6841,7 @@ paths:
                     node_type: idc
                     removed: false
                     score: 20
+                    taken_days: 0
                     waiting_days: 0
                     watch: false
                   - days: 0
@@ -6329,6 +6850,7 @@ paths:
                     node_type: home
                     removed: false
                     score: 0
+                    taken_days: 0
                     waiting_days: 1.6
                     watch: true
                 per_network: 2
@@ -6356,6 +6878,7 @@ paths:
                     state: paid
                 score: 65
                 score_before: 12.5
+                subnet_days: 90
                 window_days: 30
               schema:
                 $ref: "#/components/schemas/ContributorInfo"
@@ -6546,7 +7069,7 @@ paths:
           headers:
             Set-Cookie:
               schema:
-                description: The end of the session cookie and of its fresh-session signature, then the removal of the theme cookie cmt_theme (Max-Age=0), whether or not the request carried one; with single sign-on on, also the removal of the hint cookie cm_auth; the language cookie cmt_lang stays
+                description: The end of the session cookie and of its fresh-session signature, then the removal of the theme cookie cmt_theme (Max-Age=0), whether or not the request carried one; with single sign-on on, also the removal of the hint cookie cm_auth; the cookie cmt_out with the time of this sign-out, for a year; the language cookie cmt_lang stays
                 type: string
         default:
           content:
@@ -6715,8 +7238,42 @@ paths:
       summary: Ask to change the email address; a confirmation link goes to the new one
       tags:
         - account
+  /account/email/change/read:
+    post:
+      description: "Changes nothing. For the page the link opens: it names the account and the new address before the member confirms."
+      operationId: read-email-change
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailChange"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - {}
+        - session: []
+      summary: What an emailed token of an address change would do
+      tags:
+        - account
   /account/email/confirm:
     post:
+      description: "Only in a session of the account the change belongs to; another account's: 409 conflict, details.reason other_account."
       operationId: confirm-email
       requestBody:
         content:
@@ -6734,7 +7291,6 @@ paths:
                 $ref: "#/components/schemas/Error"
           description: Error
       security:
-        - {}
         - session: []
       summary: Confirm the new email address with the emailed token
       tags:
@@ -6983,6 +7539,7 @@ paths:
       tags:
         - account
     patch:
+      description: "While a node that went live a short time ago is still being checked (watch_state open or verifying), the types http, dns and tcping stay allowed: a change that takes one of them away answers conflict, reason kinds_in_watch. The node can be paused at any time."
       operationId: update-my-node
       parameters:
         - description: ID of the node
@@ -7257,6 +7814,23 @@ paths:
       security:
         - session: []
       summary: Replace the recovery codes
+      tags:
+        - account
+  /account/recovery-codes/saved:
+    post:
+      operationId: confirm-recovery-codes
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+      summary: Say that the recovery codes shown last are saved
       tags:
         - account
   /account/referral:
@@ -7864,8 +8438,13 @@ paths:
         - auth
   /auth/reauth/email/begin:
     post:
-      description: Answer to reauth_required with details.method = email. The 6-digit code works for 10 minutes, once, with at most 5 attempts, in this session only.
+      description: "Answer to reauth_required with details.method = email. Send details.action as action, with the values the operation will run with: the email names the operation, and the code opens that operation with those values, once. Turning two-step verification on may add the first passkey under the same code. The 6-digit code works for 10 minutes, once, with at most 5 attempts, in this session only; a new code replaces the one before. Without a body: 409 conflict, details.reason page_outdated."
       operationId: begin-email-reauth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReauthCodeStart"
       responses:
         "200":
           content:
@@ -7912,7 +8491,7 @@ paths:
           description: Error
       security:
         - session: []
-      summary: Finish the emailed re-verification (valid for 5 minutes)
+      summary: Finish the emailed re-verification (opens the operation it was asked for, once, within 5 minutes)
       tags:
         - auth
   /auth/reauth/finish:
@@ -8197,6 +8776,71 @@ paths:
       summary: Add a notification channel
       tags:
         - channels
+  /channels/stop:
+    get:
+      description: "For a mail program that opens the address of `List-Unsubscribe` in a browser. It changes nothing: the page asks for one press."
+      operationId: open-stop-emails-page
+      parameters:
+        - description: The token in the link of the mail
+          explode: false
+          in: query
+          name: token
+          schema:
+            description: The token in the link of the mail
+            maxLength: 64
+            type: string
+      responses:
+        "303":
+          description: See Other
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+            Referrer-Policy:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - {}
+        - session: []
+      summary: The page that ends the mails of an email channel
+      tags:
+        - channels
+    post:
+      description: "Needs no account: mail programs call it when their own unsubscribe button is pressed (RFC 8058, `List-Unsubscribe-Post`). The body is not read. It turns off this one channel, and the member sees why. Calling it again changes nothing. A channel that was deleted, turned on again or given another address since the mail was sent answers `token_invalid`."
+      operationId: stop-channel-emails
+      parameters:
+        - description: The token in the link of the mail
+          explode: false
+          in: query
+          name: token
+          schema:
+            description: The token in the link of the mail
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - {}
+        - session: []
+      summary: End the mails of an email channel with the link in one of them
+      tags:
+        - channels
   /channels/{id}:
     delete:
       operationId: delete-channel
@@ -8315,7 +8959,7 @@ paths:
         - channels
   /channels/{id}/verification:
     post:
-      description: Older codes of the channel stop working. At most 3 codes an hour for a channel and 10 a day for an account, those sent when a channel is added or changed included; after that `rate_limited` with `details.retry_after_sec`, also sent as `Retry-After`.
+      description: Older codes of the channel stop working. One address gets a few such mails an hour and a day, over all accounts. At most 3 codes an hour for a channel and 10 a day for an account, those sent when a channel is added or changed included; after that `rate_limited` with `details.retry_after_sec`, also sent as `Retry-After`.
       operationId: send-channel-code
       parameters:
         - description: Number of the channel
@@ -9170,6 +9814,102 @@ paths:
       summary: Get a monitor
       tags:
         - monitors
+    patch:
+      operationId: switch-monitor
+      parameters:
+        - description: ID of the monitor
+          example: m7Hq2VnT9cRk4WzL8x
+          in: path
+          name: id
+          required: true
+          schema:
+            description: ID of the monitor
+            pattern: ^m[0-9A-Za-z]{17}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              enabled: false
+            schema:
+              $ref: "#/components/schemas/MonitorSwitch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                channel_ids:
+                  - 7
+                created_at: "2026-11-20T09:30:00Z"
+                enabled: false
+                id: m7Hq2VnT9cRk4WzL8x
+                interval_sec: 600
+                kind: http
+                last_run_at: "2026-12-01T08:00:00Z"
+                maintenance_windows: []
+                name: Homepage
+                node_mode: internal
+                nodes:
+                  - asn: 2516
+                    capabilities:
+                      - icmp4
+                      - ipv4
+                    city_geoname_id: 1850147
+                    country_code: JP
+                    id: n3kP8sVq1ZtB
+                    node_type: home
+                    online: true
+                    region_code: JP-13
+                    seq: 3
+                  - asn: 24940
+                    capabilities:
+                      - icmp4
+                      - icmp6
+                      - ipv4
+                      - ipv6
+                    city_geoname_id: 2925533
+                    country_code: DE
+                    id: n9wXe2LmR5aJ
+                    node_type: idc
+                    online: true
+                    region_code: DE-HE
+                    seq: 1
+                overage: false
+                overage_reasons: []
+                params:
+                  method: GET
+                rules:
+                  - consecutive: 2
+                    enabled: true
+                    fail_pct: 30
+                    firing: false
+                    id: 31
+                    silence_sec: 1800
+                    type: fail_ratio
+                selection:
+                  count: 2
+                  regions:
+                    - country:JP
+                    - country:DE
+                target: https://www.example.com/
+                updated_at: "2026-12-01T09:15:00Z"
+              schema:
+                $ref: "#/components/schemas/Monitor"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+        - bearer:
+            - monitor
+      summary: Pause or resume a monitor, everything else stays as it is
+      tags:
+        - monitors
     put:
       operationId: update-monitor
       parameters:
@@ -9204,8 +9944,9 @@ paths:
                   - country:JP
                   - country:DE
               target: https://www.example.com/
+              updated_at: "2026-12-01T07:40:00Z"
             schema:
-              $ref: "#/components/schemas/MonitorRequest"
+              $ref: "#/components/schemas/MonitorUpdate"
         required: true
       responses:
         "200":
@@ -9918,11 +10659,11 @@ paths:
         The center keeps count of the tasks every node runs, but its three regions and its monitor runs (four senders) see each other's newest tasks only with the node's next report, at most 25 seconds later. When several of them fill the same node in that time it may get up to 3 x its limit more tasks than it takes; the node then refuses them (`node_busy`). Such tasks are sent again only while the operators have this turned on (it is off by default); then, in a paid random pick where each node runs one task, such a task goes once to another matching node with room (never a node known to be the requester's own) while its deadline allows; otherwise, and for tests on named nodes or one's own, it goes once more to the same node when that node's next report shows room. A task goes out at most three times in all. Only a task that runs is charged; one still refused ends `rejected` with code `node_busy` and is not charged. Within each location's share a random pick takes nodes whose own limit is below the tasks the test sends each node at once (a router takes 4; an IPv6 readiness check sends up to about 16) only after the nodes that take them all; such a node, picked or named, runs what fits and refuses the rest the same way.
       operationId: create-test
       parameters:
-        - description: "A key of the caller's choice for this one test (letters, digits, - and _; at most 64), best a random one. A request sent again with it within 24 hours starts nothing: it is answered with the test the first one started. The same key with another request is refused (conflict, details.reason idempotency_mismatch). A new captcha_token does not make it another one"
+        - description: "A key of the caller's choice for this one test (letters, digits, - and _; at most 64), best a random one. A request sent again with it within 24 hours starts nothing: it is answered with the test the first one started. The same key with another request is refused (conflict, details.reason idempotency_mismatch). A new captcha_token does not make it another one. The key of a request without an account belongs to the address it comes from, unless it is a random UUID (version 4, in lower case): that one holds from any address"
           in: header
           name: Idempotency-Key
           schema:
-            description: "A key of the caller's choice for this one test (letters, digits, - and _; at most 64), best a random one. A request sent again with it within 24 hours starts nothing: it is answered with the test the first one started. The same key with another request is refused (conflict, details.reason idempotency_mismatch). A new captcha_token does not make it another one"
+            description: "A key of the caller's choice for this one test (letters, digits, - and _; at most 64), best a random one. A request sent again with it within 24 hours starts nothing: it is answered with the test the first one started. The same key with another request is refused (conflict, details.reason idempotency_mismatch). A new captcha_token does not make it another one. The key of a request without an account belongs to the address it comes from, unless it is a random UUID (version 4, in lower case): that one holds from any address"
             pattern: ^[A-Za-z0-9_-]{1,64}$
             type: string
       requestBody:
@@ -9989,7 +10730,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-          description: "`no_nodes_available`, `nodes_busy` (with `Retry-After`), `maintenance` (with `Retry-After` when the wait is known) or `not_open`"
+          description: "`no_nodes_available`, `nodes_busy` (with `Retry-After`), `maintenance` (with `Retry-After` when the wait is known) or `not_open`. `maintenance` with details.reason `failover`: the database is moving to another data center, which takes about a minute. details.outcome is `not_started` when this request began nothing, and `unknown` when it was under way and the test may have been started. Send the same request again with the same `Idempotency-Key`: it is answered with that test or starts it, one test in all. Without a key a second request may start a second test. An API check with a method that writes is not sent after `unknown`; the request sent again makes it, once. (Only if the move lost the record that it had been sent, and no node has answered yet, is it made a second time.) Points taken for a test that was not started are given back"
           headers:
             Retry-After:
               description: Seconds to wait before trying again; sent with `nodes_busy`, and with `maintenance` when the wait is known
@@ -10442,7 +11183,7 @@ paths:
         - tests
   /tests/{id}/export:
     get:
-      description: "Anyone with the test ID may export it, like get-test. CSV (the default) is UTF-8 with a byte order mark, so Excel opens it directly; it is streamed, so a test of any size can be exported, one row per result, node names in `lang`. A text cell that a spreadsheet could take as a formula starts with a quote. The results are always those of the test's first run; the last column, retry_result, says how a node did when it was last retried (retry-test): ok, error (its answer was an error), failed, timeout, cancelled, rejected or running, on the row of the node's main result; empty when it was not. JSON is the same document as get-test with every result in `results`; a test with more than 20000 results or 100000 route hops answers `export_too_large` (413), export it as CSV instead. Each caller may export 10 times a minute (`rate_limited`); a server that is already streaming several CSV exports also answers `rate_limited` (see `retry_after_sec`). A client must keep reading: a download that stalls for 10 seconds is cut off, and a CSV the server cannot finish after it has started is cut off too (the connection is closed without the end of the body), so check that the download completed. Targets (the CSV's target and resolver columns too) and the URLs of HTTP results read as get-test has them: each query value and the fragment are `***` (since v1.5); the center keeps the originals to run the test. Never indexed (`X-Robots-Tag: noindex`)."
+      description: "Anyone with the test ID may export it, like get-test. CSV (the default) is UTF-8 with a byte order mark, so Excel opens it directly; it is streamed, so a test of any size can be exported, one row per result, node names in `lang`. A text cell that a spreadsheet could take as a formula starts with a quote. The status column is the node's own: ok means that it got an answer, also when that answer is an error (http_status 400 and above, an error in rcode), which the result page counts as a problem. For a website latency_ms and total_ms are the last request's, without the redirects before it; for a traceroute or an MTR that did not reach its target latency_ms is -1. The results are always those of the test's first run; the last column, retry_result, says how a node did when it was last retried (retry-test): ok, error (its answer was an error), failed, timeout, cancelled, rejected or running, on the row of the node's main result; empty when it was not. JSON is the same document as get-test with every result in `results`; a test with more than 20000 results or 100000 route hops answers `export_too_large` (413), export it as CSV instead. Each caller may export 10 times a minute (`rate_limited`); a server that is already streaming several CSV exports also answers `rate_limited` (see `retry_after_sec`). A client must keep reading: a download that stalls for 10 seconds is cut off, and a CSV the server cannot finish after it has started is cut off too (the connection is closed without the end of the body), so check that the download completed. Targets (the CSV's target and resolver columns too) and the URLs of HTTP results read as get-test has them: each query value and the fragment are `***` (since v1.5); the center keeps the originals to run the test. Never indexed (`X-Robots-Tag: noindex`)."
       operationId: export-test
       parameters:
         - description: ID of the test
@@ -10594,7 +11335,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-          description: "`no_nodes_available`, `nodes_busy` (with `Retry-After`), `maintenance` (with `Retry-After` when the wait is known) or `not_open`"
+          description: "`no_nodes_available`, `nodes_busy` (with `Retry-After`), `maintenance` (with `Retry-After` when the wait is known) or `not_open`. `maintenance` with details.reason `failover`: the database is moving to another data center, which takes about a minute. details.outcome is `not_started` when this request began nothing, and `unknown` when it was under way and the test may have been started. Send the same request again with the same `Idempotency-Key`: it is answered with that test or starts it, one test in all. Without a key a second request may start a second test. An API check with a method that writes is not sent after `unknown`; the request sent again makes it, once. (Only if the move lost the record that it had been sent, and no node has answered yet, is it made a second time.) Points taken for a test that was not started are given back"
           headers:
             Retry-After:
               description: Seconds to wait before trying again; sent with `nodes_busy`, and with `maintenance` when the wait is known

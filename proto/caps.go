@@ -6,6 +6,27 @@ import (
 	"slices"
 )
 
+// CheckResolveIP refuses a resolve_ip of the other address family than
+// ipVersion (4 or 6; 0 takes either): the request asks for a measurement over
+// IPv6 at an IPv4 address or the other way round, and its result would say the
+// one and be the other. The error is a *ParamError of resolve_ip.
+func CheckResolveIP(p Params, ipVersion int) error {
+	var ip string
+	switch v := p.(type) {
+	case *HTTPParams:
+		ip = v.ResolveIP
+	case *DoHParams:
+		ip = v.ResolveIP
+	case *APIParams:
+		ip = v.ResolveIP
+	}
+	a, err := netip.ParseAddr(ip)
+	if err != nil || (ipVersion != 4 && ipVersion != 6) || a.Is4() == (ipVersion == 4) {
+		return nil
+	}
+	return perr("resolve_ip", "not an IPv%d address, and ip_version is %d", ipVersion, ipVersion)
+}
+
 // RequiredCapabilities lists the capabilities a node must report in hello to
 // run a task of kind k with Task.IPVersion ipVersion (0 = any, 4 or 6) and the
 // normalized params p (as returned by ParamsFor; nil means defaults). The result

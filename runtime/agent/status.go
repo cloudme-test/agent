@@ -31,16 +31,28 @@ type Status struct {
 	LimitedBy         string               `json:"limited_by,omitempty"`
 	LastError         string               `json:"last_error,omitempty"`
 	LastUpgrade       *proto.UpgradeReport `json:"last_upgrade,omitempty"`
-	UpdatedUnixMs     int64                `json:"updated_unix_ms"`
+	UpdatedUnixMs     int64                `json:"updated_unix_ms"` // when it was written, which is when something in it had changed
 }
 
-// WriteStatus writes s atomically (world-readable: it holds no secrets).
+// texts are s without the time, whole and without the counts that every test
+// moves: what tells whether a new status file would say anything new.
+func (s Status) texts() (all, rest string) {
+	s.UpdatedUnixMs = 0
+	b, _ := json.Marshal(s)
+	all = string(b)
+	s.RunningTasks, s.BufferedResults, s.TrafficDayBytes, s.TrafficMonthBytes = 0, 0, 0, 0
+	b, _ = json.Marshal(s)
+	return all, string(b)
+}
+
+// WriteStatus writes s (world-readable: it holds no secrets). It is not synced: the
+// agent writes a new one at its next start.
 func WriteStatus(path string, s Status) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(path, append(b, '\n'), 0o644)
+	return fsutil.ReplaceFile(path, append(b, '\n'), 0o644)
 }
 
 // ReadStatus reads a status file. On routers it is in the shared /tmp, and the

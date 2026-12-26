@@ -52,6 +52,7 @@ const (
 	reasonUnreachable            // listed, but the new measurement could not reach it over the session's path
 	reasonFaster                 // another gateway is much faster
 	reasonOffFallback            // on the fallback, and a listed gateway answers
+	reasonCaps                   // the node can do other things than its hello said (capsLoop)
 )
 
 func (r moveReason) String() string {
@@ -64,6 +65,8 @@ func (r moveReason) String() string {
 		return "a much faster gateway is listed"
 	case reasonOffFallback:
 		return "on the fallback and a gateway answers"
+	case reasonCaps:
+		return "what this node can do has changed"
 	}
 	return "stay"
 }
@@ -169,6 +172,7 @@ type live struct {
 	// capacity 1 and are written without blocking.
 	plan      chan moveReason
 	refreshed chan struct{}
+	caps      []proto.Capability // what the session's hello said the node can do (set before the dial)
 }
 
 func newLive(ctx context.Context, cand gwselect.Candidate) *live {
@@ -505,6 +509,41 @@ func (a *agent) follow(l *live) {
 			a.migrate(l, moving)
 			return
 		}
+	}
+}
+
+// capsLoop looks every CapsEvery whether the node can do other things than before
+// (Config.Recheck: a route that came up after the start, another network) and
+// tells the center: only a hello says it, so the session ends as for a move, its
+// tasks finished first, and the node connects again at once. At most every
+// capsHello: a network that changes its mind all the time is not worth a new
+// session each time, and the executor refuses in the meantime what it cannot do.
+func (a *agent) capsLoop(ctx context.Context) {
+	t := time.NewTicker(a.c.CapsEvery)
+	defer t.Stop()
+	var told time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		list := a.c.Recheck(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if !slices.Equal(list, *a.caps.Load()) {
+			a.log.Info("what this node can do has changed", "caps", list)
+			a.caps.Store(&list)
+		}
+		a.regMu.Lock()
+		l := a.cur
+		a.regMu.Unlock()
+		if l == nil || slices.Equal(l.caps, helloCaps(list, a.c.Settings.AllowedKinds)) || !told.IsZero() && time.Since(told) < a.c.CapsHello {
+			continue
+		}
+		told = time.Now()
+		a.migrate(l, reasonCaps)
 	}
 }
 

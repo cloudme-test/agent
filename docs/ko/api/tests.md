@@ -66,6 +66,14 @@ Nodes that are offline, paused, over a traffic limit or unable to run the test a
 
 A continuous ping or TCPing test holds one task per node on its target for the whole run, with no exception for a test alone there: one that needs more than its target takes (the target's concurrency limit, or a per-minute limit some sites ask for) is refused at once with 422 `too_many_nodes`, `details.reason` `stream_nodes_over_target_limit` and `details.max` the nodes it takes (since v1.5; before, `target_rate_limited` on every attempt). Choose at most that many nodes.
 
+An API check (kind `api`) runs on official nodes, on one unless `selection.count` says more, and only its owner can read it. What is refused, by `details.reason`:
+
+- `unauthorized`: `login_required` (guests cannot use it). `forbidden`: `api_check_closed`, `writes_closed`.
+- `invalid_request`: `body_with_read_method`; `capture_needs_https`, `capture_no_resolve_ip`; `write_needs_https`, `write_no_resolve_ip`, `write_no_redirects`, `write_nodes_limit` (details.max), `write_fixed_header` for a writing method; `method_override` (a header, or a query parameter such as _method, that names another method than GET, HEAD or OPTIONS: prove the domain and use the real method), `routing_header`; `repeat_alone` when `repeat` comes with targets, params or api. `settings_expired` (410): the test named in `repeat` ended more than 24 hours ago.
+- `target_forbidden`: `domain_not_verified`, `domain_suspended` (details.domain is the host): a writing method, or `capture`, to a domain you have not proven to be yours; a file proves port 443 only. `domain_proof_missing`: the last look did not find your proof, put it back and prove the domain again. `domain_proof_unclear`: it was last found over 48 hours ago and could not be looked for just now, try again shortly.
+- `rate_limited`: `write_rate_account` (10 writing tests of an account within any 60 seconds), `write_rate_domain` (30 writing requests, one per node, to one registrable domain within any 60 seconds, of all accounts together), with details.retry_after_sec.
+- `no_nodes_available`: `no_capable_node`: no official node that is online can run it.
+
 A local name (a single label, or a name under a local-use suffix such as .lan, .local or .home.arpa) is refused in every kind, as a target or as a name in params: 422 `target_forbidden`, `details.reason` `local_name`, `details.field` the field it is in. An http or cdn test with `params.resolve_ip` may name a local host: the node connects to that address without resolving the name. Since v1.5; before, dns, hijack, tls, the encrypted DNS kinds and dnscompare answered 400 `invalid_request` for such names.
 
 The center keeps count of the tasks every node runs, but its three regions and its monitor runs (four senders) see each other's newest tasks only with the node's next report, at most 25 seconds later. When several of them fill the same node in that time it may get up to 3 x its limit more tasks than it takes; the node then refuses them (`node_busy`). Such tasks are sent again only while the operators have this turned on (it is off by default); then, in a paid random pick where each node runs one task, such a task goes once to another matching node with room (never a node known to be the requester's own) while its deadline allows; otherwise, and for tests on named nodes or one's own, it goes once more to the same node when that node's next report shows room. A task goes out at most three times in all. Only a task that runs is charged; one still refused ends `rejected` with code `node_busy` and is not charged. Within each location's share a random pick takes nodes whose own limit is below the tasks the test sends each node at once (a router takes 4; an IPv6 readiness check sends up to about 16) only after the nodes that take them all; such a node, picked or named, runs what fits and refuses the rest the same way.
@@ -74,23 +82,26 @@ The center keeps count of the tasks every node runs, but its three regions and i
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
-| `Idempotency-Key` (헤더) | string | A key of the caller's choice for this one test (letters, digits, - and _; at most 64), best a random one. A request sent again with it within 24 hours starts nothing: it is answered with the test the first one started. The same key with another request is refused (conflict, details.reason idempotency_mismatch). A new captcha_token does not make it another one |
+| `Idempotency-Key` (헤더) | string | A key of the caller's choice for this one test (letters, digits, - and _; at most 64), best a random one. A request sent again with it within 24 hours starts nothing: it is answered with the test the first one started. The same key with another request is refused (conflict, details.reason idempotency_mismatch). A new captcha_token does not make it another one. The key of a request without an account belongs to the address it comes from, unless it is a random UUID (version 4, in lower case): that one holds from any address |
 
 **요청 본문**
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
-| `captcha_token` | string | Cloudflare Turnstile token; required for guests |
-| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls` · 필수 | doq (DNS over QUIC) runs on nodes with the doq capability (server builds, agents 1.3.0 and later). dnscompare compares resolvers: the targets are query names (single or batch mode), params.resolvers the resolvers |
+| `api` | [APIRequest](#object-apirequest) | API checks (kind api) only, and required for them: the request to send and what to expect. The one target is the URL (http or https, no user name in it); params is not used. For signed-in members and API keys with the test scope |
+| `captcha_token` | string (≤ 2048) | Cloudflare Turnstile token; required for guests |
+| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls`, `api` · 필수 | doq (DNS over QUIC) runs on nodes with the doq capability (server builds, agents 1.3.0 and later). dnscompare compares resolvers: the targets are query names (single or batch mode), params.resolvers the resolvers |
 | `mode` | `single`, `batch`, `compare` | single: one target (the default); batch: 2 or more targets, as many as your tier allows (at most 100; some tiers have no batches); compare: exactly 2 targets on the same nodes |
 | `params` | object | Kind parameters without the target field; see the agent protocol schemas. doh, dot and doq: the target is the resolver (a DoH URL; a DoT or DoQ host or host:port), name and type are parameters, and recursion (boolean, the center's own, not sent to nodes) asks for full recursion mode: A or AAAA only, not for monitors, invalid_request (details.reason recursion_unavailable) where the mode is not offered. dns (since v1.3): recursion asks for full recursion mode too: every node asks a one-time name instead of the target, through its system resolver or params.resolver; single tests, A or AAAA, no trace. tls: the target is the server (host or host:port, default port 443, with starttls the protocol's: smtp 587, imap 143, pop3 110); tls_name (the name sent as SNI and checked against the certificate), starttls (smtp, imap or pop3: official nodes only) and timeout_ms are parameters; port 25 is invalid_request with details.reason smtp_port_25_unavailable. dnscompare: type (record type asked of every resolver, default A) and resolvers (1 to 6 objects: protocol system, udp, tcp, doh, dot or doq; server: none for system, an IP or ip:port for udp and tcp, a DoH URL, a DoT or DoQ host or host:port; tls_name for dot and doq; method and http_version for doh) |
-| `selection` | [NodeSelection](#object-nodeselection) | Omit to use the tier's node count, picked across locations |
+| `repeat` | string (≤ 64) | API checks (kind api) only: ID of an API check of yours to run again as it was sent, on the nodes of selection. targets is empty then, params and api are left out. Every rule applies as for a new request: the switches, the proof of the domain as it is now, the limits, the points. Possible until 24 hours after that test ended (api.settings_kept), then 410 settings_expired; a test that is not yours is 404 not_found |
+| `selection` | [NodeSelection](#object-nodeselection) | Omit to use the tier's node count, picked across locations. API checks (kind api) run on one node when count is left out, and on official nodes only |
 | `targets` | 목록:  string · 필수 | Local names are refused in every kind: a target, or a name in params (an encrypted DNS test's name, tls_name, a dnscompare resolver's server or tls_name), that only a local network can answer (a single label, or a name under a local-use suffix such as .lan, .local, .home.arpa, .internal, .corp or .home) is 422 target_forbidden with details.reason local_name and details.field the field it is in; an http or cdn target with params.resolve_ip may be a local name (the node connects to that address without resolving the name). Since v1.5: before, dns, hijack, tls, the encrypted DNS kinds and dnscompare answered such names with 400 invalid_request and the other kinds sent them to the nodes, which refused them |
 
 **응답** `201`
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
+| `api` | [APITestView](#object-apitestview) | API checks (kind api) only: the request, the checks and how many nodes passed. Only the test's owner can read such a test at all |
 | `created_at` | string (RFC 3339) | When it was started |
 | `expires_at` | string (RFC 3339) | The test and its results are deleted then |
 | `finished_at` | string (RFC 3339) | When it ended; absent while it runs |
@@ -98,7 +109,7 @@ The center keeps count of the tasks every node runs, but its three regions and i
 | `id` | string | ID of the test |
 | `ip_version` | `4`, `6` | The request's selection.ip_version; absent when it had none |
 | `is_public` | boolean | Shared publicly; otherwise reachable by its unguessable link only (noindex) |
-| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls` | Kind of test |
+| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls`, `api` | Kind of test |
 | `mine` | boolean | The caller may stop and share this test: the member who started it (with an API key: one with the test scope), or the guest who did, from the same address. Absent for everybody else, and in exports |
 | `mode` | `single`, `batch`, `compare` | single: one target; batch: several; compare: two on the same nodes |
 | `node_count` | integer | Nodes it runs on |
@@ -109,7 +120,7 @@ The center keeps count of the tasks every node runs, but its three regions and i
 | `query_type` | string | Resolver comparisons (dnscompare) only: the record type every resolver was asked (params.type, upper case; A when the request had none) |
 | `recursion` | boolean | Full recursion mode (doh, dot and, since v1.3, doq and dns): every node asked a one-time name of its own; the results carry the resolver egress once it is collected |
 | `request_params` | object | The request's params as they were sent, for a rerun with the same settings; a parameter that was left out is not here (its default applies). What is in it depends on the caller. For whom mine is true: every parameter, where what may be secret reads \*\*\* and has to be entered again (the values of headers, query values and fragments of URLs, the TLS name of a private resolver, a keyword that looks like a credential, any parameter this version does not know). For everybody else, and in exports: only plain settings, that is method, http_version, type, transport, protocol, starttls, port, count, interval_ms, size_bytes, timeout_ms, duration_sec, max_redirects, max_hops, queries, rounds, trace, do, cd, nsid, padding and recursion, and of a resolver comparison the resolvers that are system or a public preset (list-encdns-resolvers); others are left out without a mark, so the list may be incomplete. Absent when there is nothing to show |
-| `request_targets` | 목록:  string | IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query and fragment are left out, so a rerun does not carry the original's query. A target whose URL is the one its bare host name gives (https://host) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets |
+| `request_targets` | 목록:  string | IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query and fragment are left out, so a rerun does not carry the original's query. A target whose URL is the one its bare host name gives (`https://host`) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets |
 | `resolvers` | 목록:  [CompareResolver](#object-compareresolver) | Resolver comparisons (dnscompare) only: params.resolvers as the request gave them (protocol in lower case, server trimmed), in order: NodeResult.resolver and DNSCompareResolverView.resolver index it. A DoH server's query values and fragment read \*\*\* as in targets (v1.5) |
 | `retries` | 목록:  [TestRetry](#object-testretry) | The retries of this test, the oldest first; for a node that is in several, the last one counts. The figures and results of this test are always those of its first run. Not in the history (retry_count is); absent when there are none |
 | `retry_count` | integer | How many retries this test has; absent when there are none |
@@ -312,7 +323,7 @@ curl https://www.cloud.me/api/v1/tests/t4fK9sQ2mXzB7aLwP1cVeYd \
 | `ipv6` | 목록:  [IPv6Report](#object-ipv6report) | IPv6 readiness checks only: one report per checked name |
 | `node_countries` | 목록:  [NodeCountry](#object-nodecountry) | How many of the test's nodes are in each country, so a page opened while the test runs can lay out its country rows before the first result comes. Present only while the test has not ended (summary.finished_at is absent: it is running, or stopped and not closed yet) and only on the first page (offset 0); a finished test and every later page do not have it. It counts all the nodes of the test, not only those that have acknowledged or answered, and the counts add up to summary.node_count. A task sent again to another node (after node_busy) counts for the node it is on when the test is read. A node without a country (disabled or removed, or its place not known yet) is counted under country "". Most nodes first, then by country code (an empty country before the others of the same count). The nodes themselves, their IDs and addresses are not in it: a node is named in the results only. The JSON export (GET /tests/{id}/export?format=json) does not have it. In a page that shows one row per node and target, a country has count times as many rows as summary.targets has different targets (a target the request gave twice is one target there) |
 | `results` | 목록:  [NodeResult](#object-noderesult) | One entry per node and target of this page |
-| `results_pending` | boolean | The test has just finished and some of its results are still on their way to this read (results from another region reach it a few seconds later): read again in a second or two for the rest. A read of a test that has just finished waits a few seconds for them before it answers, so this is rare |
+| `results_pending` | boolean | The test has just finished and some of its results are still on their way to this read (results from another region reach it a few seconds later): read again in a second or two for the rest. A read of a test that has just finished waits a few seconds for them before it answers, so this is rare. A result that has not come a minute after the end was lost: this is then absent, and results has fewer nodes than summary.node_count |
 | `results_unavailable` | boolean | The result store could not be read: only the summary and the slots the center closed are shown; try again later |
 | `summary` | [TestSummary](#object-testsummary) | The test itself |
 | `tls` | [TLSView](#object-tlsview) | TLS inspections (tls) only: one summary per target |
@@ -334,7 +345,7 @@ node,node_id,country,region,city_geoname_id,isp,node_type,target,kind,status,err
 Tokyo 3,n3kP8sVq1ZtB,JP,JP-13,1850147,,home,www.example.com,ping,ok,,8.2,,,,,,,,,,8,8.2,8.4,0,0.4,192.0.2.10,JP,,64500,,,2026-12-01T08:00:03Z,,,,,,,
 ```
 
-Anyone with the test ID may export it, like get-test. CSV (the default) is UTF-8 with a byte order mark, so Excel opens it directly; it is streamed, so a test of any size can be exported, one row per result, node names in `lang`. A text cell that a spreadsheet could take as a formula starts with a quote. The results are always those of the test's first run; the last column, retry_result, says how a node did when it was last retried (retry-test): ok, error (its answer was an error), failed, timeout, cancelled, rejected or running, on the row of the node's main result; empty when it was not. JSON is the same document as get-test with every result in `results`; a test with more than 20000 results or 100000 route hops answers `export_too_large` (413), export it as CSV instead. Each caller may export 10 times a minute (`rate_limited`); a server that is already streaming several CSV exports also answers `rate_limited` (see `retry_after_sec`). A client must keep reading: a download that stalls for 10 seconds is cut off, and a CSV the server cannot finish after it has started is cut off too (the connection is closed without the end of the body), so check that the download completed. Targets (the CSV's target and resolver columns too) and the URLs of HTTP results read as get-test has them: each query value and the fragment are `***` (since v1.5); the center keeps the originals to run the test. Never indexed (`X-Robots-Tag: noindex`).
+Anyone with the test ID may export it, like get-test. CSV (the default) is UTF-8 with a byte order mark, so Excel opens it directly; it is streamed, so a test of any size can be exported, one row per result, node names in `lang`. A text cell that a spreadsheet could take as a formula starts with a quote. The status column is the node's own: ok means that it got an answer, also when that answer is an error (http_status 400 and above, an error in rcode), which the result page counts as a problem. For a website latency_ms and total_ms are the last request's, without the redirects before it; for a traceroute or an MTR that did not reach its target latency_ms is -1. The results are always those of the test's first run; the last column, retry_result, says how a node did when it was last retried (retry-test): ok, error (its answer was an error), failed, timeout, cancelled, rejected or running, on the row of the node's main result; empty when it was not. JSON is the same document as get-test with every result in `results`; a test with more than 20000 results or 100000 route hops answers `export_too_large` (413), export it as CSV instead. Each caller may export 10 times a minute (`rate_limited`); a server that is already streaming several CSV exports also answers `rate_limited` (see `retry_after_sec`). A client must keep reading: a download that stalls for 10 seconds is cut off, and a CSV the server cannot finish after it has started is cut off too (the connection is closed without the end of the body), so check that the download completed. Targets (the CSV's target and resolver columns too) and the URLs of HTTP results read as get-test has them: each query value and the fragment are `***` (since v1.5); the center keeps the originals to run the test. Never indexed (`X-Robots-Tag: noindex`).
 
 **매개변수**
 
@@ -391,7 +402,7 @@ curl 'https://www.cloud.me/api/v1/tests?kind=ping&limit=20' \
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
-| `kind` (쿼리) | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls` | Only tests of this kind |
+| `kind` (쿼리) | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls`, `api` | Only tests of this kind |
 | `target` (쿼리) | string (≤ 256) | Part of a target (see target_match), as the targets read in the list: query values and fragments are \*\*\* there (since v1.5), so a search finds parameter names, paths and hosts but never a hidden value |
 | `target_match` (쿼리) | `substring`, `prefix`, `exact` | How target matches the targets as they read (query values and fragments \*\*\*): substring (default): anywhere in any target; prefix: the start of the first target, case-insensitive; exact: the whole first target, case-insensitive. Without from, substring and prefix searches cover only the last 90 days (target_window_from says so), and so does an exact search with a ? or #; any other exact search covers the whole history. To search the whole history, pass an early from other than 0001-01-01T00:00:00Z (which counts as no from), such as 0001-01-01T00:00:01Z |
 | `from` (쿼리) | string (RFC 3339) | Created at or after (RFC 3339), from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z; outside that 400 invalid_request with details.field query.from (since v1.5). A from after to (or equal to it) is an empty list, not an error. 0001-01-01T00:00:00Z is the same as leaving it out: a substring or prefix search of target (or an exact one with a ? or #) then covers only the last 90 days; for the whole history pass an early non-zero time such as 0001-01-01T00:00:01Z |
@@ -464,6 +475,7 @@ curl -X PATCH https://www.cloud.me/api/v1/tests/t4fK9sQ2mXzB7aLwP1cVeYd \
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
+| `api` | [APITestView](#object-apitestview) | API checks (kind api) only: the request, the checks and how many nodes passed. Only the test's owner can read such a test at all |
 | `created_at` | string (RFC 3339) | When it was started |
 | `expires_at` | string (RFC 3339) | The test and its results are deleted then |
 | `finished_at` | string (RFC 3339) | When it ended; absent while it runs |
@@ -471,7 +483,7 @@ curl -X PATCH https://www.cloud.me/api/v1/tests/t4fK9sQ2mXzB7aLwP1cVeYd \
 | `id` | string | ID of the test |
 | `ip_version` | `4`, `6` | The request's selection.ip_version; absent when it had none |
 | `is_public` | boolean | Shared publicly; otherwise reachable by its unguessable link only (noindex) |
-| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls` | Kind of test |
+| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls`, `api` | Kind of test |
 | `mine` | boolean | The caller may stop and share this test: the member who started it (with an API key: one with the test scope), or the guest who did, from the same address. Absent for everybody else, and in exports |
 | `mode` | `single`, `batch`, `compare` | single: one target; batch: several; compare: two on the same nodes |
 | `node_count` | integer | Nodes it runs on |
@@ -482,7 +494,7 @@ curl -X PATCH https://www.cloud.me/api/v1/tests/t4fK9sQ2mXzB7aLwP1cVeYd \
 | `query_type` | string | Resolver comparisons (dnscompare) only: the record type every resolver was asked (params.type, upper case; A when the request had none) |
 | `recursion` | boolean | Full recursion mode (doh, dot and, since v1.3, doq and dns): every node asked a one-time name of its own; the results carry the resolver egress once it is collected |
 | `request_params` | object | The request's params as they were sent, for a rerun with the same settings; a parameter that was left out is not here (its default applies). What is in it depends on the caller. For whom mine is true: every parameter, where what may be secret reads \*\*\* and has to be entered again (the values of headers, query values and fragments of URLs, the TLS name of a private resolver, a keyword that looks like a credential, any parameter this version does not know). For everybody else, and in exports: only plain settings, that is method, http_version, type, transport, protocol, starttls, port, count, interval_ms, size_bytes, timeout_ms, duration_sec, max_redirects, max_hops, queries, rounds, trace, do, cd, nsid, padding and recursion, and of a resolver comparison the resolvers that are system or a public preset (list-encdns-resolvers); others are left out without a mark, so the list may be incomplete. Absent when there is nothing to show |
-| `request_targets` | 목록:  string | IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query and fragment are left out, so a rerun does not carry the original's query. A target whose URL is the one its bare host name gives (https://host) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets |
+| `request_targets` | 목록:  string | IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query and fragment are left out, so a rerun does not carry the original's query. A target whose URL is the one its bare host name gives (`https://host`) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets |
 | `resolvers` | 목록:  [CompareResolver](#object-compareresolver) | Resolver comparisons (dnscompare) only: params.resolvers as the request gave them (protocol in lower case, server trimmed), in order: NodeResult.resolver and DNSCompareResolverView.resolver index it. A DoH server's query values and fragment read \*\*\* as in targets (v1.5) |
 | `retries` | 목록:  [TestRetry](#object-testretry) | The retries of this test, the oldest first; for a node that is in several, the last one counts. The figures and results of this test are always those of its first run. Not in the history (retry_count is); absent when there are none |
 | `retry_count` | integer | How many retries this test has; absent when there are none |
@@ -567,7 +579,7 @@ Nodes that cannot be retried are left out and listed in `skipped` with the reaso
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
-| `captcha_token` | string | Cloudflare Turnstile token; required for guests |
+| `captcha_token` | string (≤ 2048) | Cloudflare Turnstile token; required for guests |
 | `node_ids` | 목록:  string | The nodes to try again, of the test's own; empty or left out: every node whose latest result is not a success. A node counts as failed when its result is not ok, or its answer is an error (an HTTP status of 400 or above, a DNS answer other than NOERROR and NXDOMAIN, a certificate that did not verify) |
 
 **응답** `201`
@@ -614,6 +626,87 @@ Well-known public resolvers with their DoH URL (a `doh` target) and DoT host (a 
 | `resolvers` | 목록:  [EncDNSResolver](#object-encdnsresolver) | The resolvers, in the order to show them |
 
 ## 객체 {#objects}
+
+### APIAuth {#object-apiauth}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `name` | string (≤ 256) | header only: name of the header, e.g. X-API-Key |
+| `type` | `bearer`, `basic`, `header` · 필수 | bearer: Authorization: Bearer &lt;value>; basic: user name and password; header: &lt;name>: &lt;value> |
+| `username` | string (≤ 256) | basic only: user name. Reads \*\*\* in every answer |
+| `value` | string (≤ 1024) | The token, password or header value. Reads \*\*\* in every answer |
+
+### APIBody {#object-apibody}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `content` | string (≤ 16384) · 필수 | The body, at most 16384 bytes; { {$uuid}} and { {$timestamp}} are replaced by the node. Reads \*\*\* in every answer |
+| `type` | `json`, `form`, `text` · 필수 | Sets Content-Type unless a header does: application/json, application/x-www-form-urlencoded or text/plain. json must be valid JSON |
+
+### APICheck {#object-apicheck}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `name` | string (≤ 256) | header: name of the header; json: path of the field, such as data.items[0].id (a key with a dot: ["a.b"]) |
+| `op` | `in`, `lte`, `exists`, `eq`, `ne`, `contains`, `not_contains`, `gt`, `lt` · 필수 | status: in; time: lte; header: exists, eq, contains; body: contains, not_contains; json: exists, eq, ne, contains, gt, lt |
+| `type` | `status`, `time`, `header`, `body`, `json` · 필수 | status: the status code; time: the total time; header: a response header; body: the text of the answer; json: a field of a JSON answer. Only the first 2 MB of a body are looked at |
+| `want` | string (≤ 1024) | The value it is held against. status: codes and ranges, such as 200,201,300-399; time: milliseconds; exists: none |
+
+### APICheckResult {#object-apicheckresult}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `actual` | string | What the answer had, at most 256 bytes; never with a body check; deleted with the excerpt 7 days after the test |
+| `cut` | boolean | actual was longer |
+| `ok` | boolean | The condition holds |
+| `reason` | `missing`, `not_json`, `truncated`, `encoded`, `not_number`, `no_response` | Why it could not be judged: missing: no such header or field; not_json: the answer is no JSON; truncated: the answer is over 2 MB; encoded: the answer came compressed; not_number: gt or lt on something that is no number; no_response: there is no answer, or none before the time ran out |
+
+### APIHeader {#object-apiheader}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `name` | string (≤ 256) · 필수 | Name of the header |
+| `value` | string (≤ 1024) · 필수 | Its value; { {$uuid}} and { {$timestamp}} are replaced by the node (an ID of its own, the time in seconds). Reads \*\*\* in every answer |
+
+### APINodeResult {#object-apinoderesult}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `checks` | 목록:  [APICheckResult](#object-apicheckresult) | One entry per condition of TestSummary.api.checks, in their order; empty without an answer |
+| `excerpt` | string | With capture: the first 4 KB of the answer's text; absent once it was deleted, 7 days after the test (see APIRequest.capture) |
+| `passed` | boolean | There is an answer and every check passed |
+| `redirect_outside` | string | The answer is a redirect to this host, which is outside the domain of the URL: it was not followed, and the checks judged the redirect itself. The host of the URL itself means that the redirect leads from https to http. Deleted with the excerpt 7 days after the test |
+| `sent` | boolean | The whole request went out. With a writing method and no answer the server may have carried it out (error_reason sent_no_answer). false: it was not sent completely; the server may have seen the beginning. With error_code stale_task it is not known: the node refused a copy of the task, and an earlier one may have run |
+
+### APIRequest {#object-apirequest}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `auth` | [APIAuth](#object-apiauth) | Credentials, sent as a header |
+| `body` | [APIBody](#object-apibody) | Request body; not with GET, HEAD or OPTIONS |
+| `capture` | boolean | Bring back the first 4 KB of the answer's text, shown to you for 7 days. Only for a domain you have proven to be yours, over https and without resolve_ip. An API key without the test scope is not shown it (TestSummary.api.answers_hidden). On its way from the node to our database the answer lies in an internal queue for up to 24 hours; after that only encrypted copies are kept, in our encrypted database backups for some weeks longer |
+| `checks` | 목록:  [APICheck](#object-apicheck) | What the answer must be like, judged on the node. None: the status is 200 to 399 |
+| `headers` | 목록:  [APIHeader](#object-apiheader) | Request headers. Refused are Host, X-CloudMe-Test, Expect, headers about the connection and headers that lead to another host or path (X-Forwarded-Host, X-Original-URL and the like); headers that name another method (X-HTTP-Method-Override and the like) with GET, HEAD and OPTIONS; User-Agent with a writing method: such a request always says who sends it |
+| `http_version` | `auto`, `1.1`, `2`, `3` | auto (the default): what the server offers |
+| `max_redirects` | integer (≥ 0, ≤ 5) | Redirects to follow; 0 (the default): none, the redirect is the answer. Followed only within the domain of the URL (from api.example.com to example.com and every name below it) and never from https to http; a redirect that leads elsewhere is the answer (NodeResult.api.redirect_outside). Always 0 with a writing method |
+| `method` | `GET`, `HEAD`, `OPTIONS`, `POST`, `PUT`, `PATCH`, `DELETE` · 필수 | GET, HEAD and OPTIONS may go to any public target. POST, PUT, PATCH and DELETE go only to a domain you have proven to be yours (/account/domains), over https with a certificate valid for the host, from at most 10 nodes, and are sent at most once per node |
+| `resolve_ip` | string (≤ 64) | Connect to this address instead of looking the host up. Not with a writing method |
+| `timeout_ms` | integer (≥ 1000, ≤ 30000) | Longest time for the whole request, milliseconds; 10000 when left out |
+
+### APITestView {#object-apitestview}
+
+| 이름 | 형식 | 설명 |
+|---|---|---|
+| `answers_hidden` | boolean | The caller is an API key without the test scope: what servers answered (response headers, addresses of redirects, values the checks found, the excerpt) and the whole address and conditions of the request are left out. Status, times and whether each check passed are there |
+| `checks` | 목록:  [APICheck](#object-apicheck) | The conditions in effect, the default one included, want as in request.checks; NodeResult.api.checks has a result for each, in this order |
+| `failed_check_nodes` | integer | Nodes that got an answer with at least one check failed |
+| `failed_nodes` | integer | Nodes without an answer, for whatever reason |
+| `passed_nodes` | integer | Nodes that got an answer with every check passed |
+| `request` | [APIRequest](#object-apirequest) | The request as it was sent, for its owner: header values, credentials and the body read \*\*\*, and so does what the checks look for (want, but for status codes and times) once the request is deleted, and in lists and exports |
+| `settings_kept` | boolean | The request is still kept with its values, so the test can be run again (CreateTestRequest.repeat). They are kept encrypted and deleted 24 hours after it ended; encrypted database backups hold the encrypted copy for some weeks longer |
+| `test_header` | string | Writing methods only: the value of the header X-CloudMe-Test, the same in the request of every node, by which the test is found in the server's logs. It is not the test's ID and opens nothing |
+| `url` | string | The whole address of the request, the values of its query as \*\*\*. Only with one test read by itself, and only while settings_kept; targets has scheme, host and port |
+| `write` | boolean | A writing method: every node sent the request at most once |
 
 ### AnswerGroup {#object-answergroup}
 
@@ -834,7 +927,7 @@ Well-known public resolvers with their DoH URL (a `doh` target) and DoT host (a 
 | `is_phone` | boolean | The node is a rooted Android phone (v1.5). This says what the device is, not which network it is on: whether it is on a mobile network now is node_type (the class of the network of its current address, which also prices it and decides the mobile network filter). Its display name is its place and the type word of phones: no operator (isp_code, asn and isp follow the network it is on) and not the type word of node_type, so it keeps its name and number when it switches between Wi-Fi and mobile data or to another operator. Absent: not a phone |
 | `isp` | [NodeISP](#object-nodeisp) | The operator of the node's AS when the operator table the site loads does not name it: an administrator's override, or the registered name of an AS outside the table. Absent: read the table by asn (or nothing is known) |
 | `isp_code` | `telecom`, `unicom`, `mobile`, `cbn`, `cernet`, `bgp`, `other` | Operator in mainland China |
-| `kinds` | 목록:  string | The task types the node takes now, when it does not take every one (its host restricted them, or it is new and takes only http, dns, tcping and ping): http, ping, tcping, dns, trace, mtr, ping_stream, tcping_stream, pollution_probe, doh, dot, doq, tls. A test whose tasks include another type does not use the node (cdn: dns and http; hijack: dns, pollution_probe and http; tls: tls and http; ipv6check: dns, http and ping; dnscompare: its resolvers' types). Absent: every type |
+| `kinds` | 목록:  string | The task types the node takes now, when it does not take every one (its host restricted them, or it is new and takes only http, dns, tcping and ping): http, ping, tcping, dns, trace, mtr, ping_stream, tcping_stream, pollution_probe, doh, dot, doq, tls, api. A test whose tasks include another type does not use the node (cdn: dns and http; hijack: dns, pollution_probe and http; tls: tls and http; ipv6check: dns, http and ping; dnscompare: its resolvers' types). Absent: every type, api on official nodes only |
 | `network` | string | The network the node shows, the value selection.networks takes for it (v1.4.1): an operator ID of the operator table, or AS&lt;number> when isp names the operator. It can change: it becomes AS&lt;number> when an administrator names the AS and the operator ID again when that name is removed, and an operator ID when the operator table comes to list the AS. Absent: none known |
 | `network_kind` | `carrier`, `cloud` | carrier: a network operator (selection.networks takes the node outside mainland China only); cloud: a cloud provider (anywhere) |
 | `node_type` | `idc`, `home`, `mobile` | The class of the network (ASN) of the address the node comes over, for every platform (v1.5: a rooted Android phone too, by the address of its latest connection, whatever it reports about its network): idc: a data center; home: a fixed (home) network; mobile: a mobile network; empty: unknown |
@@ -848,15 +941,16 @@ Well-known public resolvers with their DoH URL (a `doh` target) and DoT host (a 
 | 이름 | 형식 | 설명 |
 |---|---|---|
 | `answer_digest` | string | Encrypted DNS tests (doh, dot, doq) and the encrypted resolvers of a resolver comparison: the group of this node's answer (EncDNSTargetView.answer_groups[].digest) |
+| `api` | [APINodeResult](#object-apinoderesult) | API checks (api) only: whether the checks passed, and the excerpt. result has the shape of an HTTP result (result-http.json). Absent when the node told nothing of a request: with error_code node_busy, unsupported or invalid_params nothing was sent, and the test can be started again; otherwise (a timeout, node_offline, stale_task) it is not known whether a request went out |
 | `cert_hidden` | `differs`, `unconfirmed` | Encrypted DNS (doh, dot, doq; also the encrypted resolvers of a resolver comparison), HTTP results (also those of CDN, hijack, IPv6 and TLS inspection tests) and TLS inspections (tls, whose tls_detail.chain is hidden the same way): why the certificates in result.tls.certs have no subject, issuer or names (only their validity is shown). differs: the leaf key is not one the server is known to use (a key our official nodes saw, or one that verified on at least two nodes of the test in other networks), so the session may have gone through a TLS inspection device; unconfirmed: no such reference exists and the key is not the one most of the test's nodes reported (at least two of them in known networks other than this node's), the result has no leaf key (HTTP results of agents before 1.3.0), or it was sent before the test's other results could confirm it (the live event stream and its replay; get-test and the JSON export decide). HTTP keys are compared per target and final host. Absent: the key is confirmed, or there is no certificate. A session that did not verify (result.tls.verified false) carries only the validity of its certificates even when cert_hidden is absent |
 | `egress` | 목록:  [ResolverEgress](#object-resolveregress) | Full recursion mode only (doh, dot, dns): where the resolver's queries for this node's one-time name reached our authoritative server from |
 | `enrichment` | [Enrichment](#object-enrichment) | What is known of the address the node connected to; absent when it connected to none |
-| `error_code` | string | What failed, as a code: timeout, dns_failed, connect_refused, connect_failed, tls_failed, http_failed, blocked_by_policy, invalid_params, node_busy, node_limit_reached, unsupported, internal or node_offline; absent when the test went well |
+| `error_code` | string | What failed, as a code: timeout, dns_failed, connect_refused, connect_failed, tls_failed, http_failed, blocked_by_policy, invalid_params, node_busy, node_limit_reached, unsupported, internal, node_offline or stale_task (API checks: the node refused a writing request that was not fresh; whether an earlier copy of it ran is not known); absent when the test went well |
 | `error_reason` | string | Failed or timed-out results of agents 1.0.1 and later: what failed and how, more precisely than error_code, whose meaning does not change (for example tls_reset: TCP connected, then the connection was reset during the TLS handshake). Empty when nothing more specific is known. Values: dns_failed, dns_timeout, dns_not_found, dns_no_address, connect_refused, connect_timeout, host_unreachable, tls_reset, tls_closed, tls_timeout, tls_handshake_failed, tls_cert_invalid, conn_reset, conn_closed, http_timeout, and for encrypted DNS (agents 1.2.0 and later) dns_malformed, doh_status, doh_not_dns, and for TLS inspections with STARTTLS (agents 1.3.0 and later) starttls_refused, starttls_failed; newer agents may add others (lowercase letters, digits and _, at most 40 characters) |
 | `finished_at` | string (RFC 3339) | Result completion time (test_results.created_at, RFC 3339 UTC). Used only to order results. Node clocks may differ by a few seconds, so this is unsuitable for displaying the exact completion time. Omitted when unavailable. |
 | `flags` | 목록:  string | Judged when the result was stored, with the node's self-measurement of that time (a live result: the one at hand), and never changed afterwards. weak_cpu: by the node's own measurement (overhead), its processing may have added at least 5 ms and at least 10% to the result's main time (trace and MTR, which have no main time: at least 5 ms; never on a result without overhead); high_load: the 1-minute load at the end of the task was at least the node's CPU count (a node that had not measured itself: 2 on routers, 8 on other nodes). Results stored before v1.2: never weak_cpu, high_load by the 2/8 rule |
 | `hops` | 목록:  [TraceHop](#object-tracehop) | Traceroute and MTR: every hop with its network and location |
-| `kind` | `http`, `ping`, `tcping`, `dns`, `trace`, `mtr`, `ping_stream`, `tcping_stream`, `pollution_probe`, `doh`, `dot`, `doq`, `tls` | Agent task kind (CDN, hijack and TLS inspection tests run several per node) |
+| `kind` | `http`, `ping`, `tcping`, `dns`, `trace`, `mtr`, `ping_stream`, `tcping_stream`, `pollution_probe`, `doh`, `dot`, `doq`, `tls`, `api` | Agent task kind (CDN, hijack and TLS inspection tests run several per node) |
 | `load1` | number | Load of the node's system when it answered (average of one minute) |
 | `node` | [NodeInfo](#object-nodeinfo) | The node |
 | `overhead` | [ResultOverhead](#object-resultoverhead) | How much the node's own processing may have added to the result's times, estimated when the result was stored; absent when the node had not measured itself (agents before 1.2), for a result that is not ok, for a result stored before v1.2 and for a node without a result |
@@ -1029,6 +1123,7 @@ Well-known public resolvers with their DoH URL (a `doh` target) and DoT host (a 
 
 | 이름 | 형식 | 설명 |
 |---|---|---|
+| `api` | [APITestView](#object-apitestview) | API checks (kind api) only: the request, the checks and how many nodes passed. Only the test's owner can read such a test at all |
 | `created_at` | string (RFC 3339) | When it was started |
 | `expires_at` | string (RFC 3339) | The test and its results are deleted then |
 | `finished_at` | string (RFC 3339) | When it ended; absent while it runs |
@@ -1036,7 +1131,7 @@ Well-known public resolvers with their DoH URL (a `doh` target) and DoT host (a 
 | `id` | string | ID of the test |
 | `ip_version` | `4`, `6` | The request's selection.ip_version; absent when it had none |
 | `is_public` | boolean | Shared publicly; otherwise reachable by its unguessable link only (noindex) |
-| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls` | Kind of test |
+| `kind` | `http`, `ping`, `tcping`, `dns`, `cdn`, `trace`, `mtr`, `hijack`, `ping_stream`, `tcping_stream`, `ipv6check`, `doh`, `dot`, `doq`, `dnscompare`, `tls`, `api` | Kind of test |
 | `mine` | boolean | The caller may stop and share this test: the member who started it (with an API key: one with the test scope), or the guest who did, from the same address. Absent for everybody else, and in exports |
 | `mode` | `single`, `batch`, `compare` | single: one target; batch: several; compare: two on the same nodes |
 | `node_count` | integer | Nodes it runs on |
@@ -1047,7 +1142,7 @@ Well-known public resolvers with their DoH URL (a `doh` target) and DoT host (a 
 | `query_type` | string | Resolver comparisons (dnscompare) only: the record type every resolver was asked (params.type, upper case; A when the request had none) |
 | `recursion` | boolean | Full recursion mode (doh, dot and, since v1.3, doq and dns): every node asked a one-time name of its own; the results carry the resolver egress once it is collected |
 | `request_params` | object | The request's params as they were sent, for a rerun with the same settings; a parameter that was left out is not here (its default applies). What is in it depends on the caller. For whom mine is true: every parameter, where what may be secret reads \*\*\* and has to be entered again (the values of headers, query values and fragments of URLs, the TLS name of a private resolver, a keyword that looks like a credential, any parameter this version does not know). For everybody else, and in exports: only plain settings, that is method, http_version, type, transport, protocol, starttls, port, count, interval_ms, size_bytes, timeout_ms, duration_sec, max_redirects, max_hops, queries, rounds, trace, do, cd, nsid, padding and recursion, and of a resolver comparison the resolvers that are system or a public preset (list-encdns-resolvers); others are left out without a mark, so the list may be incomplete. Absent when there is nothing to show |
-| `request_targets` | 목록:  string | IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query and fragment are left out, so a rerun does not carry the original's query. A target whose URL is the one its bare host name gives (https://host) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets |
+| `request_targets` | 목록:  string | IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query and fragment are left out, so a rerun does not carry the original's query. A target whose URL is the one its bare host name gives (`https://host`) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets |
 | `resolvers` | 목록:  [CompareResolver](#object-compareresolver) | Resolver comparisons (dnscompare) only: params.resolvers as the request gave them (protocol in lower case, server trimmed), in order: NodeResult.resolver and DNSCompareResolverView.resolver index it. A DoH server's query values and fragment read \*\*\* as in targets (v1.5) |
 | `retries` | 목록:  [TestRetry](#object-testretry) | The retries of this test, the oldest first; for a node that is in several, the last one counts. The figures and results of this test are always those of its first run. Not in the history (retry_count is); absent when there are none |
 | `retry_count` | integer | How many retries this test has; absent when there are none |

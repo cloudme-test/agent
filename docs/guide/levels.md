@@ -40,9 +40,15 @@ A phone moves between Wi-Fi and mobile data: every hour counts by the network th
 - The watch of a new node. Once it has passed, its hours are added.
 - On each day, more than 2 data center nodes of the same network (AS number) in the same country, and more than 2 nodes of the same subnet
   (IPv4 /24, IPv6 /48). The ones with the highest scores that day count.
+- A day of a node whose subnet (IPv4 /24, IPv6 /48) counted for another account in the 90 days before. Two accounts on one subnet: it stays with
+  the one that counted first. So nodes that you install again under another account begin to count there after 90 days.
+  Mobile networks are left out, because a carrier puts strangers behind the same addresses. A phone on Wi-Fi is on the network of that Wi-Fi.
 
 A node you removed still counts for the days it was online within the 30 days. How much a place lacks nodes and the IPv6 bonus matter for
 credits only, not for the score.
+
+The rule about other accounts is for the score only and does not change the credits a node earns. If you took over somebody else's node, or your server is in a data center where a stranger's
+node is on the same subnet, write to us through the [contact page](https://www.cloud.me/contact) and we will look at it.
 
 **Up and down**: the level is worked out once a day (UTC). As soon as your score is enough for a higher level, the next check gives it to you,
 several levels at once if the score allows. When your score is too low for your level, you get an email on the first day; after 7 days in a row

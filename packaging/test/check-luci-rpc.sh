@@ -55,7 +55,8 @@ esac
 EOF
 cat > "$t/bin/uci" <<'EOF'
 #!/bin/sh
-# uci -q batch: what it is given is noted in $CMT_T/uci.batch
+# uci -q batch: what it is given is noted in $CMT_T/uci.batch; the test types that are set are in $CMT_T/kinds
+if [ "$*" = "-q get cloudme-test.main.allowed_kinds" ]; then cat "$CMT_T/kinds" 2>/dev/null; exit; fi
 [ "$*" = "-q batch" ] || { echo "uci stub: unsupported call: $*" >&2; exit 2; }
 cat >> "$CMT_T/uci.batch"
 EOF
@@ -105,7 +106,7 @@ call() { # method [stdin]: the plugin's answer
   printf '%s' "${2:-}" | PATH="$t/bin:$PATH" CMT_T="$t" timeout 20 sh "${PLUGIN:-$t/plugin}" call "$1" 2>"$t/err"
 }
 is() { [ "$2" = "$3" ] || { bad "$1: got '$2', want '$3'"; sed 's/^/     stderr: /' "$t/err"; }; }
-reset() { rm -rf "${t:?}/tmp" "$t/uci.batch" "$t/ubus.log" "$t/ssd.log" "$t/ssd-swap.sh" "$t/init.log" "$t/services" "$t/ubus-fail"; mkdir -p "$RUN"; }
+reset() { rm -rf "${t:?}/tmp" "$t/uci.batch" "$t/ubus.log" "$t/ssd.log" "$t/ssd-swap.sh" "$t/init.log" "$t/services" "$t/ubus-fail" "$t/kinds"; mkdir -p "$RUN"; }
 # services [INSTANCE RUNNING]...: procd's answer to ubus call service list {"name":"cloudme-test"},
 # as the ubus command prints it (tabs, "key": value), with these instances of the service;
 # without arguments the service is there with no instance (start_service started none: the
@@ -239,6 +240,32 @@ done
 [ "$(cat "$t/root-only")" = secret ] || bad "the root-only file changed (without setsid)"
 PLUGIN=""
 
+# rpcd ends the plugin while it reads (here from a FIFO, which blocks): no process and nothing in
+# /tmp is left behind, with setsid and without.
+for how in plugin plugin-nosetsid; do
+  reset; printf '{"version":"v1"}' > "$ST"
+  printf 'rm -f %s && mkfifo %s\n' "$ST" "$ST" > "$t/ssd-swap.sh"
+  rm -rf "$t/tmpdir"; mkdir "$t/tmpdir"
+  before=$(ls -d /tmp/cloudme-test-read.* 2>/dev/null || true)
+  PATH="$t/bin:$PATH" CMT_T="$t" TMPDIR="$t/tmpdir" sh "$t/$how" call status </dev/null >/dev/null 2>&1 &
+  pid=$!
+  for _ in $(seq 50); do grep -las -- "if=$ST" /proc/[0-9]*/cmdline >/dev/null && [ -p "$ST" ] && break; sleep 0.1; done
+  grep -las -- "if=$ST" /proc/[0-9]*/cmdline >/dev/null || bad "$how: nobody reads: the test shows nothing"
+  kill -TERM "$pid"
+  rc=0; wait "$pid" || rc=$?
+  [ "$rc" = 1 ] || bad "$how ended with $rc when told to stop, want 1"
+  if grep -las -- "if=$ST" /proc/[0-9]*/cmdline >/dev/null; then bad "$how was told to stop: its reader is left"; fi
+  [ -z "$(ls -A "$t/tmpdir")" ] || bad "$how was told to stop: left in the temporary directory: $(ls -A "$t/tmpdir")"
+  [ "$(ls -d /tmp/cloudme-test-read.* 2>/dev/null || true)" = "$before" ] || bad "$how was told to stop: a directory of the reader is left"
+done
+# The reader is killed by its pid and the time it started: a pid alone may be another process by then.
+sed -n -e '/^started() {/,/^}/p' -e '/^kill_reader() {/,/^}/p' "$t/plugin" > "$t/kill.sh"
+sh -c '. "$1"; sleep 60 & reader=$!
+  since=1; kill_reader; kill -0 "$reader" || { echo "another process with that pid was killed"; exit 1; }
+  since=$(started "$reader"); [ -n "$since" ] || { echo "no start time"; exit 1; }
+  kill_reader || exit 1; wait "$reader" 2>/dev/null
+  [ -z "$(started "$reader")" ] || { echo "a start time for a process that is gone"; exit 1; }' sh "$t/kill.sh" || bad "the reader's kill"
+
 # set: the page's options, checked, as one uci batch, then the config.change event
 reset
 out="$(call set '{"values":{"enabled":"1","token":"tok-1_a.B~","max_concurrency":"8","traffic_day_mb":"1024","traffic_month_mb":"",
@@ -264,6 +291,18 @@ grep -q '^call service event .*"package":"cloudme-test"' "$t/ubus.log" || bad "n
 reset
 is "set one option" "$(call set '{"values":{"allowed_kinds":[]}}')" '{"ok":true}'
 is "an empty list" "$(cat "$t/uci.batch")" "$(printf '\ndelete cloudme-test.main.allowed_kinds\ncommit cloudme-test')"
+# a type the page does not know, set with uci, is not taken away by saving another choice; no choice is every type
+reset; echo "ping newer_kind tls" > "$t/kinds"
+is "save beside a type the page does not know" "$(call set '{"values":{"allowed_kinds":["tls","dns"]}}')" '{"ok":true}'
+is "the type the page does not know stays" "$(cat "$t/uci.batch")" "
+delete cloudme-test.main.allowed_kinds
+add_list cloudme-test.main.allowed_kinds='tls'
+add_list cloudme-test.main.allowed_kinds='dns'
+add_list cloudme-test.main.allowed_kinds='newer_kind'
+commit cloudme-test"
+reset; echo "ping newer_kind" > "$t/kinds"
+is "every type" "$(call set '{"values":{"allowed_kinds":""}}')" '{"ok":true}'
+is "no choice is every type" "$(cat "$t/uci.batch")" "$(printf '\ndelete cloudme-test.main.allowed_kinds\ncommit cloudme-test')"
 reset
 is "working hours with a tab after the comma" "$(call set '{"values":{"active_hours":"08:00-09:00,\t10:00-11:00"}}')" '{"ok":true}'
 reset

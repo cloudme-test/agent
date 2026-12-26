@@ -561,3 +561,21 @@ func TestCenterMemLimitIsClamped(t *testing.T) {
 		}
 	}
 }
+
+func TestYieldMemory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oom_score_adj")
+	for _, c := range []struct{ before, after string }{{"0\n", "500"}, {"-1000\n", "500"}, {"200\n", "500"}, {"500\n", "500\n"}, {"900\n", "900\n"}} {
+		if err := os.WriteFile(path, []byte(c.before), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := YieldMemory(path); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(path); string(b) != c.after {
+			t.Errorf("%q became %q, want %q", c.before, b, c.after)
+		}
+	}
+	if YieldMemory(filepath.Join(t.TempDir(), "none")) == nil {
+		t.Error("a system without the file: no error")
+	}
+}

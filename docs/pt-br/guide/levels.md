@@ -40,9 +40,15 @@ Um celular alterna entre Wi-Fi e dados móveis: cada hora conta conforme a rede 
 - O período de observação de um nó novo. Quando ele é aprovado, essas horas são somadas.
 - A cada dia, mais de 2 nós de data center da mesma rede (número de AS) no mesmo país e mais de 2 nós da mesma sub-rede (IPv4 /24, IPv6 /48).
   Contam os de maior pontuação naquele dia.
+- Os dias de um nó cuja sub-rede (IPv4 /24, IPv6 /48) contou para outra conta nos 90 dias anteriores. Se duas contas estão na mesma sub-rede, ela fica com
+  a que contou primeiro. Por isso, os nós que você reinstala com outra conta só começam a contar nela depois de 90 dias.
+  As redes móveis ficam fora desta regra, porque uma operadora coloca desconhecidos atrás dos mesmos endereços. Um celular no Wi-Fi está na rede desse Wi-Fi.
 
 Um nó que você removeu continua contando pelos dias em que ficou online dentro desses 30 dias. A falta de nós em um lugar e o bônus de IPv6 só influenciam os créditos,
 não a pontuação.
+
+A regra sobre outras contas só afeta a pontuação, não os créditos que um nó gera. Se você assumiu o nó de outra pessoa, ou se no seu data center há um nó de um desconhecido na
+mesma sub-rede, escreva para nós pela [página de contato](https://www.cloud.me/pt-br/contact) e vamos analisar.
 
 **Subir e descer**: o nível é calculado uma vez por dia (UTC). Assim que sua pontuação alcança a de um nível superior, você sobe na verificação seguinte, até vários níveis de uma vez.
 Se ela ficar abaixo da do seu nível, avisamos por e-mail no primeiro dia; após 7 dias seguidos, você desce um nível.

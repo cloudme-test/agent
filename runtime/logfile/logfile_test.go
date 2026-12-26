@@ -33,3 +33,48 @@ func TestRotation(t *testing.T) {
 		t.Fatalf("reopen size %d", cur2.Size())
 	}
 }
+
+// The file cannot be opened just when it is rotated (here because its directory is gone for a moment): the log goes on with
+// the first line that can be written, and the older part is not rotated away once more.
+func TestTheLogGoesOnAfterAFailedRotation(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	p := filepath.Join(dir, "agent.log")
+	w, err := Open(p, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := []byte(strings.Repeat("x", 39) + "\n")
+	for range 2 {
+		if _, err := w.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(dir, dir+".away"); err != nil {
+		t.Fatal(err)
+	}
+	// A long line asks for the rotation; the short ones after it would still have fitted into the old file.
+	short := []byte("short\n")
+	for _, l := range [][]byte{line, short, short} {
+		if _, err := w.Write(l); err == nil {
+			t.Fatal("a line was written to a file that cannot be opened")
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p+".1", []byte("older\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.Write(short); err != nil || n != len(short) {
+		t.Fatalf("after it can be opened again: %d, %v", n, err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != string(short) {
+		t.Fatalf("log %q", b)
+	}
+	if b, _ := os.ReadFile(p + ".1"); string(b) != "older\n" {
+		t.Fatalf("the older part is now %q", b)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

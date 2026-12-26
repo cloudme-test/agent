@@ -190,15 +190,18 @@ func TestClockFloorIgnoresImplausibleBuildTimes(t *testing.T) {
 // privilege. If it ever tried to adjust the clock, an unprivileged test
 // container would get EPERM.
 func TestKernelSyncedIsReadOnlyQuery(t *testing.T) {
-	synced, err := KernelSynced()
+	_, err := KernelSynced()
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		if err == nil {
+			t.Fatal("a system that is not asked must not pass for synced")
+		}
+		return
+	}
 	if errors.Is(err, syscall.EPERM) {
 		t.Fatalf("KernelSynced got EPERM: it must be a read-only query that needs no CAP_SYS_TIME (or the sandbox's seccomp blocks even read-only adjtimex): %v", err)
 	}
 	if err != nil {
 		t.Fatalf("KernelSynced: %v", err)
-	}
-	if runtime.GOOS != "linux" && !synced {
-		t.Fatal("without adjtimex KernelSynced must always report true")
 	}
 }
 

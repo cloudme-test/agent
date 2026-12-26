@@ -9,24 +9,15 @@ import (
 	"strings"
 )
 
-// ResolvConfPaths are read in order by SystemResolver. On OpenWrt the first
-// two hold the ISP's resolvers (the /etc/resolv.conf there points at the local
-// dnsmasq); on Asuswrt-Merlin /tmp/resolv.dnsmasq does. A file under /tmp is
-// believed only if root owns it and nobody else can write it (see
-// readResolvFile): on a server /tmp is world-writable, and the system
-// resolver is the one address the guard exempts.
-var ResolvConfPaths = []string{
-	"/tmp/resolv.conf.d/resolv.conf.auto",
-	"/tmp/resolv.conf.auto",
-	"/tmp/resolv.dnsmasq",
-	"/etc/resolv.conf",
-}
-
 // SystemResolver returns the first resolver of the first readable, trusted
 // file in ResolvConfPaths, on port 53. A file that cannot be read or trusted
-// is skipped.
+// is skipped. On macOS the system's DNS configuration comes before the files
+// (resolvconf_darwin.go). Nothing is kept: the next call sees a change.
 func SystemResolver() (netip.AddrPort, error) {
 	for _, p := range ResolvConfPaths {
+		if ap, known, err := configured(p); known {
+			return ap, err
+		}
 		b, err := readResolvFile(p)
 		if err != nil {
 			continue

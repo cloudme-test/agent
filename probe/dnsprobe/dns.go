@@ -171,7 +171,8 @@ func Query(ctx context.Context, env Env, p proto.DNSParams) (*proto.DNSResult, e
 // localAnswer reports whether answer r points into the node's own network: an
 // A or AAAA record (answer and additional section) or an SVCB/HTTPS address
 // hint with an address the guard refuses, or a CNAME, SRV, MX, NS, PTR or
-// SVCB/HTTPS target that is a local name (netguard.LocalName). It looks at the
+// SVCB/HTTPS target, or an SOA's primary server or mailbox, that is a local name
+// (netguard.LocalName). It looks at the
 // records Records reports and as many of the additional ones. An address when
 // the guard cannot read the node's networks makes the lookup fail on the node
 // (internal) instead, without the address: it cannot tell.
@@ -188,7 +189,7 @@ func localAnswer(g netguard.Checker, r *dns.Msg) (local, synthetic bool, err err
 	for _, rrs := range [][]dns.RR{r.Answer, r.Extra} {
 		for _, rr := range rrs[:min(len(rrs), MaxRecords)] {
 			var ips []net.IP
-			var target string
+			var target, mailbox string
 			switch v := rr.(type) {
 			case *dns.A:
 				ips = append(ips, v.A)
@@ -208,8 +209,10 @@ func localAnswer(g netguard.Checker, r *dns.Msg) (local, synthetic bool, err err
 				target = v.Ns
 			case *dns.PTR:
 				target = v.Ptr
+			case *dns.SOA:
+				target, mailbox = v.Ns, v.Mbox
 			}
-			if target != "" && netguard.LocalName(target) {
+			if netguard.LocalName(target) || netguard.LocalName(mailbox) {
 				return true, synthetic, nil
 			}
 			for _, ip := range ips {

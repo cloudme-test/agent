@@ -21,13 +21,32 @@ O software do nó é de código aberto: [github.com/cloudme-test/agent](https://
 | Linux, se você prefere apt ou dnf | [Pacote deb ou rpm](#packages) |
 | Máquina com Docker | [docker run](#docker) ou [Docker Compose](#compose) |
 | Máquina com Podman | [Com root](#podman) ou [sem root](#podman-rootless) |
+| Mac | [Um único comando](#macos) | <!-- macos: on -->
 | Roteador com OpenWrt ou ImmortalWrt | [Script de instalação](#openwrt) |
 | Roteador ASUS com Asuswrt-Merlin | [Script de instalação](#merlin) |
 | Celular Android com acesso root | [Módulo](#android) |
 
-Os scripts de instalação (Linux, OpenWrt, Merlin) removem o token da configuração assim que o nó se conecta pela primeira vez. Se o script
+Os scripts de instalação removem o token da configuração assim que o nó se conecta pela primeira vez. Se o script
 parar de esperar antes disso, ele informa onde o token continua armazenado e como removê-lo. Um token que você mesmo inseriu (pacotes, contêineres,
 página do LuCI) permanece até que você o remova: cada forma de instalação abaixo tem uma etapa para isso.
+
+### Se outras pessoas têm conta no dispositivo {#token-file}
+
+Enquanto um script de instalação é executado, todos os usuários do dispositivo podem ver a linha de comando dele, inclusive o token. Se só você
+pode fazer login, isso não importa. Caso contrário, coloque o token em um arquivo que só você possa ler: execute este comando, cole o token,
+pressione Enter e depois Ctrl+D.
+
+```sh
+(umask 077; cat > cloudme-token)
+```
+
+Nos comandos dos scripts de instalação abaixo, escreva `--token-file cloudme-token` no lugar de `--token YOUR_TOKEN` e exclua o arquivo
+no final. No Linux:
+
+```sh
+curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --token-file cloudme-token
+rm cloudme-token
+```
 
 ## Linux (systemd) {#linux}
 
@@ -427,6 +446,48 @@ podman volume rm cmt-data
 
 <!-- open-source: end -->
 
+<!-- macos: on -->
+## macOS {#macos}
+
+Para um Mac que fica sempre ligado, como um Mac mini, com macOS 13 ou posterior e chip da Apple ou processador Intel. O que o instalador faz, repouso, VPN e
+privacidade: [Nós macOS](./macos).
+
+### Instalar {#macos-install}
+
+Abra o Terminal, cole o comando e, quando for solicitado, digite a senha de um administrador deste Mac (nada aparece enquanto você digita):
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN
+```
+
+Só o instalador precisa de permissões de administrador. O nó é executado sem elas, com uma conta própria, e [se atualiza automaticamente](./upgrades) com
+pacotes assinados.
+
+### Verificar {#macos-check}
+
+O script avisa quando o nó se conecta. Depois, execute:
+
+```sh
+/Library/cloudme-test/bin/cloudme-test-agent status
+```
+
+`"connected": true` significa que o nó está online. O log: `/private/var/log/cloudme-test/agent.log`.
+
+### Remover o token {#macos-token}
+
+O script faz isso. Se ele parou de esperar antes de o nó se conectar, execute o comando de instalação mais uma vez, sem `--token YOUR_TOKEN`,
+quando o nó estiver online.
+
+### Desinstalar {#macos-uninstall}
+
+Todos os arquivos são excluídos, inclusive a identidade do nó, além do serviço e da conta dele. Execute no Terminal, no próprio Mac. Como uma conta é
+excluída, o macOS pergunta se o Terminal pode administrar o computador: clique em "Permitir".
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
+```
+<!-- macos: end -->
+
 ## OpenWrt {#openwrt}
 
 ### Instalar {#openwrt-install}
@@ -457,6 +518,7 @@ O script faz isso. Se ele parou de esperar antes de o nó se conectar, ou se voc
 ```sh
 uci delete cloudme-test.main.token
 uci commit cloudme-test
+/etc/init.d/cloudme-test reload
 ```
 
 ### Desinstalar {#openwrt-uninstall}

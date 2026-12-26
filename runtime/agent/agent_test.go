@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -154,7 +155,9 @@ func (h *harness) wait(d time.Duration) error {
 	case err := <-h.done:
 		return err
 	case <-time.After(d):
-		h.t.Fatal("agent.Run did not return")
+		// What it waits for: a lock, a flush of the disk (WriteStatus and Save do one each), a peer that says nothing.
+		b := make([]byte, 1<<20)
+		h.t.Fatalf("agent.Run did not return within %v; the goroutines:\n%s", d, b[:runtime.Stack(b, true)])
 		return nil
 	}
 }

@@ -85,6 +85,7 @@
         "create-monitor",
         "get-monitor",
         "update-monitor",
+        "switch-monitor",
         "delete-monitor",
         "list-monitor-runs",
         "get-monitor-stats",
@@ -321,13 +322,22 @@
       "pt-BR": "Obter um monitor"
     },
     "update-monitor": {
-      "en": "Replace, pause or resume a monitor",
-      "zh": "修改、暂停或恢复监控",
-      "ja": "監視を変更、一時停止、再開する",
-      "ko": "모니터 변경, 일시 중지 또는 재개",
-      "es": "Cambiar, pausar o reanudar un monitor",
-      "ru": "Изменить, приостановить или возобновить монитор",
-      "pt-BR": "Alterar, pausar ou retomar um monitor"
+      "en": "Change a monitor",
+      "zh": "修改监控",
+      "ja": "監視を変更する",
+      "ko": "모니터 변경",
+      "es": "Cambiar un monitor",
+      "ru": "Изменить монитор",
+      "pt-BR": "Alterar um monitor"
+    },
+    "switch-monitor": {
+      "en": "Pause or resume a monitor",
+      "zh": "暂停或恢复监控",
+      "ja": "監視を一時停止、再開する",
+      "ko": "모니터 일시 중지 또는 재개",
+      "es": "Pausar o reanudar un monitor",
+      "ru": "Приостановить или возобновить монитор",
+      "pt-BR": "Pausar ou retomar um monitor"
     },
     "delete-monitor": {
       "en": "Delete a monitor",

@@ -359,6 +359,21 @@ android-check:
 	test "$$(cat android/META-INF/com/google/android/updater-script)" = '#MAGISK'
 	echo "android-check: OK"
 
+# The macOS installer (published as /dl/macos/install.sh): static checks and the copies of the
+# LaunchDaemon and the default settings inside it. host-macos runs it against the fake center in a
+# container with stand-ins for the commands of macOS (test/fake-macos); test/vm-macos.sh is the test
+# on a real macOS, by hand.
+.PHONY: macos-check
+macos-check:
+	for f in macos/install.sh; do sh -n $$f || exit 1; done
+	for f in test/fake-macos test/in-macos.sh test/host-macos.sh test/vm-macos.sh; do bash -n $$f || exit 1; done
+	shellcheck -s sh macos/install.sh
+	shellcheck test/fake-macos test/in-macos.sh test/host-macos.sh test/vm-macos.sh
+	test "$$(tail -n 1 macos/install.sh)" = '{ main "$$@"; }'
+	test "$$(grep -c 'main "\$$@"' macos/install.sh)" = 1
+	./test/check-embedded.sh
+	echo "macos-check: OK"
+
 .PHONY: merlin-check
 merlin-check:
 	for f in merlin/install.sh merlin/cloudme-test.sh test/fake-nvram test/in-merlin.sh; do sh -n $$f || exit 1; done

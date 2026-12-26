@@ -61,6 +61,21 @@ func androidNetType(m *androidnet.Monitor) func() string {
 	}
 }
 
+// androidNetID names the network the phone is on, for caps.Watch: another network
+// may do other things. "" while it has none or Android's answer cannot be read. nil
+// off the android platform.
+func androidNetID(m *androidnet.Monitor) func() string {
+	if m == nil {
+		return nil
+	}
+	return func() string {
+		if n, ok := m.Current(); ok {
+			return n.Transport + " " + n.Interface
+		}
+		return ""
+	}
+}
+
 // androidAwake is what keeps a phone's node online while the phone sleeps
 // (package awake). nil, and the node goes offline then: off the android
 // platform; when the owner does not want it (the module sets

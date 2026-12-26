@@ -43,13 +43,48 @@ read_as_agent() {
 	setsid start-stop-daemon -S -c "$AGENT_USER" -p "$work/none.pid" -x /bin/dd -- \
 		if="$1" bs="$2" count=1 < /dev/null > "$3" 2> /dev/null 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
 	reader=$!
-	(sleep 3 && kill -9 "$reader") > /dev/null 2>&1 &
+	since=$(started "$reader")
+	(sleep 3 && kill_reader) > /dev/null 2>&1 &
 	watch=$!
 	rc=0
 	wait "$reader" || rc=$?
 	kill "$watch" 2> /dev/null
+	reader=""
+	watch=""
 	return "$rc"
 }
+
+# started PID prints when process PID started, in the kernel's ticks, and nothing when there is
+# none. Together with the pid that names a process; the pid alone is some other process's once
+# this one is gone and the numbers have come round, and it is root who kills here.
+started() {
+	stat=$(cat "/proc/$1/stat" 2> /dev/null) || return 0
+	# shellcheck disable=SC2086 # the fields after the command name: state, ppid, ..., the 20th the start
+	set -- ${stat##*) }
+	echo "${20:-}"
+}
+
+# kill_reader ends the reader of read_as_agent, if it is still that process.
+kill_reader() {
+	[ -n "$reader" ] && [ -n "$since" ] && [ "$(started "$reader")" = "$since" ] && kill -9 "$reader"
+}
+
+# cleanup leaves nothing behind in /tmp, which is RAM, and no process, also when rpcd ends the
+# plugin: it is called every few seconds while the page is open.
+reader="" since="" watch="" work="" rd="" rd_pid=""
+# shellcheck disable=SC2317,SC2329 # the traps below call it
+cleanup() {
+	[ -z "$watch" ] || kill "$watch" 2> /dev/null
+	kill_reader 2> /dev/null
+	if [ -n "$rd" ]; then
+		kill_detached
+		rm -f "$rd/out" "$rd/dd.pid"
+		rmdir "$rd" 2> /dev/null
+	fi
+	[ -z "$work" ] || rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 # read_detached FILE MAX OUT: what read_as_agent does, on a BusyBox without setsid (OpenWrt
 # 23.05 and older). start-stop-daemon -b gives dd a session of its own instead: it calls
@@ -95,6 +130,18 @@ read_detached() {
 	rmdir "$rd" 2>/dev/null || true
 	rd=""
 	return "$rd_rc"
+}
+
+# kill_detached ends the dd of read_detached when a signal came while it ran, under the same
+# condition: that pid is still a process of the agent's user. (read_detached is the same text here,
+# in fetch.sh and in the installer: make openwrt-installer-check.)
+# shellcheck disable=SC2317,SC2329 # cleanup calls it, from the traps
+kill_detached() {
+	[ -n "$rd_pid" ] || return 0
+	rd_uid=$(id -u "$AGENT_USER" 2>/dev/null) || rd_uid=""
+	case "$rd_uid" in "" | *[!0-9]*) rd_uid=x ;; esac
+	grep -q "^Uid:[[:space:]]*${rd_uid}[[:space:]]" "/proc/$rd_pid/status" 2>/dev/null || return 0
+	kill -9 "$rd_pid" 2>/dev/null || true
 }
 
 # empty_regular PATH: PATH itself is a regular file of 0 bytes. One lstat (ls -ldn), nothing
@@ -161,6 +208,7 @@ read_status() {
 			json_add_boolean unusable 1
 		fi
 		rm -rf "$work"
+		work=""
 	fi
 	json_dump
 }
@@ -213,9 +261,25 @@ check() {
 		;;
 	active_hours) hours_ok "$2"; return ;;
 	log_level) case "$2" in info | debug | warn | error) return 0 ;; esac ;;
-	allowed_kinds) case "$2" in http | ping | tcping | dns | trace | mtr | ping_stream | tcping_stream | pollution_probe | doh | dot) return 0 ;; esac ;;
+	allowed_kinds) known_kind "$2"; return ;;
 	esac
 	return 1
+}
+
+# known_kind KIND: the page offers KIND.
+known_kind() {
+	case "$1" in http | ping | tcping | dns | trace | mtr | ping_stream | tcping_stream | pollution_probe | doh | dot | tls) return 0 ;; esac
+	return 1
+}
+
+# other_kinds prints the test types that are set and that the page does not know: the agent
+# updates itself, this page only with its package, and an owner can set a newer type with uci.
+other_kinds() {
+	for ok in $(uci -q get "$CONFIG.main.allowed_kinds" 2> /dev/null); do
+		known_kind "$ok" && continue
+		case "$ok" in *[!a-z_]*) continue ;; esac
+		echo "$ok"
+	done
 }
 
 answer_error() {
@@ -246,6 +310,12 @@ set_values() {
 delete $CONFIG.main.$o"
 			for v in $vals; do
 				check "$o" "$v" || answer_error "allowed_kinds: unknown test type"
+				cmds="$cmds
+add_list $CONFIG.main.$o='$v'"
+			done
+			# The page can not show a type it does not know, so its list says nothing of it. An
+			# empty list is every type.
+			[ -z "$vals" ] || for v in $(other_kinds); do
 				cmds="$cmds
 add_list $CONFIG.main.$o='$v'"
 			done

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one-file installers (/dl/install.sh, /dl/merlin/install.sh) embed files
+# The one-file installers (/dl/install.sh, /dl/merlin/install.sh, /dl/macos/install.sh) embed files
 # that also ship separately. Check that every embedded copy is byte-identical
 # to its original.
 # Usage: check-embedded.sh   (cwd = agent/packaging)
@@ -18,5 +18,7 @@ check() { # file marker original
 check install.sh CMT_UNIT linux/cloudme-test.service
 check install.sh CMT_CONF linux/agent.conf
 check merlin/install.sh CMT_SVC merlin/cloudme-test.sh
+check macos/install.sh CMT_PLIST macos/me.cloud.test-agent.plist
+check macos/install.sh CMT_CONF macos/agent.conf
 [ "$fail" = 0 ] && echo "check-embedded: OK"
 exit "$fail"

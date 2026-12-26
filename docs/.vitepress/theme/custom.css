@@ -59,6 +59,8 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
 .VPLocalNav .VPLocalNavOutlineDropdown button { line-height: 16px; padding-top: 4px; padding-bottom: 4px; }
 @media (min-width: 960px) { .VPLocalNav .VPLocalNavOutlineDropdown button { line-height: 20px; padding-top: 2px; padding-bottom: 2px; } }
 .vp-doc table th { font-weight: 500; }
+/* Lines between the rows only, as the site's tables. */
+.vp-doc :is(th, td) { border-inline: 0; }
 /* The home page's cards and the hero's buttons on the scale: a card's text is a paragraph, 14/22 at 400 (long text; VitePress's 14/24
    at 500); the hero's buttons are controls (next rule): 40 high (28, 36 and 40), corners of 8 px (VitePress's are pills of 20), 12 px of padding on the sides (VitePress's
    20), the text 14/20 at 500. */
@@ -108,12 +110,13 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
    (272 in 272), and ru (308) and pt-BR (285) scroll in their box as they did. From 768 px the column does not wrap, so every name is on one line (the box, 688 px at 768, holds the widest name,
    ru's 369 px, and the descriptions); Chromium breaks at a <wbr> in a nowrap cell too, so the Japanese labels' <wbr> (jaMarkCell) are switched off there. docs-audit.spec.ts, "tools table at". */
 .vp-doc h1 + table :is(th, td):first-child { word-break: keep-all; }
-/* In Chinese the browser breaks a name after a comma too (加密 DNS（DoH、 / DoT）): the column keeps the room of that bracket on a phone. */
+/* In Chinese the browser breaks a name after a comma too: on a phone the column keeps room for two of the three in 加密 DNS（DoH、DoT、 / DoQ）. With room for all three
+   (about 170 of 272 px) the descriptions would have six characters a line. */
 @media (max-width: 767px) { .vp-doc:lang(zh) h1 + table :is(th, td):first-child { min-width: 144px; } }
-/* With the Korean descriptions kept whole at word boundaries, the two columns need 277 px in the 272 px box at 320.
+/* With the Korean descriptions kept whole at word boundaries, the two columns need 277 px in the 272 px box at 320, the Spanish ones 274.
    Use 12 px of inline padding instead of VitePress's 16 on phones so the words fit without scrolling. */
 @media (max-width: 767px) {
-  .vp-doc:lang(ko) h1 + table :is(th, td) { padding-inline: 12px; }
+  .vp-doc:is(:lang(ko), :lang(es)) h1 + table :is(th, td) { padding-inline: 12px; }
 }
 @media (min-width: 768px) {
   .vp-doc h1 + table :is(th, td):first-child { white-space: nowrap; }
@@ -194,6 +197,8 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
 /* Between words only, with the strict rules for small kana and the like at a line's start (the title broke as "ドキ / ュメント"). As in the
    footer: Korean, which spaces its words, and Japanese kept whole (keep-all), Japanese but where config.mts puts <wbr> into the title
    (siteTitle, jaPhrases), so that every engine breaks it alike (word-break: auto-phrase is Chromium's only). */
+/* The line under the title, over the sidebar, is level with the header's, which lies below its 64 px: it was 1 px higher. */
+@media (min-width: 960px) { .VPNavBar .VPNavBarTitle .title { height: calc(var(--vp-nav-height) + 1px); } }
 .VPNavBarTitle .title span { white-space: normal; line-height: 24px; line-break: strict; }
 .VPNavBarTitle .title span:lang(ja), .VPNavBarTitle .title span:lang(ko) { word-break: keep-all; }
 /* The sidebar's labels and the pager's titles (the same labels, VitePress sets both with v-html): as the title and the footer, in
@@ -221,6 +226,25 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
 }
 @media (min-width: 960px) and (max-width: 1279px) { .VPNavBar .VPNavBarSearch { padding-left: 8px; } }
 
+/* guide/limits: the page is its table of plans, ten columns: it has the page's whole width (no contents list: aside is off there), its numbers stand on one line, and
+   where it is still wider than the page the edge that hides columns says so (a shade that goes once the table is scrolled to its end). */
+.cmt-wide .VPDoc:not(.has-sidebar) .content, .cmt-wide .VPDoc .content-container { max-width: 1104px; }
+.cmt-wide .VPDoc .container { max-width: none; }
+.cmt-wide .VPDoc .container > .content { max-width: 1168px; }
+.cmt-wide .vp-doc table { background: linear-gradient(to left, var(--vp-c-bg) 40%, transparent) right / 48px 100% no-repeat local, linear-gradient(to left, var(--vp-c-divider), transparent) right / 24px 100% no-repeat scroll; }
+.cmt-wide .vp-doc table :is(tr, tr:nth-child(2n)) { background-color: transparent; }
+.cmt-wide .vp-doc table :is(th, td) { padding: 8px; }
+/* Three Chinese characters: a heading over short figures stood one character a line. */
+.cmt-wide .vp-doc table th { min-width: 64px; }
+.cmt-wide .vp-doc table td:not(:first-child) { white-space: nowrap; }
+.cmt-wide .vp-doc table td:is(:first-child, :last-child) { min-width: 120px; white-space: normal; }
+/* A plan's name of several words on two lines; a Chinese one is short. */
+.cmt-wide .vp-doc table td:first-child:not(:lang(zh)) { min-width: 168px; }
+
+/* faq: the questions are headings, so that each has an address and stands in the contents list; the page stays one list of short answers. */
+.cmt-faq .vp-doc h2 { margin: 24px 0 0; padding-top: 0; border-top: 0; font-size: 16px; line-height: 24px; letter-spacing: 0; }
+.cmt-faq .vp-doc h2 + p { margin-top: 4px; }
+
 /* The API reference (scripts/gen-api.mjs): its cells start at the top, a request stays on one line, and the text of a field keeps enough room on a phone, where
    the table scrolls sideways in its box, that a row is no column of single words. */
 .cmt-reference .vp-doc td { vertical-align: top; }
@@ -232,3 +256,10 @@ a.VPSkipLink.visually-hidden { line-height: 16px; padding-top: 12px; padding-bot
    the table is as wide as it must be and scrolls in its own box, as VitePress has it. */
 .vp-doc h2#levels + table td:is(:first-child, :nth-child(3)), .vp-doc h2#medals + table td:first-child { white-space: nowrap; }
 @media (max-width: 767px) { .vp-doc h2#levels + table td:is(:nth-child(2), :nth-child(4)), .vp-doc h2#medals + table td:nth-child(n + 2) { min-width: 152px; } }
+
+/* On paper: the page alone. The light colours come from theme-choice.ts; they must be there at once, not fade in. */
+@media print {
+  *, ::before, ::after { transition: none !important; }
+  .VPSkipLink, .VPNav, .VPLocalNav, .VPSidebar, .VPDoc .aside, .VPDocFooter, .cmt-foot, .vp-doc .header-anchor, .vp-doc div[class*="language-"] > button.copy { display: none !important; }
+  .VPContent, .VPDoc, .VPDoc .content { padding: 0 !important; margin: 0 !important; }
+}

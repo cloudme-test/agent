@@ -99,7 +99,11 @@ func TestHTTPPhases(t *testing.T) {
 		t.Run(d.String(), func(t *testing.T) {
 			rtt := rttMs(d)
 			ca := testcert.NewCA(t)
-			body := strings.Repeat("x", 64<<10)
+			// The part after the pause has to fit into the ten packets a new TCP
+			// connection may send unanswered, or the download takes a round trip
+			// more, and rightly so. crypto/tls starts a connection with small
+			// records, a packet each on lo: 64 KiB took eleven.
+			body := strings.Repeat("x", 16<<10)
 			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				fmt.Fprint(w, body[:1024])
 				w.(http.Flusher).Flush()

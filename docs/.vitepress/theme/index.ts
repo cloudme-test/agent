@@ -1,6 +1,6 @@
 // The default theme with the site's look: the site's colours and fonts (brand.gen.css, generated
 // from its design tokens), Japanese spacing and the type scale (custom.css), the site's footer under every page (the layout-bottom
-// slot), the site's three-way switch of the theme (theme-choice.ts), a heading that keeps its place (hold-heading.ts), and VitePress's hard-coded English accessible names in the page's language.
+// slot), the site's three-way switch of the theme (theme-choice.ts), a chosen language kept as the site keeps it (language-choice.ts), a heading that keeps its place (hold-heading.ts), and VitePress's hard-coded English accessible names in the page's language.
 // Stylesheets, components and code bundled into the theme: no inline script here (the start script for the theme is config.mts transformHead's).
 import { defineComponent, h, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useData, useRoute, withBase, type Theme } from 'vitepress'
@@ -8,6 +8,7 @@ import DefaultTheme from 'vitepress/theme'
 import type { DocsThemeConfig } from '../config.mts'
 import SiteFooter from './SiteFooter.vue'
 import { holdHeading } from './hold-heading.ts'
+import { keepLanguage } from './language-choice.ts'
 import { followTheme } from './theme-choice.ts'
 import './brand.gen.css'
 import './custom.css'
@@ -50,7 +51,7 @@ const Layout = defineComponent({
   setup() {
     useNavNames()
     let stop: (() => void)[] = []
-    onMounted(() => { stop = [followTheme(), holdHeading()] })
+    onMounted(() => { stop = [followTheme(), keepLanguage(), holdHeading()] })
     onBeforeUnmount(() => stop.forEach((f) => f()))
     return () => h(DefaultTheme.Layout, null, { 'layout-bottom': () => h(SiteFooter) })
   },

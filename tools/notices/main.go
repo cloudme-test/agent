@@ -736,28 +736,46 @@ func sortedFiles(m map[string]licenseFile) []licenseFile {
 	return out
 }
 
-// linkedInto says which builds link a module: every build, the server builds,
-// the router builds, or the list.
+// flavorNames are the flavors as the notices write them.
+var flavorNames = map[string]string{"server": "server", "router": "router", "macos": "macOS"}
+
+// linkedInto says which builds link a module: every build, every build of one
+// or more flavors, or, when only some builds of a flavor do, the list.
 func linkedInto(all []string, in map[string]bool) string {
-	var server, router, got []string
+	var flavors, whole, got []string
+	missing := map[string]bool{} // flavors with a build that does not link it
 	for _, b := range all {
-		isServer := strings.HasPrefix(b, "server-")
-		if isServer {
-			server = append(server, b)
-		} else {
-			router = append(router, b)
+		f, _, _ := strings.Cut(b, "-")
+		if !slices.Contains(flavors, f) {
+			flavors = append(flavors, f)
 		}
 		if in[b] {
 			got = append(got, b)
+		} else {
+			missing[f] = true
+		}
+	}
+	n := 0 // the builds of the flavors that link it throughout
+	for _, f := range flavors {
+		if missing[f] {
+			continue
+		}
+		name, ok := flavorNames[f]
+		if !ok {
+			name = f
+		}
+		whole = append(whole, name)
+		for _, b := range all {
+			if strings.HasPrefix(b, f+"-") {
+				n++
+			}
 		}
 	}
 	switch {
 	case len(got) == len(all):
 		return "every binary"
-	case slices.Equal(got, server):
-		return "server builds only"
-	case slices.Equal(got, router):
-		return "router builds only"
+	case len(got) == n:
+		return strings.Join(whole, " and ") + " builds only"
 	}
 	return strings.Join(got, ", ")
 }

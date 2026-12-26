@@ -21,6 +21,10 @@ ni iniciar la nueva. En «Mis nodos», dentro de Mi cuenta, la actualización fi
 - En **Podman**, lo mismo que en Docker. Con Podman sin root, «el usuario con el que se ejecuta el nodo en el contenedor» de un directorio del host es
   el uid 377 dentro del espacio de nombres de tu usuario: asígnale el directorio con `podman unshare chown 377:377 <directory>`.
 <!-- open-source: end -->
+<!-- macos: on -->
+- En **macOS**, el directorio de actualización es `/private/var/db/cloudme-test/bin` y pertenece a la cuenta propia del nodo, sin que tengas que
+  intervenir. No cambies el propietario ni los permisos de `/private/var/db/cloudme-test`.
+<!-- macos: end -->
 - En **OpenWrt**, el script de inicio crea `/tmp/cloudme-test` y asigna su propiedad al usuario `cloudme-test` sin que tengas que intervenir.
 - En **Android**, el directorio de actualización es `/data/adb/cloudme-test/bin` y el nodo se ejecuta como root. Por la configuración
   predeterminada del sistema, `/data` pertenece al usuario `system` (uid 1000) y tiene permiso de escritura para su grupo (0771). El nodo
@@ -37,3 +41,6 @@ actualización del paquete con apt / dnf sustituye `/usr/bin/cloudme-test-agent`
 
 Si una versión presenta un problema, solo podemos revertir la actualización en los nodos que la instalaron hace menos de 7 días. Para los
 demás, publicamos una nueva versión corregida que los nodos instalan como de costumbre.
+
+Un router OpenWrt que descarga el programa en memoria en cada arranque vuelve a descargar la versión anterior. La conserva también después
+de reiniciarse, hasta que publiquemos una versión corregida o pasen esos 7 días.

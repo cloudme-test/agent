@@ -21,24 +21,6 @@ import (
 	"go.cloud.me/test-agent/probe/rxstamp"
 )
 
-// echoStamped sends one echo through d and returns the packet and its send time.
-func echoStamped(t *testing.T, d *Demux, seq int, timeout time.Duration) (Packet, time.Time, bool) {
-	t.Helper()
-	k := d.EchoKey(seq)
-	ch := d.Register(k)
-	defer d.Unregister(k)
-	sent, err := d.SendEcho(seq, 0, make([]byte, 56))
-	if err != nil {
-		t.Fatalf("send: %v", err)
-	}
-	select {
-	case p := <-ch:
-		return p, sent, true
-	case <-time.After(timeout):
-		return Packet{}, sent, false
-	}
-}
-
 // TestEchoKernelStamps: on raw and ping sockets, IPv4 and IPv6, with either
 // layout of the stamp, an echo reply carries the kernel's receive time, which
 // lies between the send and the read. The holder keeps stamping on (as ping

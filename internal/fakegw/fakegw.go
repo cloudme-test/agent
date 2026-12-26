@@ -113,6 +113,7 @@ type Center struct {
 	used        map[string]bool
 	files       map[string][]byte
 	downloads   map[string]int
+	held        chan struct{} // while set, downloads wait for it (HoldDownloads)
 	upgrade     *proto.Upgrade
 	minVersion  string
 	push        *proto.Upgrade
@@ -398,6 +399,21 @@ func (c *Center) PutFile(name string, data []byte) {
 	c.files[name] = data
 }
 
+// HoldDownloads lets every request below /dl/ wait for its answer until release
+// is called.
+func (c *Center) HoldDownloads() (release func()) {
+	held := make(chan struct{})
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.held = held
+	return sync.OnceFunc(func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.held = nil
+		close(held)
+	})
+}
+
 // Downloads returns how often /dl/<name> was requested.
 func (c *Center) Downloads(name string) int {
 	c.mu.Lock()
@@ -573,7 +589,15 @@ func (c *Center) download(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	data, ok := c.files[name]
 	c.downloads[name]++
+	held := c.held
 	c.mu.Unlock()
+	if held != nil {
+		select {
+		case <-held:
+		case <-r.Context().Done():
+			return
+		}
+	}
 	switch {
 	case ok:
 		_, _ = w.Write(data)

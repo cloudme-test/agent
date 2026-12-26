@@ -2,7 +2,7 @@
 
 ## Qué pruebas ejecuta el nodo {#what-runs}
 
-El nodo ejecuta pruebas de velocidad web, Ping, TCPing, DNS, DNS cifrado (DoH, DoT), comprobación TLS, traceroute, MTR y otras similares
+El nodo ejecuta pruebas de velocidad web, Ping, TCPing, DNS, DNS cifrado (DoH, DoT, DoQ), comprobación TLS, traceroute, MTR y otras similares
 sobre los destinos que eligen los usuarios. En Mi cuenta puedes limitar el tráfico del nodo, su horario de funcionamiento y los tipos de prueba. **Para obtener créditos
 y que tu nodo se apruebe automáticamente, permite las pruebas de HTTP, DNS y TCPing**. Si un nodo bloquea alguno de esos tipos de prueba, no obtiene créditos y solo
 puede aprobarse manualmente.
@@ -14,12 +14,18 @@ Los tipos de prueba se agrupan en tres categorías.
   queda desactivado hasta que lo marques. Marcar todos los tipos equivale a no aplicar restricciones.
 - Los tipos **de activación opcional** son más exigentes (te generan más tráfico o te suponen un costo mayor) y solo se ejecutan en un nodo de la comunidad si quien lo aloja los marca.
   Por ahora no hay ninguno.
+<!-- api-check: off -->
 - Los tipos **reservados para nodos oficiales** nunca se ejecutan en nodos de la comunidad. Por ahora no hay ninguno. Las tareas que, por sus
   parámetros, deben ejecutarse en nuestros propios nodos, como las solicitudes que incluyen credenciales, se asignan a esos nodos caso por caso.
+<!-- api-check: end -->
+<!-- api-check: on -->
+- Los tipos **reservados para nodos oficiales** nunca se ejecutan en nodos de la comunidad. Por ahora solo lo es la [comprobación de API](../guide/api-check). Las demás tareas que, por sus
+  parámetros, deben ejecutarse en nuestros propios nodos, como las solicitudes que incluyen credenciales, se asignan a esos nodos caso por caso.
+<!-- api-check: end -->
 
-El DNS cifrado (DoH y DoT) es un tipo de prueba predeterminado. A partir de la versión 1.2.0 del agente, tu nodo ejecuta estas pruebas si no has restringido los tipos de prueba.
-Para desactivarlas, desmarca DoH y DoT en «Mis nodos», dentro de Mi cuenta (o, en la configuración local del nodo, indica los
-tipos de prueba que permites en `CMT_ALLOWED_KINDS`, sin incluir `doh` ni `dot`). Este tipo de prueba no es un requisito para obtener créditos ni para
+El DNS cifrado (DoH, DoT y DoQ) es un tipo de prueba predeterminado. A partir de la versión 1.2.0 del agente (DoQ, desde la 1.3.0 y solo en servidores), tu nodo ejecuta estas pruebas si no has restringido los tipos de prueba.
+Para desactivarlas, desmarca DoH, DoT y DoQ en «Mis nodos», dentro de Mi cuenta (o, en la configuración local del nodo, indica los
+tipos de prueba que permites en `CMT_ALLOWED_KINDS`, sin incluir `doh`, `dot` ni `doq`). Este tipo de prueba no es un requisito para obtener créditos ni para
 la aprobación automática.
 
 La comprobación TLS también es un tipo de prueba predeterminado. A partir de la versión 1.3.0 del agente, tu nodo la ejecuta si no has restringido los tipos de prueba (para desactivarla, desmárcala
@@ -47,10 +53,11 @@ variante STARTTLS, que se comunica con servidores de correo, solo se ejecuta en 
 - Durante el período de observación (actualmente, de al menos 1 hora), un nodo que haya entrado en servicio automáticamente ejecuta tareas reales y obtiene créditos con estas condiciones.
   - Recibe más tareas de verificación que los demás nodos.
   - Los créditos que obtiene durante el período de observación quedan retenidos y se abonan cuando este termina. Para que termine, debe haber transcurrido ese tiempo y haberse comprobado un número suficiente
-    de tareas de verificación (actualmente, 30), lo que suele llevar varias horas en total. Si nuestro sistema de verificación deja de estar disponible temporalmente, los créditos siguen retenidos hasta que vuelva a estar
+    de tareas de verificación (actualmente, 30), lo que suele llevar unas 8 horas en total. Si nuestro sistema de verificación deja de estar disponible temporalmente, los créditos siguen retenidos hasta que vuelva a estar
     disponible y haya verificado el nodo. Hasta entonces, el nodo no se selecciona para pruebas que especifiquen una provincia, un ISP o un
     nodo concreto.
-  - Solo ejecuta tareas de HTTP, DNS, TCPing y Ping, y no se utiliza para verificar otros nodos.
+  - Solo ejecuta tareas de HTTP, DNS, TCPing y Ping, y no se utiliza para verificar otros nodos. Las pruebas de HTTP, DNS y TCPing deben
+    seguir permitidas hasta que termine el período, porque la verificación las utiliza; puedes pausar el nodo en cualquier momento.
 - Si durante el período de observación se detectan resultados falsificados, el nodo queda suspendido y pierde los créditos retenidos (se devuelven si la apelación se resuelve
   a tu favor). Si se detecta una ubicación físicamente imposible (algo que también puede deberse a un error en una base de datos de geolocalización de direcciones IP),
   el nodo queda suspendido y sus créditos siguen retenidos hasta que se resuelva una apelación o un administrador tome una decisión.
@@ -93,9 +100,10 @@ mediciones de redes móviles. A estos nodos se les aplican además las siguiente
   compartir una dirección en ninguna red. Los créditos se siguen repartiendo por bloque IPv4 /24, como para
   el resto de los nodos.
 - Si el teléfono usa una red de centro de datos (un ASN de esa categoría), el sistema da automáticamente por
-  fallido el período de prueba (`platform_mismatch`). Los nodos de la comunidad no pueden ejecutarse en
+  fallido el período de prueba (`platform_mismatch`). Si pasa a una red así después de entrar en servicio,
+  también a través de una VPN, el nodo pasa a revisión. Los nodos de la comunidad no pueden ejecutarse en
   Android para x86_64 (amd64), que se usa en emuladores.
-- Después de entrar en servicio, un nodo de teléfono solo pasa a revisión por un traslado si la nueva
+- Aparte de ese caso, después de entrar en servicio, un nodo de teléfono solo pasa a revisión por un traslado si la nueva
   dirección IP corresponde a otra ubicación según las reglas de tarificación (otra provincia en China
   continental o, en los demás lugares, otra división administrativa de primer nivel u otra ciudad, según
   cómo se tarifiquen allí los nodos) o a otro país. Si solo cambia de operador, de red (ASN) o de ciudad
@@ -127,8 +135,27 @@ Al alojar un nodo, aceptas los términos del servicio del sitio web, que estable
 Las tareas completadas generan créditos para pruebas, que puedes usar cuando agotes tu cuota. Los colaboradores que cumplan los requisitos obtienen el plan «Colaborador de
 nodos» (consulta las [reglas de uso](../guide/limits)). Los créditos se registran cada hora como pendientes y se abonan automáticamente
 al cabo de 48 horas si se supera la verificación durante ese plazo (los créditos que un nodo nuevo gana durante su período de observación se abonan cuando este
-termina). Caducan 180 días después del abono, empezando por los más antiguos. En Mi cuenta se muestran las
-tasas de recompensa vigentes. Las pruebas que inicies tú y aquellas en las que se elija tu propio nodo por su nombre no generan créditos.
+termina). Caducan 180 días después del abono, empezando por los más antiguos. El cálculo y los valores
+actuales están en [Cómo se calculan](#rates). Las pruebas que inicies tú y aquellas en las que se elija tu propio nodo por su nombre no generan créditos.
+
+### Cómo se calculan {#rates}
+
+- Por cada tarea completada: puntos × escasez × factor del tipo de nodo × fiabilidad ÷ 100.
+- Por cada hora en línea, además, una cantidad base: cantidad base × escasez × factor del tipo de nodo.
+
+| Concepto | Valor actual |
+|---|---|
+| Puntos | lo que la prueba cuesta por nodo a quien la inicia (consulta las [reglas de uso](../guide/limits)) |
+| Escasez | de 0,5 a 5; se calcula cada hora según la oferta y la demanda y es mayor donde faltan nodos. Los valores de cada lugar están en el [mapa de nodos](https://www.cloud.me/es/nodes#gaps) |
+| Centro de datos | 1 |
+| Banda ancha residencial | 1,5 |
+| Red móvil | 2 |
+| Un nodo con IPv6 | suma 0,1 al factor de su tipo |
+| Cantidad base por hora en línea | 0,5 |
+| Horas con una fiabilidad inferior a 60 | no generan créditos |
+| Más de 2 nodos en un mismo bloque IPv4 /24 o IPv6 /48 | se reparten lo que obtendrían 2 nodos |
+
+Estos valores pueden cambiar.
 
 ## Privacidad {#privacy}
 

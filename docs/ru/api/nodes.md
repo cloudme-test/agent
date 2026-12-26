@@ -211,6 +211,8 @@ curl -X PATCH https://www.cloud.me/api/v1/account/nodes/n3kP8sVq1ZtB \
 }
 ```
 
+While a node that went live a short time ago is still being checked (watch_state open or verifying), the types http, dns and tcping stay allowed: a change that takes one of them away answers conflict, reason kinds_in_watch. The node can be paused at any time.
+
 **Параметры**
 
 | Имя | Тип | Описание |
@@ -232,6 +234,7 @@ curl -X PATCH https://www.cloud.me/api/v1/account/nodes/n3kP8sVq1ZtB \
 | `agent_version` | string | Version of the node program |
 | `container_engine` | `docker`, `podman` | A container node (is_container) only: the container engine it runs under, as its latest connection reported it. Shown only: it decides nothing. Absent when the node did not say (agents before the field) and for other nodes |
 | `container_rootless` | boolean | With container_engine podman only: the container runs without root |
+| `counts_from` | string | The first day (YYYY-MM-DD, UTC) that can count for the contributor level while the node's subnet is another account's, as in the contributor level's nodes; the credits are not affected. Absent: the days count now |
 | `created_at` | string (RFC 3339) | When it was installed |
 | `district_by_admin` | boolean | An administrator set (or cleared) the node's district: the host cannot change it |
 | `district_geoname_id` | integer | The place within the node's city its name shows (GeoNames ID; named in the city names of its country); absent: none |
@@ -270,6 +273,7 @@ curl -X PATCH https://www.cloud.me/api/v1/account/nodes/n3kP8sVq1ZtB \
 | `watch_limited` | boolean | The watch has no verification evidence yet: the node serves no tests that pick a province, an operator or nodes by name |
 | `watch_state` | `open`, `verifying`, `failed` | open: in the watch; verifying: the time is up, waiting for the last checks (credits stay held); failed: the watch failed (see reasons) |
 | `watch_until` | string (RFC 3339) | When the watch after going live ends (open, verifying or failed watches) |
+| `watch_usual_until` | string (RFC 3339) | When a watch like this one usually ends, later than watch_until: it takes a number of passed verification tasks as well as that time. A node that is offline or fails some takes longer. Absent when the watch usually ends at watch_until, and once it has failed |
 
 ## Список районов для узла {#get-my-node-districts}
 
@@ -317,6 +321,7 @@ curl https://www.cloud.me/api/v1/account/nodes/n3kP8sVq1ZtB/districts \
 | `agent_version` | string | Version of the node program |
 | `container_engine` | `docker`, `podman` | A container node (is_container) only: the container engine it runs under, as its latest connection reported it. Shown only: it decides nothing. Absent when the node did not say (agents before the field) and for other nodes |
 | `container_rootless` | boolean | With container_engine podman only: the container runs without root |
+| `counts_from` | string | The first day (YYYY-MM-DD, UTC) that can count for the contributor level while the node's subnet is another account's, as in the contributor level's nodes; the credits are not affected. Absent: the days count now |
 | `created_at` | string (RFC 3339) | When it was installed |
 | `district_by_admin` | boolean | An administrator set (or cleared) the node's district: the host cannot change it |
 | `district_geoname_id` | integer | The place within the node's city its name shows (GeoNames ID; named in the city names of its country); absent: none |
@@ -355,6 +360,7 @@ curl https://www.cloud.me/api/v1/account/nodes/n3kP8sVq1ZtB/districts \
 | `watch_limited` | boolean | The watch has no verification evidence yet: the node serves no tests that pick a province, an operator or nodes by name |
 | `watch_state` | `open`, `verifying`, `failed` | open: in the watch; verifying: the time is up, waiting for the last checks (credits stay held); failed: the watch failed (see reasons) |
 | `watch_until` | string (RFC 3339) | When the watch after going live ends (open, verifying or failed watches) |
+| `watch_usual_until` | string (RFC 3339) | When a watch like this one usually ends, later than watch_until: it takes a number of passed verification tasks as well as that time. A node that is offline or fails some takes longer. Absent when the watch usually ends at watch_until, and once it has failed |
 
 ### NodeISP {#object-nodeisp}
 
@@ -377,7 +383,7 @@ curl https://www.cloud.me/api/v1/account/nodes/n3kP8sVq1ZtB/districts \
 | `is_phone` | boolean | The node is a rooted Android phone (v1.5). This says what the device is, not which network it is on: whether it is on a mobile network now is node_type (the class of the network of its current address, which also prices it and decides the mobile network filter). Its display name is its place and the type word of phones: no operator (isp_code, asn and isp follow the network it is on) and not the type word of node_type, so it keeps its name and number when it switches between Wi-Fi and mobile data or to another operator. Absent: not a phone |
 | `isp` | [NodeISP](#object-nodeisp) | The operator of the node's AS when the operator table the site loads does not name it: an administrator's override, or the registered name of an AS outside the table. Absent: read the table by asn (or nothing is known) |
 | `isp_code` | `telecom`, `unicom`, `mobile`, `cbn`, `cernet`, `bgp`, `other` | Operator in mainland China |
-| `kinds` | список: string | The task types the node takes now, when it does not take every one (its host restricted them, or it is new and takes only http, dns, tcping and ping): http, ping, tcping, dns, trace, mtr, ping_stream, tcping_stream, pollution_probe, doh, dot, doq, tls. A test whose tasks include another type does not use the node (cdn: dns and http; hijack: dns, pollution_probe and http; tls: tls and http; ipv6check: dns, http and ping; dnscompare: its resolvers' types). Absent: every type |
+| `kinds` | список: string | The task types the node takes now, when it does not take every one (its host restricted them, or it is new and takes only http, dns, tcping and ping): http, ping, tcping, dns, trace, mtr, ping_stream, tcping_stream, pollution_probe, doh, dot, doq, tls, api. A test whose tasks include another type does not use the node (cdn: dns and http; hijack: dns, pollution_probe and http; tls: tls and http; ipv6check: dns, http and ping; dnscompare: its resolvers' types). Absent: every type, api on official nodes only |
 | `network` | string | The network the node shows, the value selection.networks takes for it (v1.4.1): an operator ID of the operator table, or AS&lt;number> when isp names the operator. It can change: it becomes AS&lt;number> when an administrator names the AS and the operator ID again when that name is removed, and an operator ID when the operator table comes to list the AS. Absent: none known |
 | `network_kind` | `carrier`, `cloud` | carrier: a network operator (selection.networks takes the node outside mainland China only); cloud: a cloud provider (anywhere) |
 | `node_type` | `idc`, `home`, `mobile` | The class of the network (ASN) of the address the node comes over, for every platform (v1.5: a rooted Android phone too, by the address of its latest connection, whatever it reports about its network): idc: a data center; home: a fixed (home) network; mobile: a mobile network; empty: unknown |

@@ -4,7 +4,9 @@
 #   version vX.Y.Z
 #   <platform> <arch> <sha256> <size> <url>
 # Slots as in the release manifests: linux = every server build, docker = server
-# amd64/arm64/armv7, openwrt = every router build, merlin = router armv7/arm64.
+# amd64/arm64/armv7, openwrt = every router build, merlin = router armv7/arm64, macos =
+# the two macOS builds. For the channel stable it also writes stable-macos.txt, the pointer
+# of the macOS installer: the version and the macos lines.
 # Test-only extra slot: "merlin amd64" (the Merlin test runs in an amd64
 # container). URLs use the production prefix https://www.cloud.me/dl/; the fake
 # center serves the file with that prefix replaced by its own address
@@ -30,6 +32,8 @@ line() { # platform flavor arch
     line openwrt router "$a"
   done
   for a in armv7 arm64 amd64; do line merlin router "$a"; done
+  for a in amd64 arm64; do line macos macos "$a"; done
 } > "$out.tmp"
 mv "$out.tmp" "$out"
+if [ "$ch" = stable ]; then grep -E '^(version|macos) ' "$out" > "$dist/dl/agent/stable-macos.txt"; fi
 echo "write-manifest: $out ($ver)"

@@ -12,6 +12,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// monotonic: see rxstamp.go.
+const monotonic = false
+
 // Enable asks the kernel to stamp every datagram the socket behind rc
 // receives (SO_TIMESTAMPNS_NEW, else SO_TIMESTAMPNS_OLD; Old asks only for
 // the latter) and reports whether it agreed. A socket it refuses keeps

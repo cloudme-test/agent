@@ -5,16 +5,17 @@
 | Sitio web (HTTP) | Una solicitud desde cada nodo. Se registran los tiempos de resolución DNS, conexión y negociación TLS, el tiempo hasta el primer byte, el tiempo total, el código de estado y las redirecciones. El total abarca solo el último salto. El tiempo de cada redirección se indica por separado |
 | Comprobación de API | Una solicitud propia (método, encabezados, autenticación, cuerpo) a tu API HTTP. Indica si la respuesta supera tus comprobaciones de código de estado, tiempo, encabezados, texto y campos JSON (consulta [Comprobación de API](./api-check)) | <!-- api-check: on -->
 | Ping | Tiempo de ida y vuelta y pérdida de paquetes ICMP |
-| Ping continuo | Envía solicitudes de eco ICMP a intervalos fijos hasta que pulses Detener |
+| Ping continuo | Un Ping por segundo durante un periodo de 1 a 30 minutos (1 de forma predeterminada) o hasta que pulses Detener. Muestra cómo cambian la latencia y la pérdida de paquetes. Se descuentan puntos por cada minuto iniciado |
 | TCPing | Tiempo que tarda en establecerse una conexión TCP con un puerto |
+| TCPing continuo | Igual que Ping continuo, pero con una conexión TCP por segundo a un puerto |
 | DNS | Lo que devuelve el resolvedor local de cada nodo, con un máximo de 256 registros por sección. Si una respuesta apunta a la propia red del nodo, solo se indica que está oculta |
 | Traceroute | Cada salto hasta el destino |
 | MTR | traceroute con mediciones de pérdida de paquetes, latencia y variación de la latencia por salto |
 | CDN | A qué CDN pertenecen las direcciones observadas en cada ubicación |
 | Detección de secuestro | Si se han manipulado las respuestas DNS o el contenido de la página |
 | IPv6 | Si el destino se resuelve, acepta conexiones y sirve páginas completas por IPv6. La compatibilidad puede ser total, parcial o nula |
-| DNS cifrado (DoH, DoT) | Cada nodo envía consultas DNS a un resolvedor mediante DNS sobre HTTPS o DNS sobre TLS. La prueba registra los tiempos de conexión, de negociación TLS, de la primera consulta y de las consultas en la conexión abierta, además del certificado y la respuesta. También comprueba si el acceso al resolvedor está bloqueado, si se intercepta la conexión o si el resolvedor filtra la respuesta (consulta [DNS cifrado](#encrypted-dns)) |
-| Comparación de resolvedores | Cada nodo consulta el mismo nombre en varios resolvedores. Se comparan la velocidad y la concordancia de las respuestas |
+| DNS cifrado (DoH, DoT, DoQ) | Cada nodo envía consultas DNS a un resolvedor mediante DNS sobre HTTPS, DNS sobre TLS o DNS sobre QUIC. La prueba registra los tiempos de conexión, de negociación TLS, de la primera consulta y de las consultas en la conexión abierta, además del certificado y la respuesta. También comprueba si el acceso al resolvedor está bloqueado, si se intercepta la conexión o si el resolvedor filtra la respuesta (consulta [DNS cifrado](#encrypted-dns)) |
+| Comparar resolvedores | Cada nodo consulta el mismo nombre en varios resolvedores. Se comparan la velocidad y la concordancia de las respuestas |
 | TLS | Cada nodo comprueba la configuración TLS de un servidor. Se registran la versión, el conjunto de cifrado, ALPN y el intercambio de claves negociados, la cadena de certificados y el resultado de su validación, la respuesta OCSP adjunta, las marcas de tiempo de transparencia de certificados, HSTS y cuáles de las versiones TLS 1.0 a 1.3 acepta el servidor. También se pueden comprobar servidores de correo con STARTTLS (consulta [Comprobación TLS](#tls-check)) |
 
 La prueba de preparación para IPv6 aún no se puede usar en monitores.
@@ -26,7 +27,7 @@ La prueba de preparación para IPv6 aún no se puede usar en monitores.
   en Asia y, en China continental, puedes acotar la selección por provincia e ISP). Los nodos se filtran según tu selección y luego se distribuyen
   de manera uniforme entre las ubicaciones (por lo general, país × ciudad, y en China continental, provincia × red).
 - El **plazo** se calcula sumando 15 segundos al tiempo de espera máximo por nodo. Los nodos que sigan sin responder al vencer el plazo se marcan como «Tiempo de espera agotado».
-- Cerrar la página deja la prueba en curso. Para cancelarla, pulsa el botón **Detener** (se usa sobre todo en Ping continuo).
+- Cerrar la página deja la prueba en curso. Para cancelarla, pulsa el botón **Detener** (se usa sobre todo en Ping continuo y TCPing continuo).
 
 Los **destinos que rechazamos** son las direcciones privadas y reservadas (indicadas como direcciones IP individuales o rangos), los dominios
 que figuran en listas públicas de malware, nuestra propia infraestructura y los dominios cuyos propietarios han solicitado su exclusión de las pruebas (consulta [Administradores de sitios web](../webmasters)).
@@ -38,7 +39,7 @@ Solo se descuentan puntos por los nodos que completan la prueba correctamente. S
 ## DNS cifrado {#encrypted-dns}
 
 En la herramienta de DNS cifrado, el resolvedor ocupa el lugar del sitio web como destino de la prueba. Cada nodo le envía consultas DNS mediante DNS sobre HTTPS
-(DoH, RFC 8484) o DNS sobre TLS (DoT, RFC 7858), según el protocolo que elijas en el selector de la parte superior de la página. Una prueba por lotes admite
+(DoH, RFC 8484), DNS sobre TLS (DoT, RFC 7858) o DNS sobre QUIC (DoQ, RFC 9250), según el protocolo que elijas en el selector de la parte superior de la página. Una prueba por lotes admite
 varios resolvedores, uno por línea. Una prueba comparativa muestra dos resolvedores uno al lado del otro.
 
 **El destino es el resolvedor**
@@ -46,12 +47,13 @@ varios resolvedores, uno por línea. Una prueba comparativa muestra dos resolved
 - Para **DoH**, introduce la URL del resolvedor con `https://`, por ejemplo, `https://dns.example.com/dns-query`. Se admiten las plantillas de URL terminadas en
   `{?dns}` (se elimina esa parte de la plantilla) y se añade `/dns-query` si la URL carece de ruta. Se rechazan las URL con un nombre de usuario o
   una contraseña. Cualquier respuesta 3xx se devuelve como resultado, sin seguir redirecciones.
-- Para **DoT**, indica un dominio o una dirección IP con el formato `host[:port]`. El puerto predeterminado es 853.
+- Para **DoT y DoQ**, indica un dominio o una dirección IP con el formato `host[:port]`. El puerto predeterminado es 853 (TCP para DoT, UDP para DoQ).
+  DoQ solo se ejecuta en los nodos que lo admiten: instalaciones en servidores, no en routers.
 - La página ofrece resolvedores públicos conocidos y también puedes introducir uno propio. Las reglas sobre los destinos que rechazamos y
   los límites por destino se aplican al host del resolvedor.
 - Si la dirección de un resolvedor parece privada, la prueba se ejecuta solo en nodos oficiales, al igual que las pruebas HTTP con credenciales.
-  Esto se aplica a las URL de DoH con un identificador de cuenta o un token en la ruta, o con parámetros de consulta adicionales, y a los hosts de DoH
-  o DoT que están bajo un dominio asignado a una cuenta por el servicio de resolución, o cuya primera etiqueta parece un token (16 o más dígitos
+  Esto se aplica a las URL de DoH con un identificador de cuenta o un token en la ruta, o con parámetros de consulta adicionales, y a los hosts de DoH,
+  DoT o DoQ que están bajo un dominio asignado a una cuenta por el servicio de resolución, o cuya primera etiqueta parece un token (16 o más dígitos
   hexadecimales, un UUID o una secuencia de al menos 20 caracteres que combina letras y dígitos).
 
 **Parámetros de consulta**
@@ -72,7 +74,7 @@ varios resolvedores, uno por línea. Una prueba comparativa muestra dos resolved
   `application/dns-json` que ofrecen algunos resolvedores carece de EDNS, por lo que NSID, el relleno y los errores extendidos no se aplican).
   También puedes elegir la versión de HTTP (auto, 1.1, 2 o 3). HTTP/3 solo se ejecuta en nodos compatibles instalados en servidores, ya que las instalaciones
   en enrutadores carecen de esa compatibilidad. Puedes indicar además una dirección IP de arranque a la que el nodo se conecta sin resolver el host de la URL.
-- **Solo para DoT** puedes indicar el nombre TLS, que se envía como SNI y se coteja con el certificado. Si el host es un dominio, se usa
+- **Para DoT y DoQ** puedes indicar el nombre TLS, que se envía como SNI y se coteja con el certificado. Si el host es un dominio, se usa
   como nombre TLS de forma predeterminada. Si indicas una dirección IP sin un nombre TLS, se omite el SNI y el certificado debe ser válido para esa dirección.
 
 **Recursión completa (sin caché)**
@@ -89,7 +91,7 @@ en monitores.
 - Los tiempos de resolución del propio nombre de host del resolvedor con el resolvedor del nodo (paso innecesario si se usa una dirección IP o una IP de arranque),
   de conexión (negociación QUIC para HTTP/3), de negociación TLS, de la primera consulta (que incluye las negociaciones iniciales y corresponde a la
   latencia de la prueba) y de cada consulta realizada al reutilizar la conexión.
-- El protocolo (HTTP/1.1, HTTP/2, HTTP/3 o DoT), la versión de TLS, el conjunto de cifrado y ALPN, la cadena de certificados, el resultado de su validación
+- El protocolo (HTTP/1.1, HTTP/2, HTTP/3, DoT o DoQ), la versión de TLS, el conjunto de cifrado y ALPN, la cadena de certificados, el resultado de su validación
   (con el motivo en caso de fallo) y un hash de la clave pública del certificado de entidad final. Un fallo de validación de la conexión también es un
   hallazgo. Como el certificado de esa conexión podría proceder de un dispositivo de la propia red del nodo, solo se conservan el motivo del fallo,
   el hash de la clave y las fechas de validez. El sujeto, el emisor y los nombres del certificado se descartan siempre. De un certificado validado
@@ -108,22 +110,22 @@ La página de resultados compara los nodos de la prueba y asigna un veredicto a 
 | Veredicto | Significado |
 |---|---|
 | Coincidente (`ok`) | La respuesta se cotejó con la referencia (que en el modo de recursión completa es la respuesta exacta que esperamos) y coincide con ella |
-| Bloqueado (`blocked`) | El resolvedor es inaccesible desde este nodo, aunque otros nodos de la prueba pudieron acceder a él. El puerto rechazó la conexión, se agotó el tiempo de espera al conectar con la dirección, se reinició la conexión tras el envío del nombre del servidor TLS (SNI) o DoH recibió un bloqueo HTTP (código 403 o 451, o una página que sustituye la respuesta DNS) |
-| Interceptado (`intercepted`) | La sesión TLS correspondía a una entidad distinta del resolvedor. El certificado no superó la validación y su clave quedó fuera de las que se atribuyen al resolvedor, que son las observadas por nuestros nodos oficiales o las validadas en al menos dos nodos de la prueba situados fuera de la red de este nodo. Un fallo de validación por sí solo es insuficiente (algunos enrutadores tienen certificados raíz desactualizados). Los certificados caducados se excluyen siempre (el reloj de un enrutador puede estar desajustado) |
+| Posible bloqueo (`blocked`) | El resolvedor es inaccesible desde este nodo, aunque otros nodos de la prueba pudieron acceder a él. El puerto rechazó la conexión, se agotó el tiempo de espera al conectar con la dirección, se reinició la conexión tras el envío del nombre del servidor TLS (SNI) o DoH recibió un bloqueo HTTP (código 403 o 451, o una página que sustituye la respuesta DNS) |
+| Posible interceptación (`intercepted`) | La sesión TLS correspondía a una entidad distinta del resolvedor. El certificado no superó la validación y su clave quedó fuera de las que se atribuyen al resolvedor, que son las observadas por nuestros nodos oficiales o las validadas en al menos dos nodos de la prueba situados fuera de la red de este nodo. Un fallo de validación por sí solo es insuficiente (algunos enrutadores tienen certificados raíz desactualizados). Los certificados caducados se excluyen siempre (el reloj de un enrutador puede estar desajustado) |
 | Filtrado por el resolvedor (`filtered`) | El resolvedor retuvo o reescribió la respuesta al aplicar su propia política. Lo indican un error extendido de DNS de tipo Blocked, Censored, Filtered o Prohibited, una respuesta NXDOMAIN para un nombre que se resuelve en la referencia o una dirección de sumidero como 0.0.0.0 |
 | Respuesta discrepante (`inconsistent`) | La respuesta queda fuera de la referencia y tampoco pertenece a la misma red ni a la misma CDN |
 
 La referencia se obtiene de las respuestas de los servidores autoritativos para el nombre y de los resolvedores públicos al inicio de la prueba (consultas A y
 AAAA). En el modo de recursión completa, es la respuesta exacta que esperamos. El veredicto «Coincidente» exige una comprobación. Cuando una respuesta no se
 puede comprobar (otro tipo de registro, falta de referencia, respuesta vacía, SERVFAIL o REFUSED), queda sin veredicto. Si ningún nodo obtiene respuesta,
-ninguno recibe el veredicto «Bloqueado», pues es posible que el resolvedor esté fuera de servicio para todos. El veredicto «Interceptado» sigue siendo posible en ese
+ninguno recibe el veredicto «Posible bloqueo», pues es posible que el resolvedor esté fuera de servicio para todos. El veredicto «Posible interceptación» sigue siendo posible en ese
 caso, pues basta con conocer una clave que presenta el resolvedor. Cada resolvedor tiene también un resumen con el número de nodos que obtuvieron
 respuesta, la mediana del tiempo de la primera consulta y la de las consultas que reutilizaron la conexión, cuántas de las respuestas que se pudieron comprobar
 coincidieron con la referencia, los veredictos, si se ofreció HTTP/3 y una puntuación de estado de 0 a 100 (50 % para la disponibilidad, 30 % para la latencia
 de las consultas que reutilizan la conexión y 20 % para la coincidencia con la referencia, que solo se tiene en cuenta si se pudo comprobar alguna respuesta).
 La puntuación solo se muestra con fines informativos. Los nodos que obtuvieron la misma respuesta se agrupan para que puedas ver dónde difieren las respuestas.
 
-**Puntos y monitores** — Una prueba de DNS cifrado cuesta 2 puntos por nodo. Puedes configurar monitores de DoH y DoT con las reglas de alerta
+**Puntos y monitores** — Una prueba de DNS cifrado cuesta 2 puntos por nodo. Puedes configurar monitores de DoH, DoT y DoQ con las reglas de alerta
 «Nodos con fallos», «Latencia superior al umbral» (la primera consulta, incluidas las negociaciones iniciales), «Certificado próximo a caducar» (el
 certificado del resolvedor) y «Cambio en las respuestas DNS».
 

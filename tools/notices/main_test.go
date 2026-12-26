@@ -214,13 +214,16 @@ func TestCollect(t *testing.T) {
 }
 
 func TestLinkedInto(t *testing.T) {
-	all := []string{"server-amd64", "router-amd64", "router-mips"}
+	all := []string{"server-amd64", "router-amd64", "router-mips", "macos-amd64", "macos-arm64"}
 	for want, in := range map[string][]string{
-		"every binary":              all,
-		"server builds only":        {"server-amd64"},
-		"router builds only":        {"router-amd64", "router-mips"},
-		"server-amd64, router-mips": {"server-amd64", "router-mips"},
-		"router-amd64":              {"router-amd64"},
+		"every binary":                 all,
+		"server builds only":           {"server-amd64"},
+		"router builds only":           {"router-amd64", "router-mips"},
+		"macOS builds only":            {"macos-amd64", "macos-arm64"},
+		"server and macOS builds only": {"server-amd64", "macos-amd64", "macos-arm64"},
+		"server-amd64, router-mips":    {"server-amd64", "router-mips"},
+		"router-amd64":                 {"router-amd64"},
+		"server-amd64, macos-arm64":    {"server-amd64", "macos-arm64"},
 	} {
 		m := map[string]bool{}
 		for _, b := range in {

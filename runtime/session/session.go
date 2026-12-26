@@ -156,6 +156,10 @@ type Result struct {
 	Parked time.Duration
 }
 
+// ErrTryLater is in the error of Run when the gateway answered the connection with HTTP 503: it is full, busy or about to
+// stop. It says so before it has read anything of this program but the request for a WebSocket.
+var ErrTryLater = errors.New("the gateway asks to come back later")
+
 // RemoteError is an error frame sent by the gateway. Only the gateway produces
 // it; every other failure of Run is a different error type.
 type RemoteError struct {
@@ -425,12 +429,15 @@ func Run(ctx context.Context, c Config) (Result, error) {
 	// fails the dial like any other refused upgrade.
 	client := &http.Client{Transport: tr,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	conn, _, err := websocket.Dial(hctx, c.URL, &websocket.DialOptions{
+	conn, resp, err := websocket.Dial(hctx, c.URL, &websocket.DialOptions{
 		HTTPClient:      client,
 		HTTPHeader:      header,
 		CompressionMode: websocket.CompressionDisabled,
 	})
 	if err != nil {
+		if resp != nil && resp.StatusCode == http.StatusServiceUnavailable {
+			err = fmt.Errorf("%w: %w", ErrTryLater, err)
+		}
 		return h.fail(fmt.Errorf("session: dial %s: %w", c.URL, err))
 	}
 	conn.SetReadLimit(proto.MaxFrameBytes)

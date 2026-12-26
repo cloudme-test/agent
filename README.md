@@ -1,7 +1,7 @@
 # Cloud.me Test Agent
 
 Open-source measurement agent for [Cloud.me Test](https://www.cloud.me) (云测试 / 雲測試).
-Runs on Linux, Docker, Podman, OpenWrt, Asuswrt-Merlin and rooted Android phones. Licensed under Apache-2.0.
+Runs on Linux, macOS, Docker, Podman, OpenWrt, Asuswrt-Merlin and rooted Android phones. Licensed under Apache-2.0.
 
 Documentation: https://www.cloud.me/docs/
 
@@ -21,15 +21,18 @@ the code, not the name (Apache-2.0, section 6): please give a modified version a
 
 Get a one-time install token in the member center ("Contribute a node"). The agent
 needs it only once: when it first connects, the node gets an identity of its own,
-which it uses from then on. The installer scripts below (Linux, OpenWrt, Merlin)
+which it uses from then on. The installer scripts below (Linux, macOS, OpenWrt, Merlin)
 delete the token from the device as soon as the agent has connected; if it has not
 connected by the time the script stops waiting, the script says where the token is
 still stored and how to remove it. Where you put the token in yourself (deb and rpm
 packages, Docker, Podman, the LuCI page), it stays until you remove it, as described below.
+While an installer script runs, every user of the machine can see its command line, with
+the token. Where others can log in, write the token into a file only you can read and use
+`--token-file <file>` instead of `--token <token>` (all four scripts have it).
 The node's status, limits and settings are then managed in the member center under
 "My nodes". The installers below install the current stable build for your CPU and
 wait until the agent has connected. The scripts that download the program themselves
-(Linux, Merlin) check its size and SHA-256 first; package repositories are signed.
+(Linux, macOS, Merlin) check its size and SHA-256 first; package repositories are signed.
 Later upgrades are downloaded and signature-checked by the agent itself.
 
 ### Linux (systemd)
@@ -68,6 +71,50 @@ The agent waits until you add the token: put `CMT_TOKEN=<token>` into
 line again once the node shows up in the member center. Uninstall with
 `sudo apt remove cloudme-test-agent` or `sudo dnf remove cloudme-test-agent` (this deletes
 every file, including the node identity).
+
+### macOS
+
+macOS 13 or later, on Apple silicon or Intel. Run it in Terminal:
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token <token>
+```
+
+Installs a LaunchDaemon (`me.cloud.test-agent`) that starts at boot and runs under an account
+of its own, `_cloudmetest`, which is hidden and has no login. Only the script needs an
+administrator's password; the agent never runs as root. Running the script again without
+`--token` repairs the installation and keeps the node's identity and settings.
+
+- `/Library/cloudme-test`: the program (`bin`), the settings (`etc/agent.conf`, root's: the
+  agent can read them, not change them) and `run/status.json`.
+- `/private/var/db/cloudme-test`: what the agent writes, its identity, traffic counters and
+  upgrades.
+- `/private/var/log/cloudme-test/agent.log`: the log, which the agent keeps small itself.
+
+```sh
+/Library/cloudme-test/bin/cloudme-test-agent status              # no sudo needed
+sudo launchctl kickstart -k system/me.cloud.test-agent           # restart after editing agent.conf
+```
+
+A Mac that sleeps is offline as a node. The script says so when the Mac is set to sleep by
+itself on mains power, and names the setting; it does not change it. With FileVault on, the node comes
+back after a restart only when somebody has logged in once. macOS lists the agent as
+`cloudme-test-agent` under System Settings > General > Login Items (Login Items & Extensions on
+some versions); turned off there, it does not run. Some versions add "Item from unidentified
+developer.", because the program is not registered with Apple.
+
+Uninstall (removes every file, the service, the account and the group):
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
+```
+
+Run this one in Terminal on the Mac itself and allow it when macOS asks whether Terminal may
+administer your computer: that is about deleting the account. Over SSH macOS does not ask and
+keeps the account, unless "Allow full disk access for remote users" is turned on (System
+Settings > General > Sharing > Remote Login); the script then says that the account is left
+and exits with status 1. macOS itself keeps one empty folder that it had made for the account's
+temporary files (`/private/var/folders/...`) and lets nobody delete it; the script names it.
 
 ### Docker
 
@@ -224,7 +271,7 @@ uci commit cloudme-test
 ```
 
 Once the node shows up in the member center, remove the token again:
-`uci delete cloudme-test.main.token; uci commit cloudme-test`.
+`uci delete cloudme-test.main.token; uci commit cloudme-test; /etc/init.d/cloudme-test reload`.
 
 ### Asuswrt-Merlin
 

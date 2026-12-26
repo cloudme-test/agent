@@ -1,4 +1,5 @@
-// What the docs say of the contributor levels has the numbers the service has, in every language (guide/limits.md, guide/levels.md), and the site's
+// What the docs say of the contributor levels and of what a node earns has the numbers the service has, in every language (guide/limits.md,
+// guide/levels.md, nodes/rules.md), and the site's
 // names (ui/locales). The numbers come from the tiers (server/migrations/pg), the defaults of the community parameters, the medals' grades and the rules
 // of the daily check (server/internal): one changed there fails here until the pages follow.
 // The public repository has none of those sources: there is nothing to compare there.
@@ -14,6 +15,7 @@ const at = (path: string) => join(repo, path)
 const SRC = {
   params: at('server/internal/community/params/params.go'), first: at('server/migrations/pg/00001_init.sql'), levels: at('server/migrations/pg/00240_contributor_levels.sql'),
   medals: at('server/internal/apitypes/enums.go'), days: at('server/internal/community/economy/contributor_days.go'), ranking: at('server/internal/community/economy/ranking.go'),
+  subnets: at('server/internal/community/economy/subnets.go'),
   examples: at('server/internal/httpapi/examples.json'),
 }
 if (!Object.values(SRC).every((f) => existsSync(f))) {
@@ -29,7 +31,7 @@ const found = (m: RegExpExecArray | null, what: string): string => {
 }
 /** A parameter's default. */
 const param = (name: string) => Number(found(new RegExp(`\\b${name}:\\s*([\\d.]+)`).exec(go), `default of ${name}`))
-const rules = read(SRC.days) + read(SRC.ranking)
+const rules = read(SRC.days) + read(SRC.ranking) + read(SRC.subnets)
 /** A constant of the daily check. */
 const rule = (name: string) => Number(found(new RegExp(`\\b${name}\\s*=\\s*([\\d.]+)`).exec(rules), `constant ${name}`))
 
@@ -56,7 +58,7 @@ const TYPES = [['idc', 'TypeIDC'], ['home', 'TypeHome'], ['mobile', 'TypeMobile'
 /** The numbers each part of the page says, all of them and no other. A small count in words ("one node") may be a figure in some languages: 1 to 3 and 8 levels. */
 const SAYS: Readonly<Record<string, readonly number[]>> = {
   levels: [180], // a credit's life, as the page of the node rules has it
-  score: [window, pct(full), window * full, param('TrustedMinReliability'), param('ContributorIDCPerNetwork'), param('SubnetMaxNodes'), param('ContributorGraceDays')],
+  score: [window, pct(full), window * full, param('TrustedMinReliability'), param('ContributorIDCPerNetwork'), param('SubnetMaxNodes'), rule('subnetDays'), param('ContributorGraceDays')],
   medals: [12, pct(rule('fullMonth')), window, rule('founders'), rule('annualDays'), 2026],
   ranking: [window, rule('newDays'), rule('boardMax'), param('RankingMinPublic')],
   public: [linkLevel],
@@ -101,6 +103,15 @@ for (const l of DOCS_LOCALES) {
     for (const n of known) if (!said.has(n)) problems.push(`${name}: the part {#${id}} does not say ${n}`)
     for (const n of said) if (!known.includes(n) && !SMALL.includes(n)) problems.push(`${name}: the part {#${id}} says ${n}, which is none of the service's numbers`)
   }
+  // What a node earns: the terms of service say that the rates are in the docs.
+  name = `${dir}nodes/rules.md`
+  const rates = cellsOf(read(join(root, name)).split('\n### ').find((x) => /^[^\n]*\{#rates\}/.test(x))?.split('\n## ')[0] ?? '').slice(1)
+  want('the rates', rates.map((c) => numbersOf(c.join(' | '))), [
+    [], [param('ScarcityMin'), param('ScarcityMax')], ...TYPES.map(([, p]) => [param(p)]), [param('IPv6Bonus')], [param('OnlineHourly')], [param('QualityMin')], [param('SubnetMaxNodes'), param('SubnetMaxNodes')],
+  ])
+  want('the types of nodes in the rates', rates.slice(2, 2 + TYPES.length).map((c) => c[0]), TYPES.map(([key]) => site.nodeType[key]))
+  name = `${dir}guide/levels.md`
+
   const link = `[${site.web.account.nav.level}](https://www.cloud.me${l.path ? `/${l.path}` : ''}/account/level)`
   if (!page.includes(link)) problems.push(`${name}: no link to "${site.web.account.nav.level}", by the site's name`)
 }
@@ -108,4 +119,4 @@ if (problems.length) {
   for (const p of problems) console.error(`check-levels: ${p}`)
   process.exit(1)
 }
-console.log(`check-levels: ok (the contributor levels, medals and the ranking have the service's numbers and names in ${DOCS_LOCALES.length} languages)`)
+console.log(`check-levels: ok (the contributor levels, medals, the ranking and the rates have the service's numbers and names in ${DOCS_LOCALES.length} languages)`)

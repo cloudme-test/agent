@@ -21,12 +21,29 @@ outline: 2
 | 想用 apt 或 dnf 管理的 Linux | [deb / rpm 套件](#packages) |
 | 裝了 Docker | [docker run](#docker) 或 [Docker Compose](#compose) |
 | 裝了 Podman | [有 root](#podman) 或 [無 root](#podman-rootless) |
+| Mac | [一條指令](#macos) | <!-- macos: on -->
 | OpenWrt、ImmortalWrt 路由器 | [安裝指令碼](#openwrt) |
 | 刷了梅林韌體的華碩路由器 | [安裝指令碼](#merlin) |
 | 已 root 的 Android 手機 | [模組](#android) |
 
-用安裝指令碼（Linux、OpenWrt、梅林）裝的節點，第一次連上之後指令碼就把權杖從設定裡刪掉；指令碼等不到節點連上時，會告訴你權杖還存在哪裡、怎麼刪。
+用安裝指令碼裝的節點，第一次連上之後指令碼就把權杖從設定裡刪掉；指令碼等不到節點連上時，會告訴你權杖還存在哪裡、怎麼刪。
 自己寫進設定的權杖（套件、容器、LuCI 設定頁）不會自動刪除，下面每種方式都有「刪除權杖」一步。
+
+### 裝置上還有別人的帳號 {#token-file}
+
+安裝指令碼執行時，裝置上的每個使用者都能看到它的指令列，包括裡面的權杖。只有你一個人能登入的裝置不用管這一點。
+如果還有別人能登入，先把權杖放進只有你能讀的檔案：執行下面這條指令，貼上權杖，按 Enter，再按 Ctrl+D。
+
+```sh
+(umask 077; cat > cloudme-token)
+```
+
+然後在下面各個安裝指令碼的指令裡，把 `--token 你的權杖` 換成 `--token-file cloudme-token`，裝完刪掉這個檔案。以 Linux 為例：
+
+```sh
+curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --token-file cloudme-token
+rm cloudme-token
+```
 
 ## Linux（systemd） {#linux}
 
@@ -413,6 +430,44 @@ podman volume rm cmt-data
 
 <!-- open-source: end -->
 
+<!-- macos: on -->
+## macOS {#macos}
+
+適合一直開著的 Mac，例如 Mac mini。需要 macOS 13 或更高版本，Apple 晶片和 Intel 處理器都可以。安裝指令碼做了什麼、睡眠、VPN 和隱私，見 [macOS 節點](./macos)。
+
+### 安裝 {#macos-install}
+
+開啟「終端機」，貼上下面的指令；提示輸入密碼時，輸入這台 Mac 的管理員密碼（輸入時不會顯示）：
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token 你的權杖
+```
+
+只有安裝指令碼需要管理員權限。節點用自己的專用帳號執行，沒有管理員權限，之後[自動升級](./upgrades)（升級包有簽章驗證）。
+
+### 檢查 {#macos-check}
+
+節點連上後指令碼會提示。以後執行：
+
+```sh
+/Library/cloudme-test/bin/cloudme-test-agent status
+```
+
+顯示 `"connected": true` 就是上線。日誌：`/private/var/log/cloudme-test/agent.log`。
+
+### 刪除權杖 {#macos-token}
+
+指令碼會自動刪除。如果指令碼沒等到節點連上就結束了，等節點上線後，去掉 `--token 你的權杖` 再執行一次安裝指令即可。
+
+### 解除安裝 {#macos-uninstall}
+
+會刪除全部檔案（包括節點身份）、背景服務和專用帳號。請在這台 Mac 的「終端機」裡執行；因為要刪除帳號，macOS 會詢問是否允許「終端機」管理這台電腦，請點「允許」。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
+```
+<!-- macos: end -->
+
 ## OpenWrt {#openwrt}
 
 ### 安裝 {#openwrt-install}
@@ -441,6 +496,7 @@ cat /tmp/cloudme-test/status.json
 ```sh
 uci delete cloudme-test.main.token
 uci commit cloudme-test
+/etc/init.d/cloudme-test reload
 ```
 
 ### 解除安裝 {#openwrt-uninstall}

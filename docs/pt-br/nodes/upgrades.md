@@ -21,6 +21,10 @@ em execução, sem instalar nem iniciar a nova versão. Nesse caso, "Meus nós" 
 - No **Podman**, vale o mesmo que no Docker. Com o Podman sem root, "o usuário com o qual o nó é executado no contêiner" em um diretório do host é
   o UID 377 dentro do namespace do seu usuário: atribua o diretório a ele com `podman unshare chown 377:377 <directory>`.
 <!-- open-source: end -->
+<!-- macos: on -->
+- No **macOS**, o diretório de atualização é `/private/var/db/cloudme-test/bin` e pertence à conta própria do nó. Você não precisa fazer nada.
+  Não altere o proprietário nem as permissões de `/private/var/db/cloudme-test`.
+<!-- macos: end -->
 - No **OpenWrt**, o script de inicialização cria `/tmp/cloudme-test` e define o usuário `cloudme-test` como proprietário do diretório. Você não precisa fazer nada.
 - No **Android**, o diretório de atualização é `/data/adb/cloudme-test/bin` e o nó é executado como root. Por padrão no Android,
   `/data` pertence ao usuário `system` (uid 1000) e o grupo tem permissão de escrita (0771). O nó aceita essa permissão para o grupo
@@ -37,3 +41,6 @@ substitui `/usr/bin/cloudme-test-agent`. O agente inicia a mais recente das duas
 
 Se uma versão apresentar um problema, só podemos reverter a atualização nos nós que instalaram essa versão há menos de 7 dias. Para os demais,
 publicamos uma nova versão corrigida, que os nós instalam normalmente.
+
+Um roteador OpenWrt que baixa o programa para a memória RAM a cada inicialização baixa novamente a versão anterior. Ele continua com ela
+mesmo depois de reiniciar, até publicarmos uma versão corrigida ou até passarem esses 7 dias.

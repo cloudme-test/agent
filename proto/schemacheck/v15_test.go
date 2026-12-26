@@ -343,3 +343,21 @@ func TestV15PackageVersionSchema(t *testing.T) {
 		t.Errorf("v1.5 hello frame with package_version: %v", err)
 	}
 }
+
+// The hello of a Mac: platform macos, os darwin, one of two architectures.
+func TestHelloMacOS(t *testing.T) {
+	for _, arch := range []proto.Arch{proto.ArchARM64, proto.ArchAMD64} {
+		b, err := proto.Encode(proto.TypeHello, 1, proto.Hello{ProtocolVersion: 1, NodeID: "nA", AgentVersion: "2.2.0",
+			Platform: proto.PlatformMacOS, OS: "darwin", Arch: arch, Channel: proto.ChannelStable,
+			Capabilities: []proto.Capability{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), `"platform":"macos","os":"darwin","arch":"`+string(arch)+`"`) {
+			t.Errorf("frame: %s", b)
+		}
+		if _, err := ValidateAgentFrame(b); err != nil {
+			t.Errorf("macos %s hello frame: %v", arch, err)
+		}
+	}
+}

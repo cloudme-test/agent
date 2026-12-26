@@ -117,13 +117,24 @@ lines "$p/agent.jail" "cloudme-test log procfs requirejail"
 lines "$p/chown.log" "cloudme-test:cloudme-test /etc/cloudme-test" "-h cloudme-test:cloudme-test /tmp/cloudme-test"
 lines "$p/chmod.log" "0700 /etc/cloudme-test"
 
-# 2: every option reaches the agent as the CMT_ variable of the same name
+# no_token PARAMS-DIR TOKEN: what procd was given (it shows that to every LuCI user, and gets it as
+# an argument of a command) does not have the install token, nor does the log
+no_token() { ! grep -rqF -- "$2" "$1" || bad "procd or the log was given the install token: $(grep -rnF -- "$2" "$1" | tr '\n' ' ')"; }
+
+# 2: every option reaches the agent as the CMT_ variable of the same name; the install token only
+# in the file that the jail mounts read-only
 opts="token center fallback_url extra_ca channel max_concurrency traffic_day_mb traffic_month_mb active_hours mem_limit_mb clock_wait_sec upgrade_health_sec log_level"
 newcase c2
 for o in $opts; do echo "v-$o" > "$t/c2/uci.$o"; done
 echo "ping dns http" > "$t/c2/uci.allowed_kinds"
 run flash "$t/c2"; p="$t/c2/p"
-for o in $opts; do has "$p/agent.env" "CMT_$(echo "$o" | tr '[:lower:]' '[:upper:]')=v-$o"; done
+for o in $opts; do [ "$o" = token ] || has "$p/agent.env" "CMT_$(echo "$o" | tr '[:lower:]' '[:upper:]')=v-$o"; done
+no_token "$p" v-token
+lines "$t/jail.conf" "CMT_TOKEN='v-token'"
+lines "$p/agent.command" /usr/bin/cloudme-test-agent run --platform openwrt --log-file /tmp/cloudme-test/agent.log --config "$t/jail.conf"
+has "$p/agent.mounts" "ro $t/jail.conf"
+lines "$p/chgrp.log" "cloudme-test $t/jail.conf.new"
+has "$p/chmod.log" "0640 $t/jail.conf.new"
 has "$p/agent.env" "CMT_ALLOWED_KINDS=ping,dns,http"
 lacks "$p/agent.env" "CMT_LAUNCHED="
 # ... and these are all the variables the agent reads from settings (CMT_TZ_OFFSET comes from date)
@@ -140,7 +151,7 @@ done < <(sed -n "s/^[[:space:]]*option \([a-z_]*\) .*/\1/p" "$here/openwrt/root/
 # mounts read-only and the agent reads with --config; one setting per line, quoted so that
 # the agent reads back exactly the value (blanks and quotes in it too); a value of more than
 # one line only goes to the environment. Written again only when it changes; with a ujail
-# that passes the environment on, the file goes.
+# that passes the environment on, the file goes when there is no token.
 old_ujail
 newcase c2b
 echo "a b'c " > "$t/c2b/uci.token"; echo "ping dns" > "$t/c2b/uci.allowed_kinds"; echo 4 > "$t/c2b/uci.max_concurrency"
@@ -148,7 +159,7 @@ printf 'x\ny\n' > "$t/c2b/uci.log_level"
 run flash "$t/c2b"; p="$t/c2b/p"
 lines "$p/agent.command" /usr/bin/cloudme-test-agent run --platform openwrt --log-file /tmp/cloudme-test/agent.log --config "$t/jail.conf"
 lines "$t/jail.conf" "CMT_TZ_OFFSET='+0200'" "CMT_TOKEN='a b'c '" "CMT_MAX_CONCURRENCY='4'" "CMT_ALLOWED_KINDS='ping,dns'"
-has "$p/agent.env" "CMT_TOKEN=a b'c "
+no_token "$p" "a b'c "
 has "$p/agent.mounts" "ro $t/jail.conf"
 lines "$p/chgrp.log" "cloudme-test $t/jail.conf.new"
 has "$p/chmod.log" "0640 $t/jail.conf.new"
@@ -188,11 +199,20 @@ touch "$t/c2h/stop"; run flash "$t/c2h"
 lines "$t/c2h/p/stop.rc" 0
 rm -f "$t/c2h/stop"; run flash "$t/c2h"
 [ -f "$t/jail.conf" ] || bad "the start after a stop did not write the settings file again"
-# a ujail that passes the environment on: no file, no --config
+# a ujail that passes the environment on, and no token (any more): no file, no --config
 new_ujail
 newcase c2e; run flash "$t/c2e"
 [ ! -e "$t/jail.conf" ] || bad "the settings file is still there with a ujail that passes the environment on"
 grep -q -- --config "$t/c2e/p/agent.command" && bad "--config with a ujail that passes the environment on"
+# ... and with a token whose file can not be written (its directory is not root's alone): the agent
+# starts without it (a registered node needs none), the log says so, and nothing has the token
+echo "CMT_TOKEN='old'" > "$t/jail.conf"
+chmod 0777 "$t"; newcase c2i; echo tok-secret > "$t/c2i/uci.token"; run flash "$t/c2i"; chmod 0755 "$t"
+[ ! -e "$t/jail.conf" ] || bad "the token of an earlier start is left after a start that could not write the file"
+lines "$t/c2i/p/agent.command" /usr/bin/cloudme-test-agent run --platform openwrt --log-file /tmp/cloudme-test/agent.log
+lines "$t/c2i/p/rc" 0
+no_token "$t/c2i/p" tok-secret
+grep -q "without the install token" "$t/c2i/p/log" || bad "no log line about the token that could not be handed over"
 
 # 3: the UTC offset is handed over only when it has the form the agent parses
 for tz in +0530 -0330 +0000; do

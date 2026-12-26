@@ -16,7 +16,7 @@ hero:
       link: ./nodes/install
 features:
   - title: Gran variedad de pruebas
-    details: HTTP, Ping, TCPing, Ping continuo, DNS, DNS cifrado (DoH, DoT), traceroute, MTR, CDN, detección de secuestro, preparación para IPv6, comparación de resolvedores y comprobación TLS.
+    details: HTTP, Ping, TCPing, Ping continuo, DNS, DNS cifrado (DoH, DoT, DoQ), traceroute, MTR, CDN, detección de secuestro, preparación para IPv6, comparación de resolvedores y comprobación TLS.
   - title: Las direcciones de los nodos se mantienen privadas
     details: El sitio web, la API abierta y los enlaces compartidos nunca muestran las direcciones IP de los nodos.
   - title: API abierta

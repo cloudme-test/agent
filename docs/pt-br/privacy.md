@@ -32,12 +32,16 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
   outra região reconheçam você assim que você entra na conta (válido por 60 segundos e removido quando você sai da
   conta).
   O `__Host-cmt_oauth` é usado no processo para entrar com o Google (válido por 10 minutos).
-  O `cmt_lang` é o cookie que guarda o idioma que você escolheu no menu de idiomas do site principal ou, enquanto sua sessão estiver ativa,
+  O `cmt_lang` é o cookie que guarda o idioma que você escolheu no menu de idiomas do site ou da documentação ou, enquanto sua sessão estiver ativa,
   o idioma salvo na sua conta (válido por um ano, pode ser lido por scripts da página e não é usado para outros fins).
   O `cmt_theme` é o cookie que guarda o tema do site salvo na sua conta (Escuro, Claro ou Seguir o sistema)
   para que o site abra com esse tema. Ele é definido quando você entra na conta e quando, com a sessão ativa, abre o
   site ou muda de tema. O cookie é excluído quando não há um tema salvo na sua conta ou quando você exclui sua conta.
   Sair da conta não o exclui. Ele é válido por um ano, pode ser lido por scripts da página e é usado apenas para isso.
+  O `cmt_out` é o cookie de saída da conta. Ele guarda apenas a data e a hora da última saída da conta neste navegador, para que um formulário
+  preenchido antes disso não apareça de novo. Ele é definido quando você sai da conta, quando exclui sua conta e quando sai de outro dos nossos
+  sites em cloud.me e ao mesmo tempo deste, mas não quando a sessão apenas expira (válido por um ano, atualizado na próxima saída da conta,
+  enviado apenas para www.cloud.me, pode ser lido por scripts da página e não é usado para outros fins).
   Outros três são comuns aos nossos sites em cloud.me, como o Cloud.me BGP. O `cm_theme` e o `cm_lang` guardam o tema e o idioma que você
   escolheu por último e quando você os escolheu (válidos por um ano, podem ser lidos por scripts da página; enquanto sua sessão estiver ativa,
   uma escolha mais recente também é salva na sua conta). O `cm_auth` indica apenas que este navegador pode ter uma sessão ativa (válido por até
@@ -45,10 +49,10 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
   sai dele, o `__Host-cmt_sso` (30 minutos) ou o `__Host-cmt_sso_lo` (10 minutos) guarda um valor aleatório com o qual encontramos sua solicitação.
   A Cloudflare e seu sistema Turnstile de verificação humana podem definir cookies por motivos de segurança, conforme descrito na documentação
   da própria Cloudflare. Nenhum desses cookies é usado para publicidade ou rastreamento entre sites. O site da documentação
-  abre com o tema que você escolheu no site principal, e o seletor dele muda essa mesma escolha. Ela é guardada no seu navegador e no cookie
-  `cm_theme`.
+  compartilha o tema e o idioma com o site principal, e mudá-los ali muda essa mesma escolha. O tema é guardado no seu navegador e no cookie
+  `cm_theme`; o idioma, nos cookies `cmt_lang` e `cm_lang`.
   Ele não define nenhum outro cookie, e suas configurações de busca são guardadas só no seu navegador. Para abrir a documentação no seu idioma,
-  nosso servidor lê o cookie `cmt_lang` e os idiomas solicitados pelo seu navegador (no cabeçalho `Accept-Language`).
+  nosso servidor lê os cookies `cm_lang` e `cmt_lang` e os idiomas solicitados pelo seu navegador (no cabeçalho `Accept-Language`).
 
 | Dados | Prazo de retenção |
 |---|---|
@@ -72,6 +76,8 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
 | Estatísticas de demanda (um hash com sal do IP para visitantes e o ID da conta para membros) | 35 dias |
 | ID de uma conta do Google desvinculada (para impedir que ela seja vinculada novamente de forma automática) | até você vinculá-la novamente ou excluir sua conta |
 | Logs dos servidores (com IDs de contas e endereços de e-mail mascarados) | com rotação, geralmente por alguns dias |
+| Conexões de assistentes de IA (nome, tipo, permissões, hash da chave, datas) | até 90 dias após o término | <!-- assistants: on -->
+| Chamadas de assistentes de IA (horário, ferramenta, resultado, pontos e número do teste; não o que foi perguntado) | 30 dias | <!-- assistants: on -->
 | Backups do banco de dados | cerca de 5 a 6 semanas |
 
 ## Nós hospedados — o que o agente informa {#hosted-nodes-what-the-agent-reports}
@@ -79,10 +85,12 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
 O agente informa apenas os dados necessários para realizar medições e agendar tarefas (os campos são definidos no [protocolo do agente](./protocol)).
 
 - **Registro inicial** — O token de instalação de uso único, a chave pública que o próprio nó gerou, a versão do agente,
-  a plataforma (Linux, Docker, OpenWrt, Merlin), o sistema operacional e a arquitetura da CPU. A partir daí, o nó se
+  a plataforma (Linux, um contêiner, OpenWrt, Merlin, Android), o sistema operacional e a arquitetura da CPU. A partir daí, o nó se <!-- macos: off -->
+  a plataforma (Linux, macOS, um contêiner, OpenWrt, Merlin, Android), o sistema operacional e a arquitetura da CPU. A partir daí, o nó se <!-- macos: on -->
   autentica com a própria chave e o token deixa de ser usado.
 - **A cada conexão com um gateway e a cada sondagem de latência** — O ID do nó, a versão do agente, a plataforma, o sistema operacional,
-  a arquitetura, o canal de atualização, o modelo da CPU ou da placa (obtido de `/proc/cpuinfo`, que em placas ARM normalmente informa o modelo da placa),
+  a arquitetura, o canal de atualização, o modelo da CPU ou da placa (obtido de `/proc/cpuinfo`, que em placas ARM normalmente informa o modelo da placa), <!-- macos: off -->
+  a arquitetura, o canal de atualização, o modelo da CPU ou da placa (obtido de `/proc/cpuinfo`, que em placas ARM normalmente informa o modelo da placa; em um Mac, o nome do chip), <!-- macos: on -->
   a memória total e os testes que o nó pode executar. A cada conexão, também são listados os resultados cuja entrega ainda não foi confirmada
   e a atualização malsucedida mais recente (versões e motivo). A partir da versão 1.5, o agente também informa as
   impressões digitais (informações públicas) das chaves públicas de lançamento que aceita para verificar a assinatura
@@ -130,6 +138,7 @@ Os modelos da CPU e da placa, a memória, o tráfego, os tempos de atividade e o
 | Informações sobre o dispositivo do nó — plataforma, sistema operacional, arquitetura, modelo da CPU ou da placa, memória total, versão do agente, versão do pacote, canal de atualização, recursos disponíveis, chaves públicas de lançamento aceitas pelo nó, atualização malsucedida mais recente, autoteste mais recente (mantemos apenas o último, e a fila entre os gateways e nosso banco de dados também mantém cada autoteste por até 24 horas), o momento em que ele foi realizado e os limites que você definiu | enquanto o nó existir. Os dados são apagados com a exclusão do nó ou da conta |
 | Histórico de alterações de localização do nó, com o novo endereço IP público, o anterior e a localização obtida a partir do IP | 90 dias. A entrada mais recente de cada nó é mantida junto com o nó. A exclusão do nó ou da conta apaga os endereços do histórico |
 | Endereço apresentado pelo nó ao acessar nossos servidores de verificação, armazenado nos registros de verificação | 90 dias. O endereço é apagado com a exclusão do nó ou da conta |
+| Qual faixa de rede (IPv4 /24 ou IPv6 /48, exceto em redes móveis) contou para o nível de colaborador em cada dia e para quem: um hash com sal da faixa e outro que representa a conta, sem endereço IP nem ID da conta | 90 dias, também depois da exclusão do nó ou da conta, porque uma faixa conta para uma única conta em 90 dias |
 | Dados mantidos após a exclusão de um nó, como ID, proprietário, chave pública, localização, ISP e datas e horários de criação e exclusão | junto com o registro do nó, para manter registros financeiros, analisar recursos e prevenir abusos |
 | Status registrado a cada minuto — se o nó está online ou offline, a carga média de 1 minuto, a memória em uso, o número de tarefas em execução, a latência até o gateway e o tempo de execução do programa do nó desde a última inicialização (usado para detectar ciclos de reinicialização após uma atualização) | 90 dias |
 | Demais valores do sinal de atividade — tamanho dos resultados que aguardam envio, contadores de tráfego e limite em vigor | sem armazenamento persistente. Apenas os valores mais recentes ficam em memória e são descartados cerca de 90 segundos depois que o nó fica offline |

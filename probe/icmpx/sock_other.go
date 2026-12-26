@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package icmpx
 
@@ -12,8 +12,16 @@ import (
 	"go.cloud.me/test-agent/probe/rxstamp"
 )
 
-// otherSock is the x/net/icmp socket of systems other than Linux (development
-// builds): no receive stamps, and no Demux.Sync.
+// pingMode, errorLead and arrivalClock: see sock_darwin.go.
+const (
+	pingMode  = ModePing
+	errorLead = 0
+)
+
+func arrivalClock(t time.Time) int64 { return t.UnixNano() }
+
+// otherSock is the x/net/icmp socket of systems other than Linux and macOS
+// (development builds): no receive stamps, and no Demux.Sync.
 type otherSock struct {
 	pc    *icmp.PacketConn
 	hooks readHooks

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.cloud.me/test-agent/internal/testcert"
+	"go.cloud.me/test-agent/netguard/netguardtest"
 	"go.cloud.me/test-agent/probe/core"
 	"go.cloud.me/test-agent/proto"
 )
@@ -102,6 +103,7 @@ func TestRedirectLimit(t *testing.T) {
 // the "must block" suite: the first hop is allowed, every second hop must be
 // refused before a packet is sent, and the hops so far are kept.
 func TestRedirectToBlockedTargets(t *testing.T) {
+	netguardtest.NeedLoopback(t, "127.0.0.2")
 	srv, _, _ := redirectServer(t)
 	trap, err := net.Listen("tcp4", "127.0.0.2:0")
 	if err != nil {
@@ -258,7 +260,7 @@ func TestRedirectCredentialRules(t *testing.T) {
 	const both = "session=1|Bearer x"
 	const none = "|"
 	ca := testcert.NewCA(t)
-	hosts := map[string][]string{"site.test": {"127.0.0.1"}, "other.test": {"127.0.0.1"}, "ſite.test": {"127.0.0.1"},
+	hosts := map[string][]string{"site.test": {"127.0.0.1"}, "other.test": {"127.0.0.1"}, "xn--ite-f3a.test": {"127.0.0.1"},
 		"SITE.Test": {"127.0.0.1"}} // a real resolver ignores case
 	run := func(t *testing.T, start string) *proto.HTTPResult {
 		t.Helper()
@@ -408,6 +410,70 @@ func TestUnusableRedirects(t *testing.T) {
 		var f *core.Failure
 		if !errors.As(err, &f) || f.Status != proto.StatusFailed || f.Code != proto.CodeHTTPFailed || res == nil || len(res.Hops) != 1 {
 			t.Errorf("%s: %+v, %v", name, res, err)
+		}
+	}
+}
+
+// TestUnusableLocationIsNotRepeated: what the server wrote stays out of the
+// result and of the message: a user name and a password, the name of a host in
+// its own network. The result names the URL that sent the redirect.
+func TestUnusableLocationIsNotRepeated(t *testing.T) {
+	var location string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", location)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	start := fmt.Sprintf("http://site.test:%d/start", netip.MustParseAddrPort(srv.Listener.Addr().String()).Port())
+	r := newResolver(map[string][]string{"site.test": {"127.0.0.1"}})
+	for _, location = range []string{"https://alice:s3cret@site.test/cb?token=xyz", "ftp://alice:s3cret@files.corp/", "//alice:s3cret@site.test/",
+		"ftp://files.corp/archive", "https://alice:s3cret@site.test/%zz", "https:///alice", "http://" + strings.Repeat("\u00fc", 70) + ".alice.test/"} {
+		p := params(start)
+		p.MaxRedirects = 2
+		res, err := Run(context.Background(), testEnv(t, r, nil), p)
+		var f *core.Failure
+		if !errors.As(err, &f) || f.Status != proto.StatusFailed || f.Code != proto.CodeHTTPFailed || res == nil || len(res.Hops) != 1 || res.URL != start {
+			t.Errorf("%s: %+v, %v", location, res, err)
+			continue
+		}
+		said := fmt.Sprintf("%+v %s", res, core.SafeMessage(err))
+		for _, word := range []string{"alice", "s3cret", "token", "corp"} {
+			if strings.Contains(said, word) {
+				t.Errorf("%s: %q is repeated: %s", location, word, said)
+			}
+		}
+		valid(t, "result-http.json", res)
+	}
+}
+
+// TestRedirectToANameInOtherLetters: a Location with a name in other letters,
+// as they are or percent-encoded, is followed under its ASCII form, which is
+// what is looked up and shown; the host the test named is the same host in
+// either form, so the task's Cookie goes along.
+func TestRedirectToANameInOtherLetters(t *testing.T) {
+	var location, cookie string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie = r.Header.Get("Cookie")
+		if r.URL.Path == "/start" {
+			w.Header().Set("Location", location)
+			w.WriteHeader(http.StatusFound)
+		}
+	}))
+	defer srv.Close()
+	port := netip.MustParseAddrPort(srv.Listener.Addr().String()).Port()
+	r := newResolver(map[string][]string{"site.test": {"127.0.0.1"}, "xn--bcher-kva.test": {"127.0.0.1"}})
+	for _, c := range []struct{ from, to, cookie string }{
+		{"site.test", "b\u00fccher.test", ""},
+		{"site.test", "B\u00dcCHER.test", ""},
+		{"site.test", "b%C3%BCcher.test", ""},
+		{"xn--bcher-kva.test", "b\u00fccher.test", "a=b"},
+	} {
+		location = fmt.Sprintf("http://%s:%d/end", c.to, port)
+		p := params(fmt.Sprintf("http://%s:%d/start", c.from, port))
+		p.MaxRedirects, p.Headers = 1, []proto.Header{{Name: "Cookie", Value: "a=b"}}
+		res, err := Run(context.Background(), testEnv(t, r, nil), p)
+		if err != nil || res.Status != http.StatusOK || res.URL != fmt.Sprintf("http://xn--bcher-kva.test:%d/end", port) || cookie != c.cookie {
+			t.Errorf("%s to %s: %+v, %v, cookie %q", c.from, c.to, res, err, cookie)
 		}
 	}
 }

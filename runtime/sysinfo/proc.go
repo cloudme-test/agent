@@ -1,5 +1,5 @@
-// Package sysinfo reads host health from /proc and checks that the clock is
-// believable. Network capabilities are detected by package probe/caps, not
+// Package sysinfo reads host health from /proc (macOS: from sysctl) and checks
+// that the clock is believable. Network capabilities are detected by package probe/caps, not
 // here.
 package sysinfo
 
@@ -113,7 +113,8 @@ func sanitizeCPUModel(v string) string {
 	return v
 }
 
-// Reader reads the files under Root ("" = "/").
+// Reader reads the files under Root ("" = "/"). macOS has no /proc: with an empty
+// Root the figures come from the system there (host_darwin.go).
 type Reader struct{ Root string }
 
 func (r Reader) read(rel string) string {
@@ -130,18 +131,29 @@ func (r Reader) read(rel string) string {
 
 // Load1 returns the 1-minute load average, 0 when unknown.
 func (r Reader) Load1() float64 {
+	if hostHas && r.Root == "" {
+		return hostLoad1()
+	}
 	l, _ := ParseLoadAvg(r.read("proc/loadavg"))
 	return l
 }
 
 // MemTotalMB returns total memory in MiB, 0 when unknown.
 func (r Reader) MemTotalMB() int {
+	if hostHas && r.Root == "" {
+		t, _ := hostMemory()
+		return t
+	}
 	t, _, _ := ParseMemInfo(r.read("proc/meminfo"))
 	return t
 }
 
 // MemUsedMB returns MemTotal - MemAvailable in MiB, 0 when unknown.
 func (r Reader) MemUsedMB() int {
+	if hostHas && r.Root == "" {
+		_, u := hostMemory()
+		return u
+	}
 	t, a, err := ParseMemInfo(r.read("proc/meminfo"))
 	if err != nil || a > t {
 		return 0
@@ -150,4 +162,9 @@ func (r Reader) MemUsedMB() int {
 }
 
 // CPUModel returns the CPU name, "" when unknown.
-func (r Reader) CPUModel() string { return ParseCPUModel(r.read("proc/cpuinfo")) }
+func (r Reader) CPUModel() string {
+	if hostHas && r.Root == "" {
+		return hostCPUModel()
+	}
+	return ParseCPUModel(r.read("proc/cpuinfo"))
+}

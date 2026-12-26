@@ -35,13 +35,17 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
   cerrar sesión.
   La cookie `__Host-cmt_oauth` se usa en el proceso de inicio
   de sesión con Google y es válida durante 10 minutos. La cookie de idioma `cmt_lang` guarda el idioma que elegiste en el menú
-  de idiomas del sitio principal o, mientras tienes la sesión iniciada, el idioma guardado en tu cuenta. Es válida durante
+  de idiomas del sitio o de la documentación o, mientras tienes la sesión iniciada, el idioma guardado en tu cuenta. Es válida durante
   un año, los scripts de la página pueden leerla y no se usa para ningún otro fin.
   La cookie de tema `cmt_theme` contiene el tema del sitio guardado en tu cuenta (Oscuro, Claro o
   Según el sistema) para que el sitio se abra con ese tema. Se establece cuando inicias sesión y cuando, con la
   sesión iniciada, abres el sitio o cambias de tema. Se elimina si no hay ningún tema guardado en tu cuenta o si
   eliminas tu cuenta. Cerrar sesión no elimina la cookie. Es válida durante un año y los scripts de la página pueden
   leerla. No se usa para ningún otro fin.
+  La cookie de cierre de sesión `cmt_out` guarda únicamente la fecha y la hora del último cierre de sesión en este navegador, para que un
+  formulario rellenado antes no vuelva a mostrarse. Se establece cuando cierras sesión, cuando eliminas tu cuenta y cuando cierras sesión en otro
+  de nuestros sitios de cloud.me y a la vez en este, pero no cuando la sesión simplemente caduca. Es válida durante un año y se actualiza con el
+  siguiente cierre de sesión. Solo se envía a www.cloud.me y los scripts de la página pueden leerla. No se usa para ningún otro fin.
   Otras tres son comunes a nuestros sitios de cloud.me, como Cloud.me BGP. `cm_theme` y `cm_lang` guardan el tema y el
   idioma que elegiste por última vez y cuándo los elegiste. Son válidas durante un año y los scripts de la página pueden
   leerlas. Mientras tienes la sesión iniciada, una elección más reciente también se guarda en tu cuenta. `cm_auth` solo
@@ -51,10 +55,10 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
   encontramos tu solicitud. Cloudflare y su sistema Turnstile de
   verificación humana pueden establecer cookies por motivos de seguridad, como se describe en la documentación de Cloudflare.
   Ninguna de estas cookies se usa para publicidad ni para el seguimiento entre sitios web. El sitio de documentación
-  se muestra con el tema que elegiste en el sitio principal, y su selector cambia esa misma elección. Se guarda en tu navegador
-  y en la cookie `cm_theme`. No establece ninguna otra cookie, y la configuración de búsqueda se guarda
+  comparte el tema y el idioma con el sitio principal, y si los cambias allí, cambia esa misma elección. El tema se guarda en tu navegador
+  y en la cookie `cm_theme`; el idioma, en las cookies `cmt_lang` y `cm_lang`. No establece ninguna otra cookie, y la configuración de búsqueda se guarda
   solo en tu navegador. Para abrir la
-  documentación en tu idioma, nuestro servidor lee la cookie `cmt_lang` y los idiomas que solicita tu navegador (en el
+  documentación en tu idioma, nuestro servidor lee las cookies `cm_lang` y `cmt_lang` y los idiomas que solicita tu navegador (en el
   encabezado `Accept-Language`).
 
 | Datos | Plazo de conservación |
@@ -79,6 +83,8 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
 | Estadísticas de demanda (un hash con sal de la IP para los invitados y el ID de la cuenta para los miembros) | 35 días |
 | ID de una cuenta de Google desvinculada (para evitar que se vuelva a vincular automáticamente) | Hasta que vuelvas a vincularla o elimines tu cuenta |
 | Registros de los servidores (con ID de cuenta y direcciones de correo electrónico enmascaradas) | En rotación, normalmente unos días |
+| Conexiones de asistentes de IA (nombre, tipo, permisos, hash de la clave, fechas) | Hasta 90 días después de que terminen | <!-- assistants: on -->
+| Llamadas de asistentes de IA (hora, herramienta, resultado, puntos y número de la prueba; no lo que se preguntó) | 30 días | <!-- assistants: on -->
 | Copias de seguridad de la base de datos | Unas 5–6 semanas |
 
 ## Qué datos comunica el agente de los nodos alojados {#hosted-nodes-what-the-agent-reports}
@@ -86,11 +92,13 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
 El agente solo comunica los datos necesarios para realizar las mediciones y programar las tareas. Los campos se definen en el [protocolo del agente](./protocol).
 
 - **Primer registro** — El agente comunica el token de instalación de un solo uso, la clave pública que generó el propio nodo, la
-  versión del agente, la plataforma (Linux, Docker, OpenWrt, Merlin), el sistema operativo y la arquitectura de la CPU. A partir
+  versión del agente, la plataforma (Linux, un contenedor, OpenWrt, Merlin, Android), el sistema operativo y la arquitectura de la CPU. A partir <!-- macos: off -->
+  versión del agente, la plataforma (Linux, macOS, un contenedor, OpenWrt, Merlin, Android), el sistema operativo y la arquitectura de la CPU. A partir <!-- macos: on -->
   de entonces, el nodo se autentica con su propia clave y el token no vuelve a usarse.
 - **Cada conexión a un gateway y cada sondeo de latencia** — El agente comunica el identificador del nodo, la versión del agente,
   la plataforma, el sistema operativo, la arquitectura, el canal de publicación, el modelo de CPU o de placa que figura en
-  `/proc/cpuinfo` (las placas ARM suelen indicar el modelo de placa), la memoria total y las pruebas que puede ejecutar el nodo.
+  `/proc/cpuinfo` (las placas ARM suelen indicar el modelo de placa), la memoria total y las pruebas que puede ejecutar el nodo. <!-- macos: off -->
+  `/proc/cpuinfo` (las placas ARM suelen indicar el modelo de placa; en un Mac, el nombre del chip), la memoria total y las pruebas que puede ejecutar el nodo. <!-- macos: on -->
   Al conectarse, el agente también indica los resultados cuya entrega aún no se ha confirmado y la actualización fallida más
   reciente (las versiones y el motivo). A partir de la versión 1.5, el agente también indica las huellas digitales
   (información pública) de las claves públicas de publicación que acepta para verificar la firma de una actualización,
@@ -148,6 +156,7 @@ Nunca se muestran los modelos de CPU y de placa, la memoria, el tráfico, los ti
 | Información del dispositivo del nodo, que incluye la plataforma, el sistema operativo, la arquitectura, el modelo de CPU o de placa, la memoria total, la versión del agente, la versión del paquete, el canal de publicación, las capacidades, las claves públicas de publicación que acepta el nodo, la actualización fallida más reciente, la última prueba de su propio rendimiento (solo se conserva la más reciente y la cola entre los gateways y nuestra base de datos también retiene cada prueba durante un máximo de 24 horas) y el momento en que se realizó, así como los límites que configures | Mientras exista el nodo. Se borra al eliminar el nodo o la cuenta |
 | Historial de cambios de ubicación del nodo, con la nueva dirección IP pública, la anterior y la ubicación deducida de la IP | 90 días. La entrada más reciente de cada nodo se conserva con el nodo. Al eliminar el nodo o la cuenta, se borran las direcciones del historial |
 | Dirección que presentó el nodo al comunicarse con nuestros servidores de verificación, guardada en los registros de verificación | 90 días. Se borra al eliminar el nodo o la cuenta |
+| Qué rango de red (IPv4 /24 o IPv6 /48, salvo en redes móviles) contó para el nivel de colaborador en cada día y para quién: un hash con sal del rango y otro que representa la cuenta, sin dirección IP ni ID de cuenta | 90 días, también después de eliminar el nodo o la cuenta, porque un rango cuenta para una sola cuenta en 90 días |
 | Datos que se conservan tras eliminar un nodo, como su identificador, propietario, clave pública, ubicación, ISP y fechas y horas de creación y eliminación | Junto con el registro del nodo, para mantener los registros financieros, atender apelaciones y prevenir abusos |
 | Estado registrado cada minuto, que incluye si el nodo está en línea, la carga de 1 minuto, la memoria en uso, el número de tareas en ejecución, la latencia al gateway y el tiempo que lleva en ejecución el programa del nodo desde su último inicio (para detectar bucles de reinicio tras una actualización) | 90 días |
 | Los demás valores del latido (tamaño de los resultados pendientes de envío, contadores de tráfico y límite vigente) | No se guardan de forma persistente. Solo se conservan en memoria los valores más recientes, que se pierden unos 90 segundos después de que el nodo se desconecte |

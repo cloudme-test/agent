@@ -129,6 +129,12 @@ func redirected(cur *url.URL, location string) *url.URL {
 	if host == "" {
 		return nil
 	}
+	setHost(u, host)
+	return u
+}
+
+// setHost puts host in the place of u's, the port kept.
+func setHost(u *url.URL, host string) {
 	if port := u.Port(); port != "" {
 		u.Host = net.JoinHostPort(host, port)
 	} else if strings.Contains(host, ":") {
@@ -136,7 +142,6 @@ func redirected(cur *url.URL, location string) *url.URL {
 	} else {
 		u.Host = host
 	}
-	return u
 }
 
 // follows reports whether a redirect is to be followed, and notes the host of
@@ -453,6 +458,7 @@ func (c *Call) exchange(ctx context.Context, p *prober, h *hop, req *http.Reques
 			return onceTLSConn{onceConn: conn, tls: sess}, nil // the transport starts the handshake
 		},
 		Protocols:              Protocols(p.params.HTTPVersion, h.url.Scheme),
+		HTTP2:                  http2Config(req.Method),
 		DisableKeepAlives:      true,
 		DisableCompression:     true,
 		MaxResponseHeaderBytes: MaxHeaderBytes,

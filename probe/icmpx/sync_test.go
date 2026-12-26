@@ -52,7 +52,7 @@ func TestSyncUnsupported(t *testing.T) {
 // scriptSock is a socket whose queue never drains (queued is always 1) and
 // whose messages come from msgs with the arrival stamps given there.
 type scriptSock struct {
-	msgs   chan int64 // arrival stamps (Unix ns) of messages that answer nothing
+	msgs   chan int64 // arrival stamps (arrivalClock) of messages that answer nothing
 	steady bool
 	hooks  readHooks
 	last   readInfo
@@ -117,7 +117,7 @@ func TestSyncDoneByALaterArrival(t *testing.T) {
 		began := time.Now()
 		synced := make(chan error, 1)
 		go func() { synced <- d.Sync(ctx) }()
-		s.msgs <- began.Add(c.arrival).UnixNano() // handed on while Sync waits
+		s.msgs <- arrivalClock(began.Add(c.arrival)) // handed on while Sync waits
 		err := <-synced
 		cancel()
 		d.Close()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the outputs of build.sh: all 16 binaries exist, are static Linux
+# Checks the outputs of build.sh: all 18 binaries exist, the 16 for Linux are static
 # executables of the right machine (word size and byte order too) without an
 # interpreter, the router builds with the empty dynamic segment of tools/elfdyn
 # (cmt-elfdyn -check) and the server builds without any, carry exactly
@@ -7,7 +7,8 @@
 # (nojsonv2 on router builds only), stay inside the MIPS
 # flash budget of the release builds (10 MiB uncompressed, for routers with 16 MB of
 # flash), print the version for both `--version` and `version`, and SHA256SUMS
-# matches. A router mips or mipsle build over 9.5 MiB (the target) is a warning.
+# matches. The two for macOS are Mach-O programs of the right machine that need macOS 13,
+# with the linker's signature on arm64, which does not start without one. A router mips or mipsle build over 9.5 MiB (the target) is a warning.
 # Usage: check-build.sh <dist> <version>
 set -euo pipefail
 dist="$1"; ver="$2"; here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,27 +32,34 @@ machine() {
   esac
 }
 n=0
-while read -r arch _goarch _env _main server; do
+while read -r arch _goarch _env _main server macos; do
   case "$arch" in ""|\#*) continue ;; esac
   flavors=(router)
   if [ "$server" = 1 ]; then flavors=(server router); fi
+  if [ "$macos" = 1 ]; then flavors+=(macos); fi
   for fl in "${flavors[@]}"; do
     name="cloudme-test-agent-$ver-$fl-$arch"; f="$dir/$name"
     if [ ! -x "$f" ]; then bad "MISSING $f"; continue; fi
     n=$((n + 1))
     desc="$(file -b "$f")"
     case "$desc" in *interpreter*) bad "INTERPRETER $name: $desc" ;; esac
-    if [ "$fl" = router ]; then
+    if [ "$fl" = macos ]; then
+      case "$arch" in amd64) mach='Mach-O 64-bit (x86_64 executable|executable x86_64)' ;; *) mach='Mach-O 64-bit (arm64 executable|executable arm64)' ;; esac
+      printf '%s\n' "$desc" | grep -Eq "^$mach" || bad "WRONG MACHINE $name: $desc"
+      # LC_CODE_SIGNATURE is load command 0x1d; its blob starts with the magic FADE0CC0.
+      if [ "$arch" = arm64 ] && ! LC_ALL=C grep -qaP '\xfa\xde\x0c\xc0' "$f"; then bad "NO SIGNATURE $name"; fi
+    elif [ "$fl" = router ]; then
       # file calls the empty dynamic segment "dynamically linked"; it names no library.
       "$dist/tools/cmt-elfdyn" -check "$f" || bad "NO EMPTY DYNAMIC SEGMENT $name"
     else
       case "$desc" in *"statically linked"*) ;; *) bad "NOT STATIC $name: $desc" ;; esac
     fi
-    printf '%s\n' "$desc" | grep -Eq "^ELF $(machine "$arch")" || bad "WRONG MACHINE $name: $desc"
+    if [ "$fl" != macos ]; then printf '%s\n' "$desc" | grep -Eq "^ELF $(machine "$arch")" || bad "WRONG MACHINE $name: $desc"; fi
     info="$(go version -m "$f")"
     tags="$(printf '%s\n' "$info" | awk '$1 == "build" && $2 ~ /^-tags=/ { sub(/^-tags=/, "", $2); print $2 }')"
     want=cmt_testkey
     if [ "$fl" = server ]; then want=http3,cmt_android,cmt_testkey; fi
+    if [ "$fl" = macos ]; then want=http3,cmt_testkey; fi
     [ "$tags" = "$want" ] || bad "TAGS $name: '$tags', want '$want'"
     if [ "$fl" = router ] && printf '%s\n' "$info" | grep -q 'github.com/quic-go/quic-go'; then
       bad "QUIC-GO linked into router build $name"
@@ -65,7 +73,7 @@ while read -r arch _goarch _env _main server; do
     grep -q "  $name\$" "$dir/SHA256SUMS" 2>/dev/null || bad "SHA256SUMS lacks $name"
   done
 done < "$here/arches.txt"
-[ "$n" = 16 ] || bad "found $n binaries, want 16"
+[ "$n" = 18 ] || bad "found $n binaries, want 18"
 if [ -f "$dir/SHA256SUMS" ]; then
   (cd "$dir" && sha256sum -c --quiet SHA256SUMS) || bad "SHA256SUMS does not match the files"
 fi

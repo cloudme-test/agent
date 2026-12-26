@@ -30,7 +30,8 @@ reap_fakes() {
   [ -f "$C/fake.pids" ] || return 0
   while read -r p; do kill "$p" 2>/dev/null || true; done < "$C/fake.pids"
 }
-trap 'reap_fakes; rm -rf "$t"' EXIT
+ld="/cmt-check-owrt.$$"   # a "disk" below / (not below /tmp, which others can write)
+trap 'reap_fakes; rm -rf "$t" "$ld"' EXIT
 fail=0
 bad() { echo "FAIL $*"; fail=1; }
 
@@ -99,11 +100,22 @@ EOF
 cat > "$t/bin/uci" <<'EOF'
 #!/bin/sh
 # A pretend uci: the config file is $CMT_R/etc/config/cloudme-test, one KEY=VALUE per line
-# (KEY[]=VALUE for list entries), where KEY is cloudme-test.main[.option].
+# (KEY[]=VALUE for list entries), where KEY is cloudme-test.main[.option]. Every user of a
+# router can read the arguments of a command: uci.log has them all.
 db="$CMT_R/etc/config/cloudme-test"
+echo "uci $*" >> "$CMT_C/uci.log"
 [ "$1" = -q ] && shift
 cmd=$1; shift
 case "$cmd" in
+batch)
+	# lines "set KEY='VALUE'" on standard input
+	while IFS= read -r l; do
+		case "$l" in "set "*"='"*"'") ;; *) echo "uci stub: unsupported batch line: $l" >&2; exit 2 ;; esac
+		k=${l#set }; k=${k%%=*}; v=${l#*=\'}; v=${v%\'}
+		touch "$db"
+		awk -v k="$k" 'index($0, k "=") != 1' "$db" > "$db.n" && cat "$db.n" > "$db" && rm -f "$db.n"
+		printf '%s=%s\n' "$k" "$v" >> "$db"
+	done ;;
 set)
 	k=${1%%=*}; v=${1#*=}
 	touch "$db"
@@ -316,7 +328,8 @@ case "$name $1" in
 	case "$2" in
 	cloudme-test-agent | cloudme-test-agent-tmp)
 		cp "$CMT_T/init.stub" "$CMT_R/etc/init.d/cloudme-test"; chmod +x "$CMT_R/etc/init.d/cloudme-test"
-		mkdir -p "$CMT_R/etc/cloudme-test/state"
+		# like the real script: a link of the owner's is left as it is
+		[ -L "$CMT_R/etc/cloudme-test" ] || mkdir -p "$CMT_R/etc/cloudme-test/state"
 		[ -f "$CMT_R/etc/config/cloudme-test" ] || printf 'cloudme-test.main=agent\ncloudme-test.main.enabled=1\ncloudme-test.main.token=\n' > "$CMT_R/etc/config/cloudme-test" ;;
 	esac
 	exit 0 ;;
@@ -329,7 +342,7 @@ case "$name $1" in
 	case "$2" in
 	cloudme-test-agent | cloudme-test-agent-tmp)
 		rm -f "$CMT_R/etc/init.d/cloudme-test"
-		rm -rf "$CMT_R/etc/cloudme-test" "$CMT_R/tmp/cloudme-test" "$CMT_R/etc/config/cloudme-test" ;;
+		rm -rf "$CMT_R/etc/cloudme-test" "$CMT_R/tmp/cloudme-test" "$CMT_R/etc/config/cloudme-test" "$CMT_R/etc/cloudme-test-extra-ca.pem" ;;
 	esac
 	if [ -f "$CMT_C/fail-remove-half-$2" ]; then echo "Collected errors: $2 postrm failed" >&2; exit 255; fi
 	exit 0 ;;
@@ -352,6 +365,19 @@ start)
 	# signal-on-start holds a signal name: the installer receives it as the service is started (once)
 	if [ -f "$CMT_C/signal-on-start" ]; then sig=$(cat "$CMT_C/signal-on-start"); rm -f "$CMT_C/signal-on-start"; kill -"$sig" "$PPID"; fi
 	cp "$CMT_R/etc/config/cloudme-test" "$CMT_C/uci-at-start"
+	# the real init script hands the token to the agent in a file (with an old ujail, jail-conf-all,
+	# every setting), which the jail keeps open: jail-view is a second name of that file
+	mkdir -p "$CMT_R/var/run"; rm -f "$CMT_R/var/run/cloudme-test-jail.conf" "$CMT_C/jail-view"
+	tok=$(sed -n 's/^cloudme-test.main.token=//p' "$CMT_R/etc/config/cloudme-test")
+	if [ -n "$tok" ] || [ -f "$CMT_C/jail-conf-all" ]; then
+		{
+			if [ -f "$CMT_C/jail-conf-all" ]; then echo "CMT_TZ_OFFSET='+0000'"; fi
+			if [ -n "$tok" ]; then echo "CMT_TOKEN='$tok'"; fi
+			if [ -f "$CMT_C/jail-conf-all" ]; then echo "CMT_LOG_LEVEL='info'"; fi
+		} > "$CMT_R/var/run/cloudme-test-jail.conf"
+		chmod 0640 "$CMT_R/var/run/cloudme-test-jail.conf"
+		ln "$CMT_R/var/run/cloudme-test-jail.conf" "$CMT_C/jail-view"
+	fi
 	[ -f "$CMT_R/etc/cloudme-test/identity.json" ] && echo identity-present-at-start >> "$CMT_C/events.log"
 	[ -e "$CMT_R/tmp/cloudme-test/status.json" ] && echo stale-status-present >> "$CMT_C/events.log"
 	mkdir -p "$CMT_R/tmp/cloudme-test"
@@ -463,10 +489,16 @@ refused "--set name with a newline" --set "enabled${nl}x=1"
 refused "--set name with a blank (the whitelist must not match it)" --set "enabled token=x"
 refused "--set name with a blank, one word" --set "enabled 1=x"
 refused "--set with a control character" --set "token=$(printf 'a\rb')"
+refused "--set token with a quote" --set "token=a'b"
 refused "--set without a name" --set "=x"
 refused "token with a newline" --token "a${nl}b"
 refused "token with a blank" --token "a b"
 refused "--token without a value" --token
+refused "--token-file without a value" --token-file
+refused "missing token file" --token-file "$t/missing"
+printf '\nTOK\n' > "$t/token"; refused "token file with an empty first line" --token-file "$t/token"
+echo 'a b' > "$t/token"; refused "token file with a blank in the token" --token-file "$t/token"
+echo TOK > "$t/token"; refused "--token and --token-file" --token TOK --token-file "$t/token"
 refused "--mode fast" --mode fast
 refused "--mode without a value" --mode
 refused "unknown option" --bogus
@@ -509,7 +541,25 @@ has "$C/uci-at-start" "cloudme-test.main.token=TOK123" "token in the settings at
 has "$C/uci-at-start" "cloudme-test.main.enabled=1" "enabled at start"
 lacks "$C/uci-at-start" "cloudme-test.main.center=https://www.cloud.me" "default center is not written"
 [ "$(grep -c '^cloudme-test.main.token=' "$db")" = 0 ] || bad "the token is still in the settings after the agent connected: $(cat "$db")"
+# the token is never an argument of a command, and the file the jail holds has it no more
+no_token_args() { ! grep -qF -- "$1" "$C/uci.log" "$C/events.log" || bad "$2: the token is an argument of a command: $(grep -hF -- "$1" "$C/uci.log" "$C/events.log" | tr '\n' '|')"; }
+no_token_args TOK123 "fresh install"
+{ [ -f "$C/jail-view" ] && [ ! -s "$C/jail-view" ]; } || bad "the used token is still in the file the jail holds: $(cat "$C/jail-view" 2>&1)"
+[ "$(stat -c '%a %i' "$R/var/run/cloudme-test-jail.conf")" = "640 $(stat -c %i "$C/jail-view")" ] || bad "the jail's file was not changed in place, or its mode: $(stat -c '%a %i' "$R/var/run/cloudme-test-jail.conf")"
 [ ! -e "$R/etc/cloudme-test-extra-ca.pem" ] || bad "an extra CA appeared without --extra-ca"
+
+# the token from a file: the same, and no command has it as an argument
+newcase mipsel_24kc 20000
+echo "$CONNECTED" > "$C/agent-status"
+printf ' TOKF789 \r\nsecond line\n' > "$t/token"; chmod 0600 "$t/token"
+run --token-file "$t/token"
+rc_is 0 "token file"; out_has "connected as node n-123" "token file"; out_lacks "can read" "token file"
+has "$C/uci-at-start" "cloudme-test.main.token=TOKF789" "token file: the token in the settings at start"
+no_token_args TOKF789 "token file"
+[ "$(grep -c '^cloudme-test.main.token=' "$db")" = 0 ] || bad "token file: the token is still in the settings"
+[ "$(wc -l < "$t/token")" = 2 ] || bad "token file: the owner's file was changed"
+chmod 0644 "$t/token"; run --token-file "$t/token"
+rc_is 0 "token file others can read"; out_has "every user of this router can read $t/token" "token file others can read"
 
 # ---- 5. a second run: the feed line stays one, the installed variant is kept although the
 #         flash has less room now, nothing is removed
@@ -518,11 +568,26 @@ run
 rc_is 0 "rerun"; out_has "keeping the installed flash variant" "rerun"
 count "$R/etc/opkg/customfeeds.conf" "src/gz cloudme_test https://www.cloud.me/dl/openwrt/ipk/mipsle_softfloat" 1 "rerun"
 no_event "opkg remove cloudme-test-agent" "rerun"; no_event "opkg install cloudme-test-agent-tmp" "rerun"
+# a token given as an option is no argument of a command either; with an old ujail the other settings stay in the jail's file
+: > "$C/jail-conf-all"
+run --set token=TOK456; rc_is 0 "token as an option"; has "$C/uci-at-start" "cloudme-test.main.token=TOK456" "token as an option"; no_token_args TOK456 "token as an option"
+[ "$(cat "$C/jail-view")" = "$(printf "CMT_TZ_OFFSET='+0000'\nCMT_LOG_LEVEL='info'")" ] || bad "the jail's file after the token was used: $(cat "$C/jail-view")"
+rm -f "$C/jail-conf-all"
 # a customfeeds.conf without a final newline still gets its line on a line of its own
 printf 'src/gz other https://mirror.example/x' > "$R/etc/opkg/customfeeds.conf"
 run; rc_is 0 "no final newline"
 has "$R/etc/opkg/customfeeds.conf" "src/gz other https://mirror.example/x" "no final newline"
 has "$R/etc/opkg/customfeeds.conf" "src/gz cloudme_test https://www.cloud.me/dl/openwrt/ipk/mipsle_softfloat" "no final newline"
+
+# the feed has a new key: the one an earlier run put there is not trusted any more; keys of others stay
+echo 'untrusted comment: of another feed' > "$R/etc/opkg/keys/00000000000000aa"
+echo fedcba9876543210 > "$C/usign.out"
+run; rc_is 0 "new feed key"
+[ "$(cd "$R/etc/opkg/keys" && echo *)" = "00000000000000aa fedcba9876543210" ] || bad "new feed key: /etc/opkg/keys holds $(cd "$R/etc/opkg/keys" && echo *)"
+[ "$(cat "$R/etc/opkg/cloudme-test.keyid")" = fedcba9876543210 ] || bad "new feed key: keyid file $(cat "$R/etc/opkg/cloudme-test.keyid")"
+run; rc_is 0 "same feed key"; [ -f "$R/etc/opkg/keys/fedcba9876543210" ] || bad "the feed key was deleted by a run with the same key"
+run --uninstall; rc_is 0 "new feed key: uninstall"
+[ "$(cd "$R/etc/opkg/keys" && echo *)" = 00000000000000aa ] || bad "new feed key: the uninstall left $(cd "$R/etc/opkg/keys" && echo *)"
 
 # ---- 6. little flash: the RAM variant; another base, an extra CA and --set values
 newcase mipsel_24kc 5000
@@ -647,6 +712,102 @@ run --mode tmp
 rc_is 0 "state is a link"; [ "$(cat "$ae/identity.json")" = SECRET-IDENTITY ] || bad "the identity did not survive with state/ a link"
 [ ! -L "$ae/state" ] && [ ! -e "$ae/state/traffic.json" ] || bad "state/ was carried over as a link"
 [ "$(cat "$t/elsewhere/traffic.json")" = '{"x":1}' ] || bad "what the link pointed to was changed"
+
+# the extra CA, which removing a package deletes with the settings that name it, is there again after a
+# swap, after one that failed, and through the commands of the notice when nothing can be installed
+for how in works fails double; do
+  newcase mipsel_24kc 20000
+  echo "$CONNECTED" > "$C/agent-status"
+  run --token T --base-url https://test.example --extra-ca "$t/ca.pem"; rc_is 0 "extra CA and swap ($how): setup"
+  [ "$how" = works ] || : > "$C/fail-install-cloudme-test-agent-tmp"
+  [ "$how" != double ] || : > "$C/fail-install-cloudme-test-agent"
+  run --mode tmp --base-url https://test.example
+  if [ "$how" = works ]; then rc_is 0 "extra CA and swap"; else rc_is 1 "extra CA and swap ($how)"; fi
+  if [ "$how" = double ]; then
+    sed -n 's/^cloudme-test:   //p' "$C/out" | grep '^cp ' > "$t/restore.sh"
+    env PATH="$t/bin:/usr/bin:/bin" CMT_T="$t" CMT_C="$C" CMT_R="$R" sh "$t/restore.sh" > /dev/null 2>&1 || bad "extra CA and swap (double): the restore commands fail"
+  else
+    no_keep "extra CA and swap ($how)"
+  fi
+  cmp -s "$t/ca.pem" "$R/etc/cloudme-test-extra-ca.pem" || bad "extra CA and swap ($how): the certificate is gone"
+  [ "$(stat -c %a "$R/etc/cloudme-test-extra-ca.pem" 2>&1)" = 644 ] || bad "extra CA and swap ($how): mode $(stat -c %a "$R/etc/cloudme-test-extra-ca.pem" 2>&1)"
+  has "$db" "cloudme-test.main.extra_ca=$R/etc/cloudme-test-extra-ca.pem" "extra CA and swap ($how)"
+done
+
+# ---- 10b. /etc/cloudme-test as the owner's link to a disk: a swap keeps the link and what the agent
+#           has behind it, an uninstall removes the agent's files there and nothing else. The
+#           package stub removes only the link, as the packages before this did.
+if [ "$(id -u)" = 0 ]; then
+lt="$ld/disk/cmt"
+link_setup() { # NAME: swap_setup, with the agent's directory on the disk, which has files of the owner's too
+  swap_setup "$1"
+  rm -rf "$ld"; mkdir -p "$ld/disk"; chmod 0755 "$ld" "$ld/disk"
+  mv "$R/etc/cloudme-test" "$lt"; ln -s "$lt" "$R/etc/cloudme-test"
+  echo VERSION=v9 > "$lt/pin"; echo VERSION=v9 > "$lt/pin.back"; echo '{}' > "$lt/state/release-chain.json"; echo half > "$lt/state/.traffic.json.tmp123"; echo half > "$lt/.identity.json.tmp9"
+  mkdir "$lt/photos"; echo mine > "$lt/photos/identity.json"; echo mine > "$lt/notes.txt"
+  : > "$C/chown.log"
+}
+owners_kept() { # NAME: the owner's files behind the link are as they were
+  { [ "$(cat "$lt/photos/identity.json" 2>&1)" = mine ] && [ "$(cat "$lt/notes.txt" 2>&1)" = mine ]; } || bad "$1: the owner's files on the disk were touched"
+}
+link_kept() { [ "$(readlink "$R/etc/cloudme-test")" = "$lt" ] || bad "$1: /etc/cloudme-test is not the owner's link any more: $(ls -ld "$R/etc/cloudme-test")"; }
+only_owners() { # NAME: nothing of the agent's is left there, the directory is root's again
+  [ "$(cd "$lt" && find . -mindepth 1 | sort | tr '\n' ' ')" = "./notes.txt ./photos ./photos/identity.json " ] || bad "$1: left on the disk: $(cd "$lt" && find . -mindepth 1 | tr '\n' ' ')"
+  has "$C/chown.log" "chown -h root:root $lt" "$1"
+}
+link_setup "link swap"
+run --mode tmp
+rc_is 0 "link swap"; event "opkg install cloudme-test-agent-tmp" "link swap"
+link_kept "link swap"; swap_kept "link swap"; owners_kept "link swap"; no_keep "link swap"
+event identity-present-at-start "link swap: the agent was started without its identity"
+for f in pin pin.back state/release-chain.json state/.traffic.json.tmp123 .identity.json.tmp9; do [ ! -e "$lt/$f" ] || bad "link swap: $f was carried over"; done
+[ "$(stat -c %a "$lt") $(stat -c %a "$lt/state") $(stat -c %a "$lt/identity.json")" = "700 700 600" ] || bad "link swap: modes $(stat -c '%n %a' "$lt" "$lt/state" "$lt/identity.json" | tr '\n' ' ')"
+for f in "$lt" "$lt/state" "$R/etc/cloudme-test/identity.json"; do has "$C/chown.log" "chown -h cloudme-test:cloudme-test $f" "link swap: handed to the agent"; done
+: > "$C/chown.log"
+run --uninstall
+rc_is 0 "link uninstall"; out_has "the directory itself is yours and stays" "link uninstall"
+[ ! -L "$R/etc/cloudme-test" ] && [ ! -e "$R/etc/cloudme-test" ] || bad "link uninstall: the link is left"
+only_owners "link uninstall"; owners_kept "link uninstall"
+# a swap that fails, before or after the old package is gone, has the link again too
+for how in install-cloudme-test-agent-tmp remove-cloudme-test-agent remove-half-cloudme-test-agent; do
+  link_setup "link, fail-$how"; : > "$C/fail-$how"
+  run --mode tmp
+  rc_is 1 "link, fail-$how"; [ -f "$C/inst/cloudme-test-agent" ] || bad "link, fail-$how: the old variant is not back"
+  link_kept "link, fail-$how"; swap_kept "link, fail-$how"; owners_kept "link, fail-$how"; no_keep "link, fail-$how"
+done
+# nothing can be installed any more: the saved copy stays, and what the notice says makes the link again
+link_setup "link, double failure"
+: > "$C/fail-install-cloudme-test-agent-tmp"; : > "$C/fail-install-cloudme-test-agent"
+run --mode tmp
+rc_is 1 "link, double failure"
+sed -n 's/^cloudme-test:   //p' "$C/out" | grep -v 'init.d/cloudme-test\|ps w' > "$t/restore.sh"
+mkdir -p "$R/etc/cloudme-test/state"   # the package, installed later by the owner
+env PATH="$t/bin:/usr/bin:/bin" CMT_T="$t" CMT_C="$C" CMT_R="$R" sh "$t/restore.sh" > /dev/null 2>&1 || bad "link, double failure: the restore commands fail: $(cat "$t/restore.sh")"
+link_kept "link, double failure"; swap_kept "link, double failure"; owners_kept "link, double failure"
+# the disk is not mounted, or others can write above the directory (the agent does not start then
+# either): the swap changes nothing, the uninstall takes the link and says what it leaves
+for how in "not there" "others can write"; do
+  link_setup "link, $how"
+  if [ "$how" = "not there" ]; then mv "$lt" "$ld/away"; else chmod 0777 "$ld/disk"; fi
+  run --mode tmp
+  rc_is 1 "link, $how"; out_has "Nothing was changed" "link, $how"; no_event "init stop" "link, $how: the agent was stopped for nothing"
+  no_event "opkg remove cloudme-test-agent" "link, $how"; link_kept "link, $how"; no_keep "link, $how"
+  run --uninstall
+  rc_is 0 "link, $how: uninstall"; out_has "is not removed" "link, $how: uninstall"
+  [ ! -L "$R/etc/cloudme-test" ] || bad "link, $how: the uninstall left the link"
+  if [ "$how" = "not there" ]; then mv "$ld/away" "$lt"; fi
+  [ "$(cat "$lt/identity.json" 2>&1)" = SECRET-IDENTITY ] || bad "link, $how: the uninstall removed something there"
+  owners_kept "link, $how"
+done
+# what somebody put in the place of state/ is not followed
+link_setup "link, state is a link"
+rm -rf "$lt/state" "$t/elsewhere3"; mkdir "$t/elsewhere3"; echo keep > "$t/elsewhere3/traffic.json"; ln -s "$t/elsewhere3" "$lt/state"
+run --uninstall
+rc_is 0 "link, state is a link"; [ "$(cat "$t/elsewhere3/traffic.json" 2>&1)" = keep ] || bad "link, state is a link: it was followed"
+rm -rf "$ld"
+else
+  echo "check-openwrt-install: skipped the link to a disk (needs root)"
+fi
 
 # ---- 11. a swap whose new package fails to install puts the old variant back with its data,
 #          starts it again, and keeps no copy of the identity around
@@ -854,6 +1015,8 @@ WAIT=2 run --token KEEP; rc_is 0 "stale connected"
 out_lacks "connected as node" "stale connected"; out_has "has not connected yet" "stale connected"; out_has "token is still stored" "stale connected"
 [ ! -e "$R/tmp/cloudme-test/status.json" ] || bad "the stale status file was not removed"
 has "$db" "cloudme-test.main.token=KEEP" "token kept when the agent did not connect"
+has "$R/var/run/cloudme-test-jail.conf" "CMT_TOKEN='KEEP'" "token kept for the agent when it did not connect"
+out_has "uci commit cloudme-test; $R/etc/init.d/cloudme-test reload" "stale connected (how to remove the token)"
 newcase mipsel_24kc 20000
 mkdir -p "$R/tmp/cloudme-test"; ln -s "$t/secret" "$R/tmp/cloudme-test/status.json"   # a link in place of the status file
 WAIT=2 run --token T; rc_is 0 "status link"; out_has "has not connected yet" "status link"; [ "$(cat "$t/secret")" = ROOT-SECRET ] || bad "status link target changed"
@@ -909,6 +1072,7 @@ newcase mipsel_24kc 20000
 echo '{"phase":"token_rejected","connected":false}' > "$C/agent-status"
 run --token OLDTOKEN; rc_is 1 "token_rejected"; out_has "was rejected" "token_rejected"
 [ "$(grep -c '^cloudme-test.main.token=.' "$db")" = 0 ] || bad "a rejected token was left in the settings"
+[ ! -s "$C/jail-view" ] || bad "a rejected token was left in the file the jail holds"
 newcase mipsel_24kc 20000
 echo '{"phase":"need_token","connected":false}' > "$C/agent-status"
 run; rc_is 1 "need_token"; out_has "no install token" "need_token"

@@ -21,6 +21,15 @@ type Phone struct {
 // New returns a phone that nothing keeps awake.
 func New() *Phone { return &Phone{alarms: map[*alarm]bool{}} }
 
+// Computer is a computer whose sleep cuts off what is under way (awake.Computer).
+type Computer struct{ *Phone }
+
+// NewComputer returns a computer that has not slept yet.
+func NewComputer() Computer { return Computer{New()} }
+
+// SleepCutsOff implements awake.Computer.
+func (Computer) SleepCutsOff() {}
+
 // Hold implements awake.Keeper.
 func (p *Phone) Hold(time.Duration) func() {
 	p.mu.Lock()

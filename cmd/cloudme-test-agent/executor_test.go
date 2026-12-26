@@ -188,8 +188,9 @@ func TestSetupBuildsTheRealExecutorInsideRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
+	setup, recheck := setupMeasurement(prof, set, log, nil)
 	go func() {
-		done <- agent.Run(ctx, agent.Config{Profile: prof, Settings: set, Setup: setupMeasurement(prof, set, log, nil),
+		done <- agent.Run(ctx, agent.Config{Profile: prof, Settings: set, Setup: setup, Recheck: recheck, CapsEvery: 50 * time.Millisecond,
 			Self: upgrade.Binary{Version: "v1.0.0", Path: filepath.Join(root, "self")}, Arch: proto.ArchAMD64,
 			ReleaseKey: pub, TLS: &tls.Config{RootCAs: c.RootCAs}, Log: log,
 			BackoffMin: 10 * time.Millisecond, BackoffMax: 100 * time.Millisecond})
@@ -226,5 +227,27 @@ func TestProbeCounters(t *testing.T) {
 		"cmt_icmp_refused_after_drops_total", traceprobe.RefusedAfterDrops()}
 	if !slices.Equal(c, want) {
 		t.Fatalf("probeCounters() = %v, want %v", c, want)
+	}
+}
+
+// When the host can do more, the executor takes what it refused, and the list for the next hello says so: they never differ.
+func TestRecheckTellsTheExecutor(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	m := newMeasurement(t.Context(), platform.Profile{}, settings.Settings{}, log, nil)
+	full := m.caps
+	less := slices.DeleteFunc(slices.Clone(full), func(c proto.Capability) bool { return c == proto.CapICMP4 })
+	ping := proto.Task{TaskID: "k1", TestID: "t1", Kind: proto.KindPing, Params: []byte(`{"host":"example.com","count":1}`), IPVersion: 4,
+		DeadlineUnixMs: time.Now().Add(time.Minute).UnixMilli()}
+	cfg := proto.NodeConfig{HeartbeatSec: 25, AllowedKinds: proto.AllKinds()}
+	m.caps = less
+	m.runner.(runnerAdapter).r.(*probe.Executor).SetCaps(less)
+	if code, _ := m.runner.Check(ping, cfg); code != proto.CodeUnsupported {
+		t.Fatalf("Check = %q on a host without ICMP, want unsupported", code)
+	}
+	if list := m.recheck(t.Context()); !slices.Equal(list, full) || !slices.Equal(m.caps, full) {
+		t.Fatalf("recheck = %v, want %v", list, full)
+	}
+	if code, msg := m.runner.Check(ping, cfg); code != "" {
+		t.Fatalf("Check = %q %q after the recheck", code, msg)
 	}
 }

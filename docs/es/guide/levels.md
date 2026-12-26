@@ -40,9 +40,15 @@ Un teléfono cambia entre Wi-Fi y datos móviles: cada hora cuenta según la red
 - El período de observación de un nodo nuevo. Cuando lo supera, se suman sus horas.
 - Cada día, más de 2 nodos de centro de datos de la misma red (número de AS) en el mismo país y más de 2 nodos de la misma subred (IPv4 /24, IPv6 /48).
   Cuentan los de mayor puntuación ese día.
+- Los días de un nodo cuya subred (IPv4 /24, IPv6 /48) contó para otra cuenta en los 90 días anteriores. Si dos cuentas están en la misma subred, la conserva
+  la que contó primero. Por eso, los nodos que vuelves a instalar con otra cuenta empiezan a contar en ella al cabo de 90 días.
+  Las redes móviles quedan excluidas de esta regla, porque un operador pone a desconocidos detrás de las mismas direcciones. Un teléfono con Wi-Fi está en la red de esa Wi-Fi.
 
 Un nodo que eliminaste sigue contando por los días que estuvo en línea dentro de esos 30 días. La escasez de nodos en un lugar y la bonificación por IPv6 solo influyen en los créditos,
 no en la puntuación.
+
+La regla sobre otras cuentas solo afecta a la puntuación, no a los créditos que genera un nodo. Si te quedaste con el nodo de otra persona, o si en tu centro de datos hay un nodo ajeno en la
+misma subred, escríbenos desde la [página de contacto](https://www.cloud.me/es/contact) y lo revisaremos.
 
 **Subir y bajar**: el nivel se calcula una vez al día (UTC). En cuanto tu puntuación alcanza la de un nivel superior, subes en la siguiente comprobación, incluso varios niveles a la vez.
 Si no llega a la de tu nivel, te avisamos por correo el primer día; tras 7 días seguidos, bajas un nivel.

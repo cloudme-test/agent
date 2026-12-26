@@ -49,6 +49,15 @@ VitePress site published at https://www.cloud.me/docs/ (Apache-2.0, like the age
   keeps the links to it working; nothing is ever taken out there.
 - The docs call the site's tools and pages what the site calls them: `scripts/check-names.ts` compares the table of tools, the
   sidebar and the pages for hosts with the names in `.vitepress/site.gen.mts`.
+- Every page is also published as Markdown, for programs that read the docs: `/docs/guide/tools` and `/docs/guide/tools.md` (a folder's page is its
+  `index.md`), named in the page's head. The build writes them and `llms.txt`, the list of the English pages with a line about each
+  (`.vitepress/markdown-pages.mts`): the sources without the marks and front matter that only the build needs, their links made absolute. A new page needs its
+  line in `ABOUT` there, or the build stops. `scripts/check-markdown.ts` tests the rules on examples and, with a build, every file and link.
+- What is not open to everybody yet has a switch in `.vitepress/switches.mts`. While it is off, its page is in no build, no sidebar and not in `llms.txt`,
+  and the passages about it on other pages are left out: they stand in blocks like the ones below, `<!-- assistants: on -->` … `<!-- assistants: end -->`; a
+  single line, such as a row of a table, has `<!-- assistants: on -->` or `<!-- assistants: off -->` at its end. To open it, set the switch to true, run
+  `pnpm run gen` and commit what it writes, then build and publish. The guide for AI assistants (`guide/assistants.md`) is such a page.
+  `scripts/check-assistant-tools.ts` compares the tools it names with those the service offers (`server/api/mcp-tools.json`).
 - The search splits Chinese and Japanese into pairs of characters, in the index and in what the reader types
   (`.vitepress/search-words.ts`); every other language has MiniSearch's own words. The index gets them in `config.mts`, the search
   box through `.vitepress/theme/minisearch.ts`: functions in VitePress's own search options would reach the browser through
@@ -58,11 +67,9 @@ VitePress site published at https://www.cloud.me/docs/ (Apache-2.0, like the age
   `<!-- open-source: on -->` … `<!-- open-source: end -->` (only once it is) and `<!-- open-source: off -->` …
   `<!-- open-source: end -->` (only until then). The switch is `.vitepress/open-source.mts`; while it is off,
   `pnpm run check:dist` fails when the built site names the GitHub repository or the GHCR image.
-- The API check is not in the docs until it is open to everybody. Its switch is `.vitepress/api-check.mts`: while it is off, `guide/api-check.md` is in no build and
-  no sidebar, `scripts/gen-api.mjs` makes the reference without it (`scripts/api-check-spec.mjs` lists what goes, and stops when the specification has changed
-  there), and the passages about it on other pages are left out: they stand in blocks like the ones above, `<!-- api-check: on -->` … `<!-- api-check: end -->`,
-  and a single line, such as a row of a table, has `<!-- api-check: on -->` or `<!-- api-check: off -->` at its end. To open it, change the line, run
-  `pnpm run gen` and commit what it writes, then build and publish. `scripts/check-api-check.ts` reads the pages in both states and the build in the one it has, and compares the guide's numbers with the service's.
+- The API check has such a switch too (`api-check`). While it is off, `scripts/gen-api.mjs` also makes the reference without it (`scripts/api-check-spec.mjs`
+  lists what goes, and stops when the specification has changed there). `scripts/check-api-check.ts` reads the pages in both states and the build in the one it
+  has, and compares the guide's numbers with the service's.
 - Build with `pnpm install --ignore-workspace --frozen-lockfile && pnpm run build`; the site is in `.vitepress/dist`.
   `metaChunk: true` keeps the site data in a JS chunk, so the only inline scripts left in every page are the two small
   ones VitePress's default theme adds (ids `check-dark-mode` and `check-mac-os`) and the start script for the theme (id `cmt-theme`:

@@ -3,6 +3,7 @@ package platform
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ func TestProfiles(t *testing.T) {
 			StateDir: "/var/lib/cloudme-test", RunDir: "/run/cloudme-test", BinDir: "/var/lib/cloudme-test/bin",
 			DefaultMaxConcurrency: 16, ResultBufferBytes: 8 << 20},
 		proto.PlatformDocker: {Platform: proto.PlatformDocker, ConfigDir: "/data", SettingsDir: "/data", StateDir: "/data", RunDir: "/data/run",
-			BinDir: "/data/bin", DefaultMaxConcurrency: 16, ResultBufferBytes: 8 << 20},
+			BinDir: "/data/bin", DefaultMaxConcurrency: 16, ResultBufferBytes: 8 << 20, StatusCountsEvery: 5 * time.Minute}, // a volume
 		proto.PlatformOpenWrt: {Platform: proto.PlatformOpenWrt, Router: true, ConfigDir: "/etc/cloudme-test", SettingsDir: "/etc/cloudme-test",
 			StateDir: "/etc/cloudme-test/state", RunDir: "/tmp/cloudme-test", BinDir: "/tmp/cloudme-test/bin",
 			DefaultMaxConcurrency: 4, ResultBufferBytes: 1 << 20, DefaultMemLimitMB: 48},
@@ -27,7 +28,12 @@ func TestProfiles(t *testing.T) {
 		// module update replaces. The phone tier: 4 tasks at once, no memory limit.
 		proto.PlatformAndroid: {Platform: proto.PlatformAndroid, ConfigDir: "/data/adb/cloudme-test", SettingsDir: "/data/adb/cloudme-test",
 			StateDir: "/data/adb/cloudme-test/state", RunDir: "/data/adb/cloudme-test/run", BinDir: "/data/adb/cloudme-test/bin",
-			DefaultMaxConcurrency: 4, ResultBufferBytes: 8 << 20},
+			DefaultMaxConcurrency: 4, ResultBufferBytes: 8 << 20, StatusCountsEvery: 5 * time.Minute}, // the phone's flash
+		// A Mac: the paths the installer makes. The agent's account writes only the
+		// state directory, the run directory and its log.
+		proto.PlatformMacOS: {Platform: proto.PlatformMacOS, ConfigDir: "/private/var/db/cloudme-test", SettingsDir: "/Library/cloudme-test/etc",
+			StateDir: "/private/var/db/cloudme-test", RunDir: "/Library/cloudme-test/run", BinDir: "/private/var/db/cloudme-test/bin",
+			DefaultMaxConcurrency: 16, ResultBufferBytes: 8 << 20, StatusCountsEvery: 5 * time.Minute},
 	}
 	for p, want := range cases {
 		got, err := For(p)
@@ -53,13 +59,40 @@ func TestProfiles(t *testing.T) {
 	}
 }
 
+// detectLinux is Detect in a build for Linux, which every platform but macOS runs.
+func detectLinux(root string, getenv func(string) string) proto.Platform {
+	return detect(root, getenv, "linux")
+}
+
+// A build for macOS says macos, also with files of other systems around it; the
+// environment still has the last word, as everywhere.
+func TestDetectMacOS(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".dockerenv"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := detect(root, func(string) string { return "" }, "darwin"); got != proto.PlatformMacOS {
+		t.Errorf("a Mac: %s", got)
+	}
+	if got := detect(root, func(string) string { return "macos" }, "linux"); got != proto.PlatformMacOS {
+		t.Errorf("CMT_PLATFORM=macos: %s", got)
+	}
+	want := proto.PlatformDocker
+	if runtime.GOOS == "darwin" {
+		want = proto.PlatformMacOS
+	}
+	if got := Detect(root, func(string) string { return "" }); got != want {
+		t.Errorf("Detect = %s in a build for %s", got, runtime.GOOS)
+	}
+}
+
 func TestDetect(t *testing.T) {
 	noenv := func(string) string { return "" }
 	root := t.TempDir()
-	if got := Detect(root, noenv); got != proto.PlatformLinux {
+	if got := detectLinux(root, noenv); got != proto.PlatformLinux {
 		t.Fatalf("empty root: %s", got)
 	}
-	if got := Detect(root, func(k string) string {
+	if got := detectLinux(root, func(k string) string {
 		if k == "CMT_PLATFORM" {
 			return "merlin"
 		}
@@ -67,7 +100,7 @@ func TestDetect(t *testing.T) {
 	}); got != proto.PlatformMerlin {
 		t.Fatalf("env override: %s", got)
 	}
-	if got := Detect(root, func(k string) string {
+	if got := detectLinux(root, func(k string) string {
 		if k == "CMT_PLATFORM" {
 			return "windows"
 		}
@@ -82,10 +115,10 @@ func TestDetect(t *testing.T) {
 	}
 	_ = os.MkdirAll(filepath.Join(root, "jffs"), 0o755)
 	touch("usr/sbin/nvram")
-	if got := Detect(root, noenv); got != proto.PlatformMerlin {
+	if got := detectLinux(root, noenv); got != proto.PlatformMerlin {
 		t.Fatalf("merlin: %s", got)
 	}
-	if got := Detect(root, func(k string) string {
+	if got := detectLinux(root, func(k string) string {
 		if k == "CMT_PLATFORM" {
 			return "android"
 		}
@@ -94,11 +127,11 @@ func TestDetect(t *testing.T) {
 		t.Fatalf("env override android: %s", got)
 	}
 	touch("etc/openwrt_release")
-	if got := Detect(root, noenv); got != proto.PlatformOpenWrt {
+	if got := detectLinux(root, noenv); got != proto.PlatformOpenWrt {
 		t.Fatalf("openwrt: %s", got)
 	}
 	touch(".dockerenv")
-	if got := Detect(root, noenv); got != proto.PlatformDocker {
+	if got := detectLinux(root, noenv); got != proto.PlatformDocker {
 		t.Fatalf("docker: %s", got)
 	}
 }
@@ -115,17 +148,17 @@ func TestDetectAndroid(t *testing.T) {
 	for _, zygote := range []string{"system/bin/app_process64", "system/bin/app_process32", "system/bin/app_process"} {
 		root := t.TempDir()
 		touch(root, "system/build.prop")
-		if got := Detect(root, noenv); got != proto.PlatformLinux {
+		if got := detectLinux(root, noenv); got != proto.PlatformLinux {
 			t.Fatalf("build.prop alone: %s", got)
 		}
 		touch(root, zygote)
-		if got := Detect(root, noenv); got != proto.PlatformAndroid {
+		if got := detectLinux(root, noenv); got != proto.PlatformAndroid {
 			t.Fatalf("%s: %s", zygote, got)
 		}
 	}
 	root := t.TempDir()
 	touch(root, "system/bin/app_process64")
-	if got := Detect(root, noenv); got != proto.PlatformLinux {
+	if got := detectLinux(root, noenv); got != proto.PlatformLinux {
 		t.Fatalf("app_process alone: %s", got)
 	}
 }

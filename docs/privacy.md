@@ -30,12 +30,16 @@ website footer and take precedence.
   days, ended when you sign out), `__Host-cmt_fresh`, set with it when you sign in, which holds only its expiry time
   and the signature for this sign-in and lets our servers in another region recognise you right after you sign in (valid for 60 seconds,
   removed when you sign out), `__Host-cmt_oauth` for the Google sign-in flow (valid for 10 minutes), the language
-  cookie `cmt_lang`, which holds the language you chose with the main site's language menu or, while you are signed in,
+  cookie `cmt_lang`, which holds the language you chose with the language menu of the site or of the docs or, while you are signed in,
   the language saved in your account (valid for one year, readable by scripts on the page, not used for anything else),
   and the theme cookie `cmt_theme`, which holds the site theme saved in your account (Dark, Light or Match
   system), so that the site opens in that theme. It is set when you sign in, and when you open the site or change the
   theme while signed in; it is removed when your account has no theme saved and when you delete your account, and not
   when you sign out (valid for one year, readable by scripts on the page, not used for anything else).
+  One more, the sign-out cookie `cmt_out`, holds only the time of the last sign-out in this browser, so that a form filled in before then is not
+  shown again. It is set when you sign out, when you delete your account, and when you sign out of another of our sites on cloud.me and of this
+  site with it, and not when a sign-in merely expires (valid for one year, replaced at the next sign-out, sent only to www.cloud.me, readable by
+  scripts on the page, not used for anything else).
   Three more are for all our sites on cloud.me, such as Cloud.me BGP: `cm_theme` and `cm_lang` hold the theme and the
   language you chose last and when you chose them (valid for one year, readable by scripts on the page; while you are
   signed in, a newer choice is also saved to your account), and `cm_auth` says only that this browser may be signed in
@@ -44,9 +48,10 @@ website footer and take precedence.
   random value by which we find your request again.
   Cloudflare and its Turnstile human verification may set cookies for security, as described in Cloudflare's own
   documentation. None of them are used for advertising or cross-site tracking. The docs site
-  shows the theme you chose on the main site, and its own switch changes that same choice: it is kept in your browser and
-  in the cookie `cm_theme`. It sets no other cookies; your search settings are kept in your browser only. To open the docs in your language, our server
-  reads the `cmt_lang` cookie and the languages your browser asks for (the `Accept-Language` header).
+  shares your theme and your language with the main site, and choosing another one there changes that same choice: the theme is kept in your browser
+  and in the cookie `cm_theme`, the language in the cookies `cmt_lang` and `cm_lang`. It sets no other cookies; your search settings are kept in your
+  browser only. To open the docs in your language, our server reads the cookies `cm_lang` and `cmt_lang` and the languages your browser asks for (the
+  `Accept-Language` header).
 
 | Data | Kept for |
 |---|---|
@@ -70,6 +75,8 @@ website footer and take precedence.
 | Demand statistics (a salted IP hash for guests, the account ID for members) | 35 days |
 | ID of an unlinked Google account (so it is not linked back automatically) | until you link it again or delete your account |
 | Server logs (with account IDs and masked email addresses) | rolling, usually a few days |
+| Connections of AI assistants (name, kind, permissions, a hash of the key, times) | until 90 days after they end | <!-- assistants: on -->
+| Calls of AI assistants (time, tool, how it ended, points, the test's number; not what was asked) | 30 days | <!-- assistants: on -->
 | Database backups | about 5–6 weeks |
 
 ## Hosted nodes: what the agent reports
@@ -77,10 +84,12 @@ website footer and take precedence.
 The agent reports only what measuring and scheduling need (the fields are defined in the [agent protocol](./protocol)):
 
 - **First registration**: the one-time install token, the public key the node generated itself, the agent version, the
-  platform (Linux, Docker, OpenWrt, Merlin), the operating system and the CPU architecture. From then on the node
+  platform (Linux, a container, OpenWrt, Merlin, Android), the operating system and the CPU architecture. From then on the node <!-- macos: off -->
+  platform (Linux, macOS, a container, OpenWrt, Merlin, Android), the operating system and the CPU architecture. From then on the node <!-- macos: on -->
   authenticates with its own key; the token is not used again.
 - **Every connection to a gateway and every latency probe**: the node id, agent version, platform, operating system,
-  architecture, release channel, CPU or board model (from `/proc/cpuinfo`; ARM boards usually report the board), total
+  architecture, release channel, CPU or board model (from `/proc/cpuinfo`; ARM boards usually report the board), total <!-- macos: off -->
+  architecture, release channel, CPU or board model (from `/proc/cpuinfo`; ARM boards usually report the board; on a Mac the name of its chip), total <!-- macos: on -->
   memory and the tests it can run; a connection also lists the results not yet confirmed as delivered and the most recent
   failed upgrade (versions and reason). From 1.5 on the agent also lists the fingerprints of the release keys it accepts
   (to check the signature of an upgrade; public information), and a node installed from an OpenWrt package the version
@@ -128,6 +137,7 @@ and board models, memory, traffic, running times and node IP addresses are never
 | The node's device information: platform, operating system, architecture, CPU or board model, total memory, agent version, package version, release channel, capabilities, the release keys it accepts, the most recent failed upgrade, the latest self-test (only the latest is kept; the queue between the gateways and our database also holds each one for up to 24 hours) and its time, and the limits you set | while the node exists; cleared when the node or the account is deleted |
 | The node's history of location changes: the new and the previous public IP address, the location derived from it | 90 days, the latest entry of each node stays with the node; deleting the node or the account erases the addresses in it |
 | The address a node showed when it reached our verification servers, in the verification records | 90 days; erased when the node or the account is deleted |
+| Which network range (IPv4 /24 or IPv6 /48, mobile networks left out) counted for the contributor level on a day, and for whom: a salted hash of the range and a second one that stands for the account, no address and no account ID | 90 days, also after the node or the account is deleted, because a range counts for one account within 90 days |
 | What stays after a node is deleted: its id, owner, public key, location and ISP, creation and deletion times and the like | with the node's record, for financial records, appeals and preventing abuse |
 | Status, recorded every minute: online or not, 1-minute load, memory in use, tasks running, latency to the gateway, and the node program's running time since its last start (used to detect restart loops after an update) | 90 days |
 | The other heartbeat values: size of waiting results, traffic counters, limit in effect | not stored; only the latest is held in memory and is gone about 90 seconds after the node goes offline |

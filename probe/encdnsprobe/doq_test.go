@@ -35,6 +35,8 @@ type doqServer struct {
 	alpns []string // the negotiated protocol of every connection
 	snis  []string
 	fins  []bool // whether the client ended the stream after its query (the FIN RFC 9250 4.2 asks for)
+
+	leaveOpen bool // the server does not end its side of a stream: the client gets no leave for another in its place
 }
 
 // startDoQ serves cert with ALPN "doq". answer returns what to send for the
@@ -42,11 +44,18 @@ type doqServer struct {
 // closeConn (the connection is closed with DOQ_NO_ERROR before an answer).
 func startDoQ(t *testing.T, cert tls.Certificate, answer func(n int, q *dns.Msg) []byte) *doqServer {
 	t.Helper()
+	return startDoQStreams(t, cert, 0, answer)
+}
+
+// startDoQStreams is startDoQ with a server that lets a client open so many
+// streams in all (0: no such limit).
+func startDoQStreams(t *testing.T, cert tls.Certificate, streams int64, answer func(n int, q *dns.Msg) []byte) *doqServer {
+	t.Helper()
 	udp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &doqServer{port: netip.MustParseAddrPort(udp.LocalAddr().String()).Port()}
+	s := &doqServer{port: netip.MustParseAddrPort(udp.LocalAddr().String()).Port(), leaveOpen: streams > 0}
 	tc := &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"doq"},
 		GetConfigForClient: func(hi *tls.ClientHelloInfo) (*tls.Config, error) {
 			s.mu.Lock()
@@ -55,7 +64,7 @@ func startDoQ(t *testing.T, cert tls.Certificate, answer func(n int, q *dns.Msg)
 			return nil, nil
 		}}
 	tr := &quic.Transport{Conn: udp}
-	ln, err := tr.Listen(tc, &quic.Config{})
+	ln, err := tr.Listen(tc, &quic.Config{MaxIncomingStreams: streams})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +133,9 @@ func (s *doqServer) serve(ctx context.Context, c *quic.Conn, answer func(int, *d
 		}
 		out := binary.BigEndian.AppendUint16(nil, uint16(len(a)))
 		st.Write(append(out, a...))
-		st.Close()
+		if !s.leaveOpen {
+			st.Close()
+		}
 	}
 }
 
@@ -309,6 +320,24 @@ func TestDoQLaterQueryFails(t *testing.T) {
 	}
 	if len(res.Queries) != 2 || res.Queries[0].Ms <= 0 || res.Queries[1].Ms != -1 || !res.Queries[1].Reused || res.DNS == nil {
 		t.Fatalf("queries = %+v", res.Queries)
+	}
+}
+
+// TestDoQNoLeaveForAnotherStream: a server that answers the first query and never
+// lets the client open a second stream costs the later queries, not the first
+// answer: they end before the task does.
+func TestDoQNoLeaveForAnotherStream(t *testing.T) {
+	wideLaterMargin(t)
+	ca := testcert.NewCA(t)
+	srv := startDoQStreams(t, ca.Leaf(t, time.Time{}, time.Time{}, "127.0.0.1"), 1, func(_ int, q *dns.Msg) []byte { return pack(t, reply(q)) })
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	res, err := DoQ(ctx, testEnv(t, newResolver(nil), ca.Pool), doqParams("127.0.0.1", srv.port, 3))
+	if err != nil || ctx.Err() != nil {
+		t.Fatalf("err %v, ctx %v", err, ctx.Err())
+	}
+	if len(res.Queries) != 2 || res.Queries[0].Ms <= 0 || res.Queries[1].Ms != -1 || res.DNS == nil || srv.streams.Load() != 1 {
+		t.Fatalf("queries = %+v, %d streams", res.Queries, srv.streams.Load())
 	}
 }
 

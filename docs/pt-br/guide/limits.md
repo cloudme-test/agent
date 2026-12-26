@@ -1,12 +1,20 @@
+---
+aside: false
+pageClass: cmt-wide
+---
 # Regras de uso e planos
 
 **Pontos** = número de nós × peso do tipo de teste. Nos testes em lote, esse valor também é multiplicado pelo número de alvos. A página mostra o número de nós e o custo antes de você iniciar o teste.
-Por exemplo, um teste de DNS criptografado (DoH ou DoT) tem peso 2. Usar 50 nós custa 100 pontos, e testar 3 resolvedores em lote com 50
+Por exemplo, um teste de DNS criptografado (DoH, DoT ou DoQ) tem peso 2. Usar 50 nós custa 100 pontos, e testar 3 resolvedores em lote com 50
 nós custa 300 pontos.
+
+## Cota {#quota}
 
 Há uma cota para a janela de **5 horas** e outra para a janela de **7 dias**. Quando a cota de qualquer uma das janelas se esgota, passam a ser usados créditos de teste (quem fornece nós
 ganha esses créditos, conforme as [regras e recompensas](../nodes/rules)). O site mostra o saldo de cada janela e quando ela é reiniciada. Cada resposta da API
 inclui `X-Quota-5h-Remaining`, `X-Quota-5h-Reset`, `X-Quota-7d-Remaining`, `X-Quota-7d-Reset`.
+
+## Limites de cada plano {#plans}
 
 Os valores abaixo são iniciais e podem mudar. `GET /api/v1/usage` retorna os que se aplicam a você: seus limites (`limits`) e os pontos que cada
 tipo de teste custa por nó e alvo (`points`).

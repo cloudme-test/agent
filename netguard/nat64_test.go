@@ -65,6 +65,44 @@ func TestNetworkSpecificNAT64(t *testing.T) {
 	}
 }
 
+// An answer in the node's NAT64 prefix is what the IPv4 address in it is: a private one refuses the whole target, also when
+// it is in the node's own network, and a fake one is a fake one. Only the guard knows the prefix.
+func TestAnswersInTheNAT64Prefix(t *testing.T) {
+	local := LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("45.76.10.0/24")},
+		NAT64: []netip.Prefix{netip.MustParsePrefix("2a0d:1111:6464::/96")}}
+	g, err := New(Options{LocalNets: func() (LocalNets, error) { return local, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for s, want := range map[string]AnswerClass{
+		"2a0d:1111:6464::c0a8:101": AnswerNotGlobal, // 192.168.1.1
+		"2a0d:1111:6464::c612:7":   AnswerFakeIP,    // 198.18.0.7
+		"2a0d:1111:6464::808:808":  AnswerGlobal,    // 8.8.8.8
+		"192.168.1.1":              AnswerNotGlobal,
+		"2606:4700::1111":          AnswerGlobal,
+	} {
+		if got := AnswerClassOf(g, netip.MustParseAddr(s)); got != want {
+			t.Errorf("%s: %d, want %d", s, got, want)
+		}
+	}
+	if got := AnswerClassOf(struct{ Checker }{g}, netip.MustParseAddr("2a0d:1111:6464::c0a8:101")); got != AnswerGlobal {
+		t.Errorf("a Checker that does not know the prefix: %d", got)
+	}
+	for _, c := range []struct{ private, want string }{
+		{"2a0d:1111:6464::c0a8:101", string(ReasonNAT64)},
+		{"2a0d:1111:6464::2d4c:a14", "1.1.1.1"}, // 45.76.10.20, a public address of the node's own network: left out
+	} {
+		a, err := Resolve(t.Context(), g, &fakeResolver{answers: [][]netip.Addr{addrs(c.private, "1.1.1.1")}}, "split.example", 0)
+		got := a.String()
+		if err != nil {
+			got = string(reasonOf(t, err))
+		}
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", c.private, got, c.want)
+		}
+	}
+}
+
 func TestEmbedded4In(t *testing.T) {
 	v4 := netip.MustParseAddr("192.0.2.33")
 	for _, c := range []struct{ prefix, addr string }{ // RFC 6052 §2.4, the examples of its table

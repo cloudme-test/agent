@@ -9,6 +9,8 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -281,4 +283,23 @@ func ApplyMemLimit(n int64, getenv func(string) string) bool {
 	}
 	debug.SetMemoryLimit(n)
 	return true
+}
+
+// oomScore is how much more readily than others the kernel ends this process when the machine runs out of memory (0 is
+// everybody's, 1000 the first of all).
+const oomScore = 500
+
+// YieldMemory makes this process one of the first the kernel ends when the machine runs out of memory: the agent is a
+// guest, holds a few megabytes and is started again. Only what fills about half of the memory still goes before it. path
+// is the process's oom_score_adj; raising it needs no privilege. A higher value, set by the owner, stays; a lower one is
+// raised. An error means that nothing changed.
+func YieldMemory(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if v, err := strconv.Atoi(strings.TrimSpace(string(b))); err != nil || v >= oomScore {
+		return err
+	}
+	return os.WriteFile(path, []byte(strconv.Itoa(oomScore)), 0)
 }

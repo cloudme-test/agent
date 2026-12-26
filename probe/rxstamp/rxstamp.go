@@ -27,8 +27,14 @@
 // second and the time is believable. Anything else is no stamp, and the probe
 // keeps its own receive time.
 //
+// macOS stamps with the clock Go's monotonic readings come from
+// (SO_TIMESTAMP_MONOTONIC, the constant monotonic): the wait is measured on
+// that clock, and a change of the wall clock does not touch it. The stamp is
+// put on when the datagram reaches the socket, whoever else asks for stamps,
+// so it is always an arrival, and Hold has nothing to do there.
+//
 // A TCP connect has no stamp to read: ConnectRTT gives the kernel's own
-// measurement of its round trip instead (TCP_INFO).
+// measurement of its round trip instead (TCP_INFO, Linux).
 package rxstamp
 
 import (
@@ -63,9 +69,10 @@ const MaxLag = 10 * time.Second
 // before pre. A datagram the kernel did not stamp when it arrived (it was
 // queued before stamping was on) is stamped by recvmsg itself, with the time
 // of the read: that stamp says nothing, and the read time is used (kernel
-// false). A socket whose stamps are known to be arrivals (On) uses Adjust.
+// false). A socket whose stamps are known to be arrivals (On) uses Adjust, and
+// so does Use itself on macOS.
 func Use(pre, userAt, stamp time.Time) (at time.Time, kernel bool) {
-	if !stamp.Before(pre.Round(-1)) {
+	if !monotonic && !stamp.Before(pre.Round(-1)) {
 		return userAt, false
 	}
 	return Adjust(userAt, stamp)
@@ -73,12 +80,15 @@ func Use(pre, userAt, stamp time.Time) (at time.Time, kernel bool) {
 
 // Adjust returns the receive time to use for a datagram whose read returned
 // at userAt (time.Now(), with its monotonic reading) and that the kernel
-// stamped at stamp (wall clock): userAt moved back by the wait between the
-// two. ok is false, and userAt is returned, when the wait is negative or
+// stamped at stamp (wall clock; on macOS with a monotonic reading): userAt
+// moved back by the wait between the two. ok is false, and userAt is returned, when the wait is negative or
 // longer than MaxLag. The result keeps userAt's monotonic reading, minus the
 // wait.
 func Adjust(userAt, stamp time.Time) (time.Time, bool) {
 	lag := userAt.Round(-1).Sub(stamp) // wall clock: the stamp has no monotonic reading
+	if monotonic {
+		lag = userAt.Sub(stamp)
+	}
 	if lag < 0 || lag > MaxLag {
 		return userAt, false
 	}

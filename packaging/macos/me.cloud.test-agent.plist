@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchDaemon of the Cloud.me Test agent: started at boot, before anybody logs in, as
+  its own account, never as root. Any exit restarts it (exit 75 means "restart me" after an
+  upgrade or a rollback); launchd leaves at least 10 seconds between two starts.
+  There is no EnvironmentVariables here: the agent sets CMT_LAUNCHED itself when it starts an
+  upgraded program, and an inherited one would stop it from doing so. There is no
+  StandardErrorPath either: the agent writes its log itself and keeps it small, while a file
+  that launchd opens grows without a bound.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>me.cloud.test-agent</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Library/cloudme-test/bin/cloudme-test-agent</string>
+		<string>run</string>
+		<string>--platform</string>
+		<string>macos</string>
+		<string>--log-file</string>
+		<string>/private/var/log/cloudme-test/agent.log</string>
+	</array>
+	<key>UserName</key>
+	<string>_cloudmetest</string>
+	<key>GroupName</key>
+	<string>_cloudmetest</string>
+	<key>WorkingDirectory</key>
+	<string>/</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<!-- The timers of a measurement are not put off or bundled with others to save energy. -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>LegacyTimers</key>
+	<true/>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>65536</integer>
+	</dict>
+</dict>
+</plist>

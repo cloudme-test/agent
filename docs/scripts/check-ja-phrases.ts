@@ -57,6 +57,8 @@ const CASES: [string, string][] = [
   // A phrase of hiragana after の: 共有リンクの|いずれにも (a particle breaks before a hiragana nowhere else; JA_COMPOUNDS lists the pair, the home page's
   // card text at 768 px had 「API、」 alone on a line without it).
   ['共有リンクのいずれにもノードの', '共有リンクの|いずれにも|ノードの'],
+  // The privacy table's label, whose space before Google had been its break place.
+  ['連携を解除したGoogleアカウントのID', '連携を|解除した|Googleアカウントの|ID'],
   ['ウェブサイト、公開 API、共有リンクのいずれにもノードの IP アドレスは表示されません。', 'ウェブサイト、|公開 API、|共有リンクの|いずれにも|ノードの IP アドレスは|表示されません。'],
   ['いずれにも', 'いずれにも'],
   ['共有リンク', '共有リンク'],

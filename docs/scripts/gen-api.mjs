@@ -9,7 +9,7 @@
 //            differs from the copy (run `pnpm run gen` and commit the refreshed copy).
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { parse } from 'yaml'
-import { API_CHECK } from '../.vitepress/api-check.mts'
+import { OPEN } from '../.vitepress/switches.mts'
 import { mentions, withoutAPICheck } from './api-check-spec.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -24,40 +24,44 @@ if (existsSync(privateSpec)) {
     process.exit(1)
   }
 }
-// Until the API check is open to everybody the reference is made without it (.vitepress/api-check.mts).
+// Until the API check is open to everybody the reference is made without it (.vitepress/switches.mts).
 const whole = parse(readFileSync(specFile, 'utf8'))
-const { spec, gone } = API_CHECK ? { spec: whole, gone: new Set() } : withoutAPICheck(whole)
+const { spec, gone } = OPEN['api-check'] ? { spec: whole, gone: new Set() } : withoutAPICheck(whole)
+// And until macOS is offered, without the field of the site's settings that says so.
+const siteInfo = spec.components.schemas.SiteInfo?.properties ?? {}
+if (!siteInfo.macos_node) throw new Error('gen-api.mjs: SiteInfo has no macos_node (any more): take this out, or bring the name up to date')
+if (!OPEN.macos) delete siteInfo.macos_node
 const words = JSON.parse(readFileSync(new URL('scripts/api-words.json', root), 'utf8'))
 for (const g of words.groups) g.operations = g.operations.filter((id) => !gone.has(id))
 const SPEC_URL = 'https://www.cloud.me/api/v1/openapi.yaml'
 /** The pages' own words. `scopes` are the permissions as the page for API keys names them. */
 const L = {
   en: { dir: '', title: 'API reference', intro: 'Every operation an API key can call.', whole: 'The whole specification, with what only a browser session can call', all: 'All operations', english: '',
-    op: 'Operation', request: 'Request', scope: 'Permission', scopes: { read: 'Read only', test: 'Run tests', monitor: 'Manage monitors', node: 'Manage nodes' },
+    op: 'Operation', request: 'Request', scope: 'Permission', scopes: { read: 'Read only', test: 'Run tests', monitor: 'Manage monitors and notification channels', node: 'Manage nodes' },
     params: 'Parameters', body: 'Request body', answer: 'Answer', field: 'Name', type: 'Type', req: 'required', desc: 'Description',
     where: { path: 'path', query: 'query', header: 'header' }, objects: 'Objects', nothing: 'No content.', errors: 'Errors', errorsText: 'An operation that is refused answers with a status of 400 or above and this object. `code` says why, `details` what it is about.', list: 'list of' },
   zh: { dir: 'zh-cn/', title: '接口参考', intro: 'API Key 可以调用的全部接口。', whole: '完整规范，包括只有浏览器登录后才能调用的接口', all: '全部接口', english: '参数和字段的说明取自接口规范，为英文。',
-    op: '接口', request: '请求', scope: '权限', scopes: { read: '只读', test: '发起测试', monitor: '管理监控', node: '管理节点' },
+    op: '接口', request: '请求', scope: '权限', scopes: { read: '只读', test: '发起测试', monitor: '管理监控和通知渠道', node: '管理节点' },
     params: '参数', body: '请求体', answer: '响应', field: '名称', type: '类型', req: '必填', desc: '说明',
     where: { path: '路径', query: '查询', header: '请求头' }, objects: '对象', nothing: '没有内容。', errors: '错误', errorsText: '请求被拒绝时，返回 400 或以上的状态码和这个对象：`code` 说明原因，`details` 说明具体涉及什么。', list: '列表：' },
   ja: { dir: 'ja/', title: 'API リファレンス', intro: 'API キーで呼び出せるすべての操作です。', whole: 'ブラウザーのセッションでのみ呼び出せる操作も含む完全な仕様', all: 'すべての操作', english: 'パラメーターとフィールドの説明は仕様のもので、英語です。',
-    op: '操作', request: 'リクエスト', scope: '権限', scopes: { read: '読み取り専用', test: 'テストの実行', monitor: '監視の管理', node: 'ノードの管理' },
+    op: '操作', request: 'リクエスト', scope: '権限', scopes: { read: '読み取り専用', test: 'テストの実行', monitor: '監視と通知チャネルの管理', node: 'ノードの管理' },
     params: 'パラメーター', body: 'リクエストボディ', answer: 'レスポンス', field: '名前', type: '型', req: '必須', desc: '説明',
     where: { path: 'パス', query: 'クエリ', header: 'ヘッダー' }, objects: 'オブジェクト', nothing: '内容はありません。', errors: 'エラー', errorsText: '拒否されたリクエストには、400 以上のステータスとこのオブジェクトが返されます。`code` は理由、`details` は対象を示します。', list: 'リスト：' },
   ko: { dir: 'ko/', title: 'API 참조', intro: 'API 키로 호출할 수 있는 모든 작업입니다.', whole: '브라우저 세션에서만 호출할 수 있는 작업까지 담은 전체 명세', all: '모든 작업', english: '매개변수와 필드 설명은 명세의 영어 원문입니다.',
-    op: '작업', request: '요청', scope: '권한', scopes: { read: '읽기 전용', test: '테스트 실행', monitor: '모니터 관리', node: '노드 관리' },
+    op: '작업', request: '요청', scope: '권한', scopes: { read: '읽기 전용', test: '테스트 실행', monitor: '모니터 및 알림 채널 관리', node: '노드 관리' },
     params: '매개변수', body: '요청 본문', answer: '응답', field: '이름', type: '형식', req: '필수', desc: '설명',
     where: { path: '경로', query: '쿼리', header: '헤더' }, objects: '객체', nothing: '내용이 없습니다.', errors: '오류', errorsText: '거부된 요청에는 400 이상의 상태 코드와 이 객체가 반환됩니다. `code`는 이유를, `details`는 관련 내용을 알려 줍니다.', list: '목록: ' },
   es: { dir: 'es/', title: 'Referencia de la API', intro: 'Todas las operaciones que admite una clave de API.', whole: 'La especificación completa, con lo que solo admite una sesión del navegador', all: 'Todas las operaciones', english: 'Las descripciones de los parámetros y los campos proceden de la especificación y están en inglés.',
-    op: 'Operación', request: 'Solicitud', scope: 'Permiso', scopes: { read: 'Solo lectura', test: 'Ejecutar pruebas', monitor: 'Gestionar monitores', node: 'Gestionar nodos' },
+    op: 'Operación', request: 'Solicitud', scope: 'Permiso', scopes: { read: 'Solo lectura', test: 'Ejecutar pruebas', monitor: 'Gestionar monitores y canales de notificación', node: 'Gestionar nodos' },
     params: 'Parámetros', body: 'Cuerpo de la solicitud', answer: 'Respuesta', field: 'Nombre', type: 'Tipo', req: 'obligatorio', desc: 'Descripción',
     where: { path: 'ruta', query: 'consulta', header: 'encabezado' }, objects: 'Objetos', nothing: 'Sin contenido.', errors: 'Errores', errorsText: 'Una operación rechazada responde con un estado 400 o superior y este objeto. `code` indica el motivo y `details`, a qué se refiere.', list: 'lista de' },
   ru: { dir: 'ru/', title: 'Справочник API', intro: 'Все операции, доступные по API-ключу.', whole: 'Полная спецификация, включая операции, доступные только в сеансе браузера', all: 'Все операции', english: 'Описания параметров и полей взяты из спецификации и приведены на английском языке.',
-    op: 'Операция', request: 'Запрос', scope: 'Разрешение', scopes: { read: 'Только чтение', test: 'Запуск тестов', monitor: 'Управление мониторами', node: 'Управление узлами' },
+    op: 'Операция', request: 'Запрос', scope: 'Разрешение', scopes: { read: 'Только чтение', test: 'Запуск тестов', monitor: 'Управление мониторами и каналами уведомлений', node: 'Управление узлами' },
     params: 'Параметры', body: 'Тело запроса', answer: 'Ответ', field: 'Имя', type: 'Тип', req: 'обязательно', desc: 'Описание',
     where: { path: 'путь', query: 'строка запроса', header: 'заголовок' }, objects: 'Объекты', nothing: 'Нет содержимого.', errors: 'Ошибки', errorsText: 'На отклоненный запрос приходит ответ с кодом состояния 400 или выше и этим объектом. `code` указывает причину, `details` — к чему она относится.', list: 'список:' },
   'pt-BR': { dir: 'pt-br/', title: 'Referência da API', intro: 'Todas as operações que uma chave de API pode chamar.', whole: 'A especificação completa, com o que só uma sessão do navegador pode chamar', all: 'Todas as operações', english: 'As descrições dos parâmetros e dos campos vêm da especificação e estão em inglês.',
-    op: 'Operação', request: 'Requisição', scope: 'Permissão', scopes: { read: 'Somente leitura', test: 'Executar testes', monitor: 'Gerenciar monitores', node: 'Gerenciar nós' },
+    op: 'Operação', request: 'Requisição', scope: 'Permissão', scopes: { read: 'Somente leitura', test: 'Executar testes', monitor: 'Gerenciar monitores e canais de notificação', node: 'Gerenciar nós' },
     params: 'Parâmetros', body: 'Corpo da requisição', answer: 'Resposta', field: 'Nome', type: 'Tipo', req: 'obrigatório', desc: 'Descrição',
     where: { path: 'caminho', query: 'consulta', header: 'cabeçalho' }, objects: 'Objetos', nothing: 'Sem conteúdo.', errors: 'Erros', errorsText: 'Uma operação recusada responde com um status 400 ou superior e este objeto. `code` diz o motivo e `details`, a que ele se refere.', list: 'lista de' },
 }
@@ -81,7 +85,9 @@ const wide = (lang) => lang === 'zh' || lang === 'ja'
  * Markdown escapes them itself. A list keeps its marks: the specification's lists have "-".
  */
 const text = (s) => String(s ?? '').replace(/\r\n/g, '\n').split(/(`[^`\n]*`)/)
-  .map((part, i) => (i % 2 ? part : part.replace(/\*/g, '\\*').replace(/</g, '&lt;').replace(/\{\{/g, '{ {'))).join('')
+  .map((part, i) => (i % 2 ? part : part.replace(/\*/g, '\\*').replace(/</g, '&lt;').replace(/\{\{/g, '{ {')
+    // An address in a description is an example (https://host): as code, or VitePress makes a link of it.
+    .replace(/\bhttps?:\/\/[^\s()|]*[^\s()|.,;:]/g, '`$&`'))).join('')
 /** The same in a table's cell: one line, no bar that would end it. */
 const cell = (s) => text(s).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')
 const deref = (o) => (o?.$ref ? o.$ref.split('/').slice(1).reduce((v, k) => v?.[k], spec) : o)
@@ -214,9 +220,9 @@ for (const [lang, t] of Object.entries(L)) {
   files.set(`${t.dir}api/reference.md`, index.join('\n'))
 }
 
-const leaks = API_CHECK ? [] : [...files].flatMap(([name, content]) => mentions(content).map((line) => `${name}: ${line.slice(0, 160)}`))
+const leaks = OPEN['api-check'] ? [] : [...files].flatMap(([name, content]) => mentions(content).map((line) => `${name}: ${line.slice(0, 160)}`))
 if (leaks.length) {
-  console.error(`the API check is not open to everybody (.vitepress/api-check.mts), but the reference speaks of it; add it to scripts/api-check-spec.mjs:\n  ${leaks.join('\n  ')}`)
+  console.error(`the API check is not open to everybody (.vitepress/switches.mts), but the reference speaks of it; add it to scripts/api-check-spec.mjs:\n  ${leaks.join('\n  ')}`)
   process.exit(1)
 }
 

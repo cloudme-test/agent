@@ -10,8 +10,8 @@ import (
 // ErrSyncUnsupported is what Sync returns (wrapped) when the socket cannot
 // tell whether the kernel still holds a message for it: a ping socket (the
 // kernel's ping sockets answer SIOCINQ with ENOTTY: ping_prot and pingv6_prot
-// have no ioctl), and every socket outside Linux. The caller then has to
-// wait as it did before Sync existed.
+// have no ioctl), and every socket outside Linux and macOS. The caller then
+// has to wait as it did before Sync existed.
 var ErrSyncUnsupported = errors.New("icmpx: the socket cannot tell whether a message is queued for it")
 
 // syncLimit bounds every Sync, whatever its context says (a variable for the
@@ -90,14 +90,30 @@ var syncLimit = 2 * time.Second
 // clock's order. Until either condition holds Sync waits for the
 // reader to end a receive and looks again, until ctx ends.
 //
+// macOS tells the connecting socket first and queues the packet a moment
+// later (errorLead, sock_darwin.go). There Sync lets that moment pass before it
+// looks, and only messages that arrived after it count as later ones. The queue's
+// length is SO_NREAD's, and the stamps come from a clock nobody sets.
+//
 // Sync returns nil when that is so; ctx's error when ctx ended first, and
 // context.DeadlineExceeded after syncLimit (2 s) at most; net.ErrClosed once
 // the Demux is closed; an error wrapping ErrSyncUnsupported, at once, when the
-// socket cannot tell (Conn.Mode: the ping socket; and outside Linux).
+// socket cannot tell (a Linux ping socket; and outside Linux and macOS).
 func (d *Demux) Sync(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, syncLimit)
 	defer cancel()
-	began := time.Now().UnixNano() // the real-time clock, the receive stamps' (see above)
+	if errorLead > 0 {
+		lead := time.NewTimer(errorLead)
+		defer lead.Stop()
+		select {
+		case <-lead.C:
+		case <-d.done:
+			return net.ErrClosed
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	began := arrivalClock(time.Now()) // the receive stamps' clock (see above)
 	d.syncers.Add(1)
 	defer d.syncers.Add(-1)
 	for {

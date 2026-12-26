@@ -1,12 +1,20 @@
+---
+aside: false
+pageClass: cmt-wide
+---
 # Usage rules and plans
 
 **Points** = nodes × the test type's weight, times the number of targets for batch tests. The page shows the number of nodes and the cost before you start.
-For example, an encrypted DNS test (DoH or DoT) weighs 2: 50 nodes cost 100 points, and a batch of 3 resolvers on 50
+For example, an encrypted DNS test (DoH, DoT or DoQ) weighs 2: 50 nodes cost 100 points, and a batch of 3 resolvers on 50
 nodes 300.
+
+## Quota {#quota}
 
 Quota comes in two windows: **5 hours** and **7 days**. When either runs out, test credits are used instead (node contributors
 earn them, see [rules and rewards](../nodes/rules)). The website shows what is left in both windows and when they reset; every API
 response carries `X-Quota-5h-Remaining`, `X-Quota-5h-Reset`, `X-Quota-7d-Remaining`, `X-Quota-7d-Reset`.
+
+## What each plan allows {#plans}
 
 Initial values; they may change. `GET /api/v1/usage` returns the ones that apply to you: your limits (`limits`) and the points each test
 type costs per node and target (`points`).

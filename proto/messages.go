@@ -17,6 +17,9 @@ const (
 	// PlatformAndroid is a rooted Android phone (v1.5): the linux server build,
 	// started by a Magisk module.
 	PlatformAndroid Platform = "android"
+	// PlatformMacOS is a Mac with macOS 13 or later: a darwin build of its own
+	// (arm64 or amd64), started by launchd. Hello.OS is "darwin" there.
+	PlatformMacOS Platform = "macos"
 )
 
 // Arch is the canonical name of the agent build's CPU architecture. The names
@@ -553,9 +556,9 @@ const (
 //     lines; the least of several runs.
 //   - WakeMicros, WakeP90Micros: how late the agent notices that data has
 //     arrived: from the moment a kernel timer makes a file descriptor
-//     readable to the return of the read a parked goroutine had waiting on
-//     it, through the same poller every socket read uses; median and 90th
-//     percentile.
+//     readable (on macOS: from the moment a thread writes to a socket) to
+//     the return of the read a parked goroutine had waiting on it, through
+//     the same poller every socket read uses; median and 90th percentile.
 //   - SleepP90Micros: how much later than asked a 1 ms sleep ends, 90th
 //     percentile.
 //   - CPUs: the CPUs the agent may run on (its CPU affinity), the scope of
@@ -569,8 +572,8 @@ const (
 //   - WakeOver1msShare: the share of the wake-up samples later than 1 ms,
 //     0 to 1.
 //
-// A part the platform cannot measure is 0: the wake-up delay needs Linux
-// with high-resolution timers (CLOCK_MONOTONIC at 100 µs or finer).
+// A part the platform cannot measure is 0: the wake-up delay needs macOS, or
+// Linux with high-resolution timers (CLOCK_MONOTONIC at 100 µs or finer).
 type Perf struct {
 	Version          int     `json:"v"`
 	CPUs             int     `json:"cpus"`
@@ -783,11 +786,14 @@ type ResultAck struct {
 //
 // Rollback (Rollback true): the agent switches back to the previous binary it
 // kept locally, and only if that binary's version equals Version. Nothing is
-// downloaded; URL, SHA256, Size and Signature are ignored, and may be left out
-// (the JSON Schema requires only version when rollback is true). A rollback is
-// not signed, so the agent accepts it only within 7 days of installing the
-// version it undoes, only back to the binary it kept, and at most once per
-// version: a version undone by a rollback frame is never undone by one again.
+// downloaded then, and URL, SHA256, Size and Signature may be left out (the JSON
+// Schema requires only version when rollback is true). They name the signed build
+// of Version for an agent that has lost the kept binary with a restart (OpenWrt,
+// the program in memory; agents from 2.2.0 on): it downloads that build again,
+// with the checks of an upgrade. A rollback frame is not signed, so the agent
+// accepts it only within 7 days of installing the version it undoes, only back to
+// the version that one came from, and at most once per version: a version undone
+// by a rollback frame is never undone by one again.
 // A release pulled later is replaced by a newer release.
 //
 // The download URL is not part of the signed message either: a download that

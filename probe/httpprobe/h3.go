@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
@@ -80,6 +81,18 @@ func (s *sockets) close() {
 	}
 }
 
+// quicConfig is the QUIC configuration of a request with method: receive windows
+// that grow from the library's first ones up to window, and no stream that the
+// server may open.
+func quicConfig(method string) *quic.Config {
+	most := uint64(window(method))
+	return &quic.Config{
+		InitialStreamReceiveWindow: min(most, 512<<10), MaxStreamReceiveWindow: most,
+		InitialConnectionReceiveWindow: min(most, 768<<10), MaxConnectionReceiveWindow: most,
+		MaxIncomingStreams: -1, KeepAlivePeriod: 10 * time.Second,
+	}
+}
+
 // doH3 sends req over HTTP/3 to h.ip:h.port. The QUIC handshake (transport
 // and TLS together) is timed as the TLS phase; ConnectMs stays 0. A failure
 // before any datagram came back from the server (UDP blocked, port closed,
@@ -102,6 +115,7 @@ func doH3(ctx context.Context, env Env, h *hop, req *http.Request, tlsCfg *tls.C
 	h.m.enter(core.PhaseConnect)
 	tr := &http3.Transport{
 		TLSClientConfig:        tlsCfg,
+		QUICConfig:             quicConfig(req.Method),
 		MaxResponseHeaderBytes: MaxHeaderBytes,
 		DisableCompression:     true,
 		Dial: func(ctx context.Context, _ string, tc *tls.Config, qc *quic.Config) (*quic.Conn, error) {

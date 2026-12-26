@@ -1,11 +1,12 @@
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfigWithTheme, type DefaultTheme, type HeadConfig, type LocaleConfig } from 'vitepress'
 import { DEFAULT_TAG, DOCS_LOCALES, DRAFT_DOCS_PATHS, type DocsLocale } from './locales.gen.mts'
-import { API_CHECK } from './api-check.mts'
+import { CLOSED_PAGES } from './switches.mts'
 import { selectOpenSource } from './open-source-blocks.mts'
 import { jaGlue, jaGlueTokens, jaMarkCell, jaPhrases } from './ja-phrases.mts'
+import { llmsTxt, markdownOf, plainPage } from './markdown-pages.mts'
 import { OPEN_SOURCE } from './open-source.mts'
 import { OLD_IDS } from './old-ids.mts'
 import { sections } from './pages.mts'
@@ -32,7 +33,7 @@ const BASE = '/docs/'
 interface DocsWords {
   title: string; description: string; outline: string; prev: string; next: string; search: string; searchName: string
   /** The sidebar's labels (pages.mts has its groups and pages): the groups by id, the pages by path. */
-  sidebar: { sections: Readonly<Record<string, string>>; pages: Readonly<Record<string, string>> }
+  sidebar: { sections: Readonly<Record<string, string>>; pages: Readonly<Record<string, string>>; about: Readonly<Record<string, string>> }
   /** Hard-coded accessible names the site has no words for: the "…" button's, the phone menu button's, the sidebar's. */
   nav: { extra: string; mobile: string; sidebar: string }
   toTop: string; docsHome: string
@@ -68,7 +69,7 @@ if (!rootLocale || rootLocale.tag !== DEFAULT_TAG) throw new Error(`locales.gen.
 // A language's own prefix inside the site: '' for the root, 'zh-cn/' for the others.
 const dirOf = (l: DocsLocale): string => (l.path ? `${l.path}/` : '')
 
-/** A label of the sidebar in a language (docs-words.json): a group's by its id, a page's by its path. */
+/** A label of the sidebar in a language (docs-words.json): a group's by its id, a page's by its path; and the line about a page. */
 function label(l: DocsLocale, kind: keyof DocsWords['sidebar'], key: string): string {
   const t = words[l.tag]?.sidebar?.[kind]?.[key]
   if (!t) throw new Error(`.vitepress/docs-words.json: no ${l.tag} sidebar ${kind === 'sections' ? 'group' : 'page'} label for ${key}`)
@@ -90,7 +91,8 @@ function theme(l: DocsLocale): DocsThemeConfig {
   const b = (t: string): string => breakable(l, t)
   return {
     // The site's icon, its header links in this language, then the API reference and the docs' home.
-    logo: '/logo.svg',
+    // The site's own mark, in each theme's blue (the tile, logo.svg, is the browser tab's).
+    logo: { light: '/mark-light.svg', dark: '/mark-dark.svg' },
     // The title as VitePress shows it (v-html), with <wbr> where Japanese may break (jaPhrases).
     siteTitle: markup(l, w.title),
     // The site's header: the test tools in one menu, the node map, the API and the docs in the developers' menu, and the member's own pages: a plain
@@ -136,6 +138,12 @@ for (const l of DOCS_LOCALES) {
   }
 }
 
+/** What a page answers, for search engines and previews: its name and the line about it; the docs' own description on their home page. */
+function descriptionOf(l: DocsLocale, rest: string): string {
+  if (rest === '') return words[l.tag]!.description
+  return `${label(l, 'pages', rest)}${/^(zh|ja)/.test(l.tag) ? '：' : ': '}${label(l, 'about', rest)}`
+}
+
 // Pages are keyed by their clean URL below /docs/: '' (index.md), 'guide/' (guide/index.md), 'zh-cn/guide/tools'.
 const keyOf = (page: string): string => page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
 
@@ -146,6 +154,17 @@ function split(key: string): [DocsLocale, string] {
 }
 
 const href = (l: DocsLocale, rest: string): string => `${SITE}${BASE}${dirOf(l)}${rest}`
+
+/** Where a page stands in the docs, for a search engine's line above a result: their home page, the API's for a page of the API, the page itself. */
+function breadcrumb(l: DocsLocale, rest: string, keys: ReadonlySet<string>): HeadConfig[] {
+  if (rest === '') return []
+  const path = ['', ...(rest.startsWith('api/') && rest !== 'api/' && keys.has(`${dirOf(l)}api/`) ? ['api/'] : []), rest]
+  const data = {
+    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: path.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p === '' ? words[l.tag]!.title : label(l, 'pages', p), item: href(l, p) })),
+  }
+  return [['script', { type: 'application/ld+json' }, JSON.stringify(data).replace(/</g, '\\u003c')]]
+}
 
 // The language versions of a page (every docs language that has it) and x-default, the English page: the same
 // list in each page's head and in the sitemap.
@@ -167,8 +186,8 @@ export default defineConfigWithTheme<DocsThemeConfig>({
   base: BASE,
   cleanUrls: true,
   // A draft language's pages (written before it is published) stay out of the build until the registry publishes it.
-  // The page about the API check stays out while the tool is not open to everybody (api-check.mts).
-  srcExclude: ['README.md', 'scripts/**', ...DRAFT_DOCS_PATHS.map((p) => `${p}/**`), ...(API_CHECK ? [] : ['**/guide/api-check.md'])],
+  // So do the pages about what is not open to everybody yet (switches.mts).
+  srcExclude: ['README.md', 'scripts/**', ...DRAFT_DOCS_PATHS.map((p) => `${p}/**`), ...CLOSED_PAGES.map((p) => `**/${p}.md`)],
   // The edge serves the docs with script-src 'self' plus the hashes of the inline scripts:
   // site data and the hash map go to a JS chunk instead of an inline <script>, so the pages keep as few inline scripts
   // as VitePress allows (the two of the default theme) and the site's start script for the theme (transformHead). A VitePress upgrade must not change them unnoticed: the build
@@ -178,19 +197,26 @@ export default defineConfigWithTheme<DocsThemeConfig>({
   // only that out: without `appearance` its places for a switch go too. So it is told to keep nothing and to change no element (no page has this id),
   // and its switch is replaced by the site's three-way one (vite.plugins below). Its script in the head stays, ahead of the site's, which has the last word.
   appearance: { storageKey: null, selector: '#no-such-element' },
-  head: [['meta', { name: 'theme-color', content: '#2370cd' }]],
+  // The colour of the browser's own bar: the page's ground in the light theme; theme/theme-choice.ts keeps it the one of the theme in force.
+  head: [['meta', { name: 'theme-color', content: '#ffffff' }]],
+  // VitePress fetches every page that is linked from the part of the page in view, the same page in the seven other languages with it, and the edge's
+  // front refuses such guesses (503), a dozen a page. A page is small and comes when it is asked for.
+  router: { prefetchLinks: false },
   // The home page's texts are set with v-html too (VPHero: the title's two parts and the line under it; VPFeature: each card's title and text),
   // so the Japanese ones get their break places here, at the page's data, as the title, the sidebar and the pager get theirs: with <wbr> where
   // jaPhrases says, and no other markup in them. The page's source (ja/index.md) stays plain text; theme/custom.css keeps Japanese and Korean whole
   // there (word-break: keep-all, line-break: strict), so that every engine breaks them alike. The hero's buttons are text, no wrapping (nowrap).
+  // And each page has a description of its own.
   transformPageData(pageData) {
     const fm = pageData.frontmatter as { layout?: string; hero?: Record<string, unknown>; features?: Record<string, unknown>[] }
-    if (fm.layout !== 'home') return undefined
-    const [l] = split(keyOf(pageData.relativePath))
-    if (l.tag !== 'ja') return undefined
+    if (pageData.isNotFound) return undefined
+    const [l, rest] = split(keyOf(pageData.relativePath))
+    const description = descriptionOf(l, rest)
+    if (fm.layout !== 'home' || l.tag !== 'ja') return { description }
     const mark = <T extends Record<string, unknown>>(o: T, keys: readonly string[]): T =>
       ({ ...o, ...Object.fromEntries(keys.filter((k) => typeof o[k] === 'string').map((k) => [k, markup(l, o[k] as string)])) })
     return {
+      description,
       frontmatter: {
         ...fm,
         ...(fm.hero ? { hero: mark(fm.hero, ['name', 'text', 'tagline']) } : {}),
@@ -200,6 +226,7 @@ export default defineConfigWithTheme<DocsThemeConfig>({
   },
   // Each page names itself (canonical) and its language versions (hreflang, x-default = English) with absolute URLs;
   // Not for the 404 page. And, on every page, the site's start script for the theme, after VitePress's own.
+  // And what a link to it shows elsewhere (Open Graph): its name, its description and the site's picture in its language.
   transformHead({ page, pageData, siteConfig }): HeadConfig[] {
     const boot: HeadConfig = ['script', { id: 'cmt-theme' }, THEME_BOOT]
     if (pageData.isNotFound) return [boot]
@@ -209,6 +236,14 @@ export default defineConfigWithTheme<DocsThemeConfig>({
     return [
       ['link', { rel: 'canonical', href: href(l, rest) }],
       ...alternates(key, keys).map((a): HeadConfig => ['link', { rel: 'alternate', hreflang: a.hreflang, href: a.href }]),
+      ...Object.entries({
+        type: 'article', site_name: words[l.tag]!.title, title: pageData.title || words[l.tag]!.title, description: descriptionOf(l, rest), url: href(l, rest),
+        image: `${SITE}/og/og-${l.tag}.png`, 'image:width': '1200', 'image:height': '630',
+      }).map(([k, v]): HeadConfig => ['meta', { property: `og:${k}`, content: v }]),
+      ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+      ...breadcrumb(l, rest, keys),
+      // The same page in Markdown, for programs that read it (buildEnd writes it).
+      ['link', { rel: 'alternate', type: 'text/markdown', href: `${SITE}${BASE}${markdownOf(key)}` }],
       boot,
     ]
   },
@@ -235,7 +270,7 @@ export default defineConfigWithTheme<DocsThemeConfig>({
       resolveId: (id: string) => (id.endsWith('/VPSwitchAppearance.vue') ? fileURLToPath(new URL('./theme/ThemeChoice.vue', import.meta.url)) : undefined),
     }],
   },
-  // The <!-- open-source: on|off --> blocks of a page follow the switch of open-source.mts, the api-check ones that of api-check.mts. Applied to the
+  // The <!-- open-source: on|off --> blocks of a page follow the switch of open-source.mts, the others those of switches.mts. Applied to the
   // source before markdown-it parses it, so the pages, their page data and the local search index (VitePress renders
   // the pages for it with this same markdown-it instance) never contain the other state's text.
   markdown: {
@@ -302,9 +337,18 @@ export default defineConfigWithTheme<DocsThemeConfig>({
       })
     },
   },
+  // Every page as Markdown beside it, and llms.txt (markdown-pages.mts); the edge serves llms.txt at the site's root too.
   // public/.well-known/security.txt points at this site's policy page (/docs/security); once the agent is open
   // source its Policy is the repository's SECURITY.md.
   buildEnd(site) {
+    const docs = `${SITE}${BASE}`
+    const pages = new Set(site.pages)
+    for (const page of site.pages) {
+      const file = join(site.outDir, page)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, plainPage(readFileSync(join(site.srcDir, page), 'utf8'), page, { docs, pages, openSource: OPEN_SOURCE }))
+    }
+    writeFileSync(join(site.outDir, 'llms.txt'), llmsTxt(sections, (kind, key) => label(rootLocale!, kind, key), words[DEFAULT_TAG]!.sidebar.about, { docs, site: SITE, prefixes: DOCS_LOCALES.map((l) => l.path).filter(Boolean) }))
     if (!OPEN_SOURCE) return
     const file = join(site.outDir, '.well-known/security.txt')
     const txt = readFileSync(file, 'utf8')

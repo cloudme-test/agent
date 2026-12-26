@@ -54,7 +54,7 @@ if (units.length !== 2) {
 }
 // The steps of each way, by the ids of their headings (check-anchors.ts: the same in every language).
 const english = read(PAGES[0]!)
-const WAYS = ['linux', 'packages', 'docker', 'compose', 'podman', 'podman-rootless', 'openwrt', 'merlin', 'android']
+const WAYS = ['linux', 'packages', 'docker', 'compose', 'podman', 'podman-rootless', 'macos', 'openwrt', 'merlin', 'android']
 for (const way of WAYS) {
   const at = ['install', 'check', 'token', 'uninstall'].map((step) => english.indexOf(` {#${way}-${step}}`))
   if (at.some((n) => n < 0) || at.some((n, i) => i > 0 && n < at[i - 1]!)) problems.push(`${PAGES[0]}: ${way} has not its four steps in order (install, check, token, uninstall)`)

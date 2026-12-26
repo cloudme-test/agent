@@ -220,3 +220,32 @@ func TestUpgradeSignVerifyAndroid(t *testing.T) {
 		t.Fatalf("PlatformAndroid = %q", PlatformAndroid)
 	}
 }
+
+// macOS has builds of its own: an upgrade signed for them is valid for macos
+// only, and for one architecture only.
+func TestUpgradeSignVerifyMacOS(t *testing.T) {
+	if string(PlatformMacOS) != "macos" {
+		t.Fatalf("PlatformMacOS = %q", PlatformMacOS)
+	}
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, arch := range []Arch{ArchARM64, ArchAMD64} {
+		u := testUpgrade()
+		if u.Signature, err = SignUpgrade(priv, u, PlatformMacOS, arch); err != nil {
+			t.Fatalf("macos %s not signable: %v", arch, err)
+		}
+		if !VerifyUpgrade(pub, u, PlatformMacOS, arch) {
+			t.Fatalf("valid macos %s upgrade rejected", arch)
+		}
+		other := map[Arch]Arch{ArchARM64: ArchAMD64, ArchAMD64: ArchARM64}[arch]
+		if VerifyUpgrade(pub, u, PlatformLinux, arch) || VerifyUpgrade(pub, u, PlatformMacOS, other) {
+			t.Fatalf("a macos %s signature must not verify for linux or for %s", arch, other)
+		}
+	}
+	u := testUpgrade()
+	if _, err := SignUpgrade(priv, u, Platform("darwin"), ArchARM64); err == nil {
+		t.Fatal("the platform word is macos, not darwin")
+	}
+}

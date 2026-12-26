@@ -35,6 +35,8 @@ func startAndroid(_ context.Context, log *slog.Logger) (*androidRuntime, *bool) 
 
 func androidNetType(*androidRuntime) func() string { return nil }
 
+func androidNetID(*androidRuntime) func() string { return nil }
+
 func androidAwake(*androidRuntime, func(string) string, *slog.Logger) awake.Keeper { return nil }
 
 func androidProbeOptions(*androidRuntime) probe.Options { return probe.Options{} }

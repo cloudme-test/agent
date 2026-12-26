@@ -163,9 +163,11 @@ func TestResolveAnyBlockedAnswerBlocksTheTarget(t *testing.T) {
 // other reason (the center's policy entries of the blocklist). A Checker that does not know the node's networks
 // (OwnNetworker) keeps the whole-target rule.
 func TestResolveLeavesOutTheNodesOwnNetwork(t *testing.T) {
-	own := LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("64.227.136.0/21"), netip.MustParsePrefix("2400:6180:100:d0::/64")},
-		Gateways: []netip.Addr{netip.MustParseAddr("45.67.89.1")}}
-	g, err := New(Options{BlockedCIDRs: []string{"64.227.143.125/32", "2400:6180:100:d0::/64", "93.184.215.0/24"},
+	own := LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("45.66.136.0/21"), netip.MustParsePrefix("2a0d:1111:100:d0::/64")},
+		Gateways: []netip.Addr{netip.MustParseAddr("45.67.89.1")}, Addrs: addrs("45.66.143.125", "2a0d:1111:100:d0::89f:1")}
+	// The node's own address and /64, then the center's policy entries: one elsewhere, and three next to the node.
+	g, err := New(Options{BlockedCIDRs: []string{"45.66.143.125/32", "2a0d:1111:100:d0::/64", "93.184.215.0/24",
+		"45.66.138.50/32", "45.66.142.0/24", "2a0d:1111:100:d0::bad:0/112"},
 		LocalNets: func() (LocalNets, error) { return own, nil }})
 	if err != nil {
 		t.Fatal(err)
@@ -177,23 +179,30 @@ func TestResolveLeavesOutTheNodesOwnNetwork(t *testing.T) {
 		want    string // the address, or the reason of the refusal
 	}{
 		// NextDNS steering a client in DigitalOcean BLR to its server there: tested on the A record.
-		{addrs("68.183.91.243", "2400:6180:100:d0::89f:9001"), 0, "68.183.91.243"},
-		{addrs("2400:6180:100:d0::89f:9001", "68.183.91.243"), 0, "68.183.91.243"},
-		{addrs("2400:6180:100:d0::89f:9001", "68.183.91.243", "2a00:11c0:26:4::5"), 6, "2a00:11c0:26:4::5"},
-		{addrs("64.227.140.9", "1.1.1.1"), 4, "1.1.1.1"},   // on-link IPv4
-		{addrs("45.67.89.1", "1.1.1.1"), 0, "1.1.1.1"},     // the gateway
-		{addrs("64.227.143.125", "1.1.1.1"), 0, "1.1.1.1"}, // the node's own address, on-link and listed
+		{addrs("68.183.91.243", "2a0d:1111:100:d0::89f:9001"), 0, "68.183.91.243"},
+		{addrs("2a0d:1111:100:d0::89f:9001", "68.183.91.243"), 0, "68.183.91.243"},
+		{addrs("2a0d:1111:100:d0::89f:9001", "68.183.91.243", "2a00:11c0:26:4::5"), 6, "2a00:11c0:26:4::5"},
+		{addrs("45.66.140.9", "1.1.1.1"), 4, "1.1.1.1"},   // on-link IPv4
+		{addrs("45.67.89.1", "1.1.1.1"), 0, "1.1.1.1"},    // the gateway
+		{addrs("45.66.143.125", "1.1.1.1"), 0, "1.1.1.1"}, // the node's own address, on-link and listed
 		// Nothing of the family left: refused with the own-network answer's reason.
-		{addrs("2400:6180:100:d0::89f:9001"), 0, string(ReasonBlocklist)},
-		{addrs("68.183.91.243", "2400:6180:100:d0::89f:9001"), 6, string(ReasonBlocklist)},
-		{addrs("64.227.140.9"), 0, string(ReasonLocalSubnet)},
+		{addrs("2a0d:1111:100:d0::89f:9001"), 0, string(ReasonBlocklist)},
+		{addrs("68.183.91.243", "2a0d:1111:100:d0::89f:9001"), 6, string(ReasonBlocklist)},
+		{addrs("45.66.140.9"), 0, string(ReasonLocalSubnet)},
 		{addrs("45.67.89.1"), 4, string(ReasonGateway)},
 		// Every other refused answer still refuses the whole target.
 		{addrs("68.183.91.243", "10.0.0.1"), 0, string(ReasonPrivate)},
-		{addrs("2400:6180:100:d0::53", "10.0.0.1"), 0, string(ReasonPrivate)},
+		{addrs("2a0d:1111:100:d0::53", "10.0.0.1"), 0, string(ReasonPrivate)},
 		{addrs("1.1.1.1", "198.18.0.7"), 0, string(ReasonReserved)},
 		{addrs("1.1.1.1", "93.184.215.14"), 0, string(ReasonBlocklist)}, // a policy entry, not the node's network
-		{addrs("2400:6180:100:d0::53", "93.184.215.14"), 0, string(ReasonBlocklist)},
+		{addrs("2a0d:1111:100:d0::53", "93.184.215.14"), 0, string(ReasonBlocklist)},
+		// So does an address under a policy entry on a node that is in the same network, alone, in a range, or in a
+		// /64 the node shares; its neighbours are left out as before.
+		{addrs("45.66.138.50", "1.1.1.1"), 0, string(ReasonBlocklist)},
+		{addrs("1.1.1.1", "45.66.142.9"), 4, string(ReasonBlocklist)},
+		{addrs("1.1.1.1", "2a0d:1111:100:d0::bad:7"), 0, string(ReasonBlocklist)},
+		{addrs("64:ff9b::2d42:8a32", "1.1.1.1"), 0, string(ReasonBlocklist)}, // 45.66.138.50 behind NAT64
+		{addrs("45.66.138.51", "1.1.1.1"), 0, "1.1.1.1"},
 	} {
 		a, err := Resolve(ctx, g, &fakeResolver{answers: [][]netip.Addr{c.answers}}, "steered.example", c.fam)
 		got := a.String()
@@ -206,7 +215,7 @@ func TestResolveLeavesOutTheNodesOwnNetwork(t *testing.T) {
 	}
 	// Without the node's networks the whole target is refused, as before.
 	strict := struct{ Checker }{g}
-	if _, err := Resolve(ctx, strict, &fakeResolver{answers: [][]netip.Addr{addrs("68.183.91.243", "2400:6180:100:d0::89f:9001")}},
+	if _, err := Resolve(ctx, strict, &fakeResolver{answers: [][]netip.Addr{addrs("68.183.91.243", "2a0d:1111:100:d0::89f:9001")}},
 		"steered.example", 0); reasonOf(t, err) != ReasonBlocklist {
 		t.Fatalf("a Checker without OwnNetwork: %v", err)
 	}
@@ -214,9 +223,29 @@ func TestResolveLeavesOutTheNodesOwnNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if unknown.OwnNetwork(netip.MustParseAddr("64.227.140.9")) || !g.OwnNetwork(netip.MustParseAddr("2400:6180:100:d0::1")) ||
+	if unknown.OwnNetwork(netip.MustParseAddr("45.66.140.9")) || !g.OwnNetwork(netip.MustParseAddr("2a0d:1111:100:d0::1")) ||
 		g.OwnNetwork(netip.MustParseAddr("93.184.215.14")) || !g.OwnNetwork(netip.MustParseAddr("45.67.89.1")) {
 		t.Fatal("OwnNetwork")
+	}
+}
+
+// A tunnel whose interface has a mask that covers half the Internet or all of it makes no address the node's own
+// network: a refused one still refuses the whole target.
+func TestResolveWithACatchAllInterface(t *testing.T) {
+	for _, p := range []string{"0.0.0.0/0", "45.0.0.0/8", "2000::/3"} {
+		tunnel := LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix(p)}}
+		g, err := New(Options{LocalNets: func() (LocalNets, error) { return tunnel, nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, out := addrs("45.66.138.50", "2606:4700::6810:1"), "2606:4700::6810:1"
+		if p == "2000::/3" {
+			in, out = addrs("2606:4700::6810:1", "45.66.138.50"), "45.66.138.50"
+		}
+		if a, err := Resolve(context.Background(), g, &fakeResolver{answers: [][]netip.Addr{in}}, "both.example", 0); err == nil ||
+			reasonOf(t, err) != ReasonLocalSubnet {
+			t.Errorf("%s: %v, %v, want the target refused, not tested on %s", p, a, err, out)
+		}
 	}
 }
 
@@ -416,8 +445,9 @@ func TestClassifyAnswer(t *testing.T) {
 		"169.254.169.254": AnswerNotGlobal, "100.64.0.1": AnswerNotGlobal, "::1": AnswerNotGlobal, "::": AnswerNotGlobal,
 		"fd00::1": AnswerNotGlobal, "fe80::1": AnswerNotGlobal, "224.0.0.1": AnswerNotGlobal, "192.0.2.1": AnswerNotGlobal,
 		"240.0.0.1": AnswerNotGlobal, "::ffff:10.1.2.3": AnswerNotGlobal, "64:ff9b::a00:1": AnswerNotGlobal,
-		"168.63.129.16": AnswerNotGlobal,
-		"1.1.1.1":       AnswerGlobal, "47.246.100.80": AnswerGlobal, "2606:4700::1111": AnswerGlobal, "64:ff9b::808:808": AnswerGlobal,
+		"168.63.129.16":   AnswerNotGlobal,
+		"64:ff9b::c612:7": AnswerFakeIP, "2002:c613:9::1": AnswerFakeIP, "2002:a00:1::1": AnswerNotGlobal, // the IPv4 address inside
+		"1.1.1.1": AnswerGlobal, "47.246.100.80": AnswerGlobal, "2606:4700::1111": AnswerGlobal, "64:ff9b::808:808": AnswerGlobal,
 		"::ffff:8.8.8.8": AnswerGlobal,
 	} {
 		if got := ClassifyAnswer(netip.MustParseAddr(s)); got != want {

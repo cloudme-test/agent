@@ -54,7 +54,8 @@ var I18N = {
 		'Continuous TCPing': '持续 TCPing',
 		'DNS pollution probe': '污染探测',
 		'DNS over HTTPS (DoH)': '加密 DNS（DoH）',
-		'DNS over TLS (DoT)': '加密 DNS（DoT）'
+		'DNS over TLS (DoT)': '加密 DNS（DoT）',
+		'TLS check': 'TLS 检测'
 	},
 	'zh-tw': {
 		'Cloud.me Test node': '雲測試節點',
@@ -100,7 +101,8 @@ var I18N = {
 		'Continuous TCPing': '持續 TCPing',
 		'DNS pollution probe': '污染探測',
 		'DNS over HTTPS (DoH)': '加密 DNS（DoH）',
-		'DNS over TLS (DoT)': '加密 DNS（DoT）'
+		'DNS over TLS (DoT)': '加密 DNS（DoT）',
+		'TLS check': 'TLS 檢測'
 	}
 };
 
@@ -279,6 +281,7 @@ return view.extend({
 		o.value('pollution_probe', T('DNS pollution probe'));
 		o.value('doh', T('DNS over HTTPS (DoH)'));
 		o.value('dot', T('DNS over TLS (DoT)'));
+		o.value('tls', T('TLS check'));
 
 		o = s.option(form.Value, 'active_hours', T('Working hours'),
 			T('For example 08:00-23:00,23:30-02:00 in router time; empty = always'));

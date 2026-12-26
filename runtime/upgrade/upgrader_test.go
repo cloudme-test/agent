@@ -141,8 +141,8 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) options(self Binary, channel string) Options {
 	return Options{BinDir: f.bin, Self: self, Platform: proto.PlatformLinux, Arch: proto.ArchAMD64,
 		Key: f.pub, Channel: channel, HTTP: f.dl.Client(), AllowedOrigin: f.dl.URL,
-		HealthWindow: 2 * time.Minute, PinFile: filepath.Join(filepath.Dir(f.bin), "pin"),
-		Now: func() time.Time { return f.now }, Log: discard, RunVersion: fakeRun}
+		PinFile: filepath.Join(filepath.Dir(f.bin), "pin"),
+		Now:     func() time.Time { return f.now }, Log: discard, RunVersion: fakeRun}
 }
 
 func (f *fixture) upgrader(self Binary) *Upgrader { return f.upgraderOn(self, proto.ChannelStable) }
@@ -291,7 +291,7 @@ func TestApplyInstalls(t *testing.T) {
 		t.Fatalf("state = %+v", st)
 	}
 	if p := st.Pending; p.FromVersion != "v1.0.0" || p.SHA256 != up.SHA256 || p.URL != up.URL || p.Starts != 0 ||
-		p.DeadlineUnixMs != f.now.Add(3*time.Minute).UnixMilli() {
+		p.DeadlineUnixMs != f.now.Add(launchDeadline).UnixMilli() {
 		t.Fatalf("pending = %+v", p)
 	}
 	if st.Report != nil || u.Report() != nil {
@@ -1486,4 +1486,224 @@ func blockedAtAll(st State, version string, now time.Time) bool {
 		}
 	}
 	return false
+}
+
+// An upgrade that awaits its welcome is started again after any pause: the phone was on Wi-Fi, the machine was off, the
+// router waited for the time. Being told to stop is no crash, and only crashes are counted. A version before 2.2.0 left
+// it four minutes for all of that: the new one puts them right when it runs.
+func TestAPauseIsNoReasonToRollBack(t *testing.T) {
+	f := newFixture(t)
+	if restart, err := f.upgrader(f.self).Apply(context.Background(), f.offer(t, "v2.0.0", []byte("v2.0.0"), "a")); err != nil || !restart {
+		t.Fatal(restart, err)
+	}
+	v2 := Binary{Version: "v2.0.0", Path: filepath.Join(f.bin, BinaryPrefix+"v2.0.0")}
+	launch := func() LaunchDecision {
+		t.Helper()
+		st, err := LoadState(f.bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := DecideLaunch(st, f.self, f.now, func(string) bool { return true })
+		if d.Changed {
+			if err := SaveState(f.bin, d.State); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return d
+	}
+	for i := range 3 * MaxStarts {
+		f.now = f.now.Add(3 * 24 * time.Hour)
+		if d := launch(); d.Exec != v2.Path || d.State.Pending.Starts != 1 {
+			t.Fatalf("start %d after a pause: %+v, %+v", i, d, d.State.Pending)
+		}
+		u := f.upgrader(v2)
+		if err := u.Began(); err != nil {
+			t.Fatal(err)
+		}
+		if err := u.Stopped(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// As a version before 2.2.0 installed it, and stopped in its first minute.
+	st, _ := LoadState(f.bin)
+	st.Pending.DeadlineUnixMs = f.now.Add(3 * time.Minute).UnixMilli()
+	if err := SaveState(f.bin, st); err != nil {
+		t.Fatal(err)
+	}
+	launch()
+	if err := f.upgrader(v2).Stopped(); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Hour)
+	if d := launch(); d.Exec != v2.Path {
+		t.Fatalf("an hour later: %+v", d)
+	}
+	// Crashes are counted as before: nobody told it to stop.
+	for range MaxStarts - 1 {
+		if d := launch(); d.Exec != v2.Path {
+			t.Fatalf("%+v", d)
+		}
+	}
+	if d := launch(); d.Exec != "" || d.State.Report == nil || d.State.Report.Reason != reasonCrashLoop {
+		t.Fatalf("after %d crashes: %+v", MaxStarts, d)
+	}
+}
+
+// ramRouter is a router that keeps the program in memory: v2.0.0 is confirmed there, and then a restart leaves the pin
+// file and what lies beside it.
+func ramRouter(t *testing.T) (f *fixture, v2 Binary, back proto.Upgrade) {
+	t.Helper()
+	f = newFixture(t)
+	st := f.installed(t, f.self, f.offer(t, "v2.0.0", []byte("v2.0.0"), "new"))
+	if err := f.upgrader(*st.Current).Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(f.bin); err != nil {
+		t.Fatal(err)
+	}
+	back = f.offer(t, "v1.0.0", []byte("v1.0.0"), "old")
+	back.Rollback = true
+	return f, Binary{Version: "v2.0.0", Path: filepath.Join(filepath.Dir(f.bin), "pkg")}, back
+}
+
+func (f *fixture) pin(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(f.bin), "pin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// After a restart there is nothing to go back to on a router that keeps the program in memory. A rollback frame that names
+// the signed build has it fetched again: the launcher starts it although it is older, the pin names it for the next boot,
+// and this happens once.
+func TestGoingBackAfterARestart(t *testing.T) {
+	f, v2, back := ramRouter(t)
+	u := f.upgrader(v2)
+	if restart, err := u.Apply(t.Context(), back); err != nil || !restart {
+		t.Fatalf("%v, %v", restart, err)
+	}
+	st, err := LoadState(f.bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(f.bin, BinaryPrefix+"v1.0.0")
+	if st.Current == nil || st.Current.Path != old || st.Pending != nil || st.TakenBack != "v2.0.0" || !st.IsBlocked("v2.0.0", f.now.Add(23*time.Hour)) ||
+		st.Report == nil || st.Report.Outcome != proto.UpgradeRolledBack || st.Report.ToVersion != "v2.0.0" || st.Report.FromVersion != "v1.0.0" {
+		t.Fatalf("state %+v, report %+v", st, st.Report)
+	}
+	if d := DecideLaunch(st, v2, f.now, exists); d.Exec != old || d.State.Current == nil {
+		t.Fatalf("the launcher that was taken back does not start the older version: %+v", d)
+	}
+	if d := DecideLaunch(st, Binary{Version: "v3.0.0", Path: v2.Path}, f.now, exists); d.Exec != "" || d.State.Current != nil || d.State.TakenBack != "" {
+		t.Fatalf("another launcher starts a version older than itself: %+v", d)
+	}
+	if p := f.pin(t); p != "VERSION=v1.0.0\nSHA256="+back.SHA256+"\nURL="+back.URL+"\n" {
+		t.Fatalf("pin %q", p)
+	}
+	// Once: v2.0.0 comes back (by hand, say) and the frame is sent again.
+	if err := os.RemoveAll(f.bin); err != nil {
+		t.Fatal(err)
+	}
+	if restart, err := f.upgrader(v2).Apply(t.Context(), back); err != nil || restart || f.dl.count("/dl/old") != 1 {
+		t.Fatalf("a second time: %v, %v, %d downloads", restart, err, f.dl.count("/dl/old"))
+	}
+}
+
+// What a frame may not do, the frame itself being signed by nobody: nothing is downloaded, and the pin stays.
+func TestWhatIsNotGoneBackTo(t *testing.T) {
+	for name, c := range map[string]struct {
+		change  func(t *testing.T, f *fixture, up *proto.Upgrade)
+		wantErr bool
+	}{
+		"another old version, signed as well": {func(t *testing.T, f *fixture, up *proto.Upgrade) {
+			*up = f.offer(t, "v0.9.0", []byte("v0.9.0"), "old")
+			up.Rollback = true
+		}, false},
+		"a build nobody signed":  {func(_ *testing.T, _ *fixture, up *proto.Upgrade) { up.Size++ }, true},
+		"a build from elsewhere": {func(_ *testing.T, _ *fixture, up *proto.Upgrade) { up.URL = "https://elsewhere.example/dl/old" }, true},
+		"no build, as older centers": {func(_ *testing.T, _ *fixture, up *proto.Upgrade) {
+			*up = proto.Upgrade{Version: "v1.0.0", Channel: "stable", Rollback: true}
+		}, false},
+		"after the seven days":         {func(_ *testing.T, f *fixture, _ *proto.Upgrade) { f.now = f.now.Add(RollbackWindow) }, false},
+		"with a clock that is not set": {func(_ *testing.T, f *fixture, _ *proto.Upgrade) { f.now = time.Unix(1000, 0) }, false},
+		"without the record": {func(t *testing.T, f *fixture, _ *proto.Upgrade) {
+			if err := os.Remove(filepath.Join(filepath.Dir(f.bin), "pin.back")); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, v2, back := ramRouter(t)
+			c.change(t, f, &back)
+			before := f.pin(t)
+			restart, err := f.upgrader(v2).Apply(t.Context(), back)
+			if restart || (err != nil) != c.wantErr || f.dl.count("/dl/old") != 0 || f.pin(t) != before {
+				t.Fatalf("restart %v, %v, %d downloads, pin %q", restart, err, f.dl.count("/dl/old"), f.pin(t))
+			}
+		})
+	}
+}
+
+// A download that fails while the router runs is no use of the one time: it can be tried again (from that address after an
+// hour). One that a power cut ends is: the attempt is on record before it begins.
+func TestAFailedWayBackIsNotTheOneTime(t *testing.T) {
+	f, v2, back := ramRouter(t)
+	recordOf := func() string {
+		b, err := os.ReadFile(filepath.Join(filepath.Dir(f.bin), "pin.back"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	before, pin := recordOf(), f.pin(t)
+	o := f.options(v2, proto.ChannelStable)
+	var during string
+	o.RunVersion = func(context.Context, string) (string, error) {
+		during = recordOf()
+		return "", errors.New("does not run")
+	}
+	if restart, err := New(o).Apply(t.Context(), back); restart || err == nil {
+		t.Fatalf("%v, %v", restart, err)
+	}
+	if !strings.Contains(during, "TAKEN=v2.0.0\n") {
+		t.Fatalf("not on record while it goes on: %q", during)
+	}
+	if recordOf() != before || f.pin(t) != pin {
+		t.Fatalf("after the failure: record %q, pin %q", recordOf(), f.pin(t))
+	}
+	if restart, _ := f.upgrader(v2).Apply(t.Context(), back); restart {
+		t.Fatal("tried again at once from an address that has just failed")
+	}
+	f.now = f.now.Add(2 * time.Hour)
+	if restart, err := f.upgrader(v2).Apply(t.Context(), back); err != nil || !restart {
+		t.Fatalf("two hours later: %v, %v", restart, err)
+	}
+}
+
+// Without a restart in between the kept binary is there, and nothing is fetched. The pin names it when the frame says which
+// build it is, so that the next boot does not bring the bad version back; and what was taken back once stays so.
+func TestGoingBackToTheKeptBinaryIsForTheNextBootToo(t *testing.T) {
+	f := newFixture(t)
+	st := f.installed(t, f.self, f.offer(t, "v2.0.0", []byte("v2.0.0"), "new"))
+	v2 := *st.Current
+	u2 := f.upgrader(v2)
+	if err := u2.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	back := f.offer(t, "v1.0.0", []byte("v1.0.0"), "old")
+	back.Rollback = true
+	if restart, err := u2.Apply(t.Context(), back); err != nil || !restart || f.dl.count("/dl/old") != 0 {
+		t.Fatalf("%v, %v, %d downloads", restart, err, f.dl.count("/dl/old"))
+	}
+	if p := f.pin(t); !strings.HasPrefix(p, "VERSION=v1.0.0\nSHA256="+back.SHA256) {
+		t.Fatalf("pin %q", p)
+	}
+	if err := os.RemoveAll(f.bin); err != nil {
+		t.Fatal(err)
+	}
+	if restart, err := f.upgrader(v2).Apply(t.Context(), back); err != nil || restart {
+		t.Fatalf("a second time, after a restart: %v, %v", restart, err)
+	}
 }

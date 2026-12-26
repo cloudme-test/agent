@@ -15,7 +15,7 @@
 //   node scripts/gen-site.ts --check  exit 1 when one is missing or, where the sources are, stale; or when a key that used the
 //                                     docs' own fallback words is in ui/locales now (take the fallback out and run it again)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { API_CHECK } from '../.vitepress/api-check.mts'
+import { OPEN } from '../.vitepress/switches.mts'
 import { DOCS_LOCALES, SITE_PREFIX } from '../.vitepress/locales.gen.mts'
 import { OPEN_SOURCE } from '../.vitepress/open-source.mts'
 
@@ -34,12 +34,12 @@ function siteConst(file: URL, name: string): string {
 }
 
 /**
- * The site's header: a menu of the tools under the footer's shorter title (twelve tools, batch, compare and BGP Lookup), the node map, the developers' menu (the API and the
- * docs) and the member's own pages. Four items fit one line from 768 px, where VitePress shows its header menu, in every language
+ * The site's header: a menu of the tools under the footer's shorter title (twelve tools, batch, compare and BGP Lookup), the node map, the developers' menu (the API, the
+ * docs and the guide to AI assistants) and the member's own pages. Four items fit one line from 768 px, where VitePress shows its header menu, in every language
  * (docs-audit.spec.ts measures 768, 960 and 1100 px): the long languages had no room for six separate links.
- * A tool has its short name, as on the site's tool strip and in its footer. The API check comes second, as there, once it is open to everybody (.vitepress/api-check.mts).
+ * A tool has its short name, as on the site's tool strip and in its footer. The API check comes second, as there, once it is open to everybody (.vitepress/switches.mts).
  */
-const TOOLS_MENU: [string, string][] = [['/http', 'web.tool.http.tab'], ...(API_CHECK ? [['/api-check', 'kinds.api'] as [string, string]] : []), ['/ping', 'web.tool.ping.tab'], ['/ping-stream', 'web.tool.pingStream.tab'],
+const TOOLS_MENU: [string, string][] = [['/http', 'web.tool.http.tab'], ...(OPEN['api-check'] ? [['/api-check', 'kinds.api'] as [string, string]] : []), ['/ping', 'web.tool.ping.tab'], ['/ping-stream', 'web.tool.pingStream.tab'],
   ['/tcping', 'web.tool.tcping.tab'], ['/dns', 'web.tool.dns.tab'], ['/cdn', 'web.tool.cdn.tab'], ['/trace', 'web.tool.trace.tab'], ['/hijack', 'web.tool.hijack.tab'],
   ['/ipv6', 'web.tool.ipv6.tab'], ['/encrypted-dns', 'web.tool.encdns.tab'], ['/dns-compare', 'web.tool.dnscompare.tab'], ['/tls', 'web.tool.tls.tab'],
   ['/batch', 'web.nav.batch'], ['/compare', 'web.nav.compare'], ['bgp:', 'web.nav.bgp']]
@@ -57,13 +57,13 @@ const FALLBACK: Record<string, Record<string, string>> = {}
  * SUPPORT_EMAIL), whose label is the address itself (no key); "agent:" is the node software: its repository once the agent is open source (the
  * switch, .vitepress/open-source.mts; contact.ts AGENT_REPO), its install page of the docs in the same language until then (AGENT_DOCS); the
  * others are paths on the site. The groups, their links and their order are the site's (web/src/components/SiteFooter.vue): the tools with BGP
- * Lookup last; the developers' group the API, the docs and the node software; the community group's report, contributing a node, node map,
- * thanks; the about group's support address in place of a contact link (the contact page is in the legal row, as on the site).
+ * Lookup last; the developers' group the API, the docs and the node software; the community group's contributing a node, node map,
+ * thanks, report; the about group's support address in place of a contact link (the contact page is in the legal row, as on the site).
  */
 const GROUPS: [string, [string, string][]][] = [
   ['web.footer.tools', TOOLS_MENU],
   ['web.footer.developers', [['docs:api/', 'web.nav.api'], ['docs:', 'web.nav.docs'], ['agent:', OPEN_SOURCE ? 'web.footer.agent' : 'web.footer.agentDocs']]],
-  [COMMUNITY, [['/community#report', 'web.footer.community'], ['/community', 'web.account.nav.contribute'], ['/nodes', 'web.nav.nodes'], ['/thanks', 'web.footer.thanks']]],
+  [COMMUNITY, [['/nodes', 'web.nav.nodes'], ['/thanks', 'web.footer.thanks'], ['/community#report', 'web.footer.community'], ['/community', 'web.account.nav.contribute']]],
   ['web.footer.aboutHead', [['/about', 'web.footer.about'], ['/bot', 'web.footer.bot'], ['mailto:', '']]],
 ]
 /**
@@ -104,7 +104,8 @@ function words(): { text: string; fallbacks: string[] } {
       name, home: site('/'), tagline: get('web.footer.tagline'), copyright: get('web.footer.copyrightShort'),
       tools: { text: get('web.footer.tools'), items: TOOLS_MENU.map(([p, k]) => ({ text: get(k), href: place(p) })) },
       nodes: { text: get('web.nav.nodes'), href: site('/nodes') },
-      developers: { text: get('web.footer.developers'), items: [{ text: get('web.nav.api'), href: place('docs:api/') }, { text: get('web.nav.docs'), href: place('docs:') }] },
+      developers: { text: get('web.footer.developers'), items: [{ text: get('web.nav.api'), href: place('docs:api/') }, { text: get('web.nav.docs'), href: place('docs:') },
+        ...(OPEN.assistants ? [{ text: get('web.nav.assistants'), href: place('docs:guide/assistants') }] : [])] },
       account: { text: get('web.nav.account'), href: site('/account') },
       contribute: { text: get('web.account.nav.contribute'), href: site('/account/contribute') }, myNodes: { text: get('web.account.nav.nodes'), href: site('/account/nodes') },
       optout: { text: get('web.footer.optout'), href: site('/optout') }, repo,
@@ -160,7 +161,7 @@ function brandCss(): string {
     ['--vp-button-brand-active-bg', '--btn-hover'], ['--vp-button-brand-active-border', '--btn-hover'], ['--vp-button-brand-active-text', '--btn-ink'],
   ]
   const grounds = { light: [['--vp-c-bg', '--surface'], ['--vp-c-bg-alt', '--page'], ['--vp-c-bg-soft', '--surface-2'], ['--vp-c-bg-elv', '--surface']],
-    dark: [['--vp-c-bg', '--page'], ['--vp-c-bg-alt', '--surface-2'], ['--vp-c-bg-soft', '--surface'], ['--vp-c-bg-elv', '--surface']] } as const
+    dark: [['--vp-c-bg', '--page'], ['--vp-c-bg-alt', '--surface'], ['--vp-c-bg-soft', '--surface-2'], ['--vp-c-bg-elv', '--surface']] } as const
   const decl = (map: readonly (readonly [string, string])[], t: Record<string, string>) => map.map(([vp, tok]) => {
     if (!t[tok]) throw new Error(`tokens.css: no ${tok}`)
     return `  ${vp}: ${t[tok]};`

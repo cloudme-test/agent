@@ -106,8 +106,7 @@ type Options struct {
 	Checker netguard.Checker
 	// Resolver looks up the host names of Checker's guarded downloads; nil is
 	// net.DefaultResolver.
-	Resolver     netguard.Resolver
-	HealthWindow time.Duration
+	Resolver netguard.Resolver
 	// PinFile is the pin file of OpenWrt /tmp mode (--pin-file), "" elsewhere. In
 	// that mode there is no package binary: the init script starts the version
 	// the pin file names, downloading it first, and without a pin file it
@@ -145,12 +144,14 @@ type Upgrader struct {
 	// soft is the report of the last offer turned down before any download
 	// (refuse), kept in memory only (under mu).
 	soft *proto.UpgradeReport
+	// unread is why the state could not be read last, as it was logged (under mu).
+	unread string
 	// chain is the release key chain state (chain.go); it has a lock of its
 	// own, never held together with mu.
 	chain chainState
 }
 
-// New returns an Upgrader; HTTP, Now, Log, RunVersion and HealthWindow default
+// New returns an Upgrader; HTTP, Now, Log and RunVersion default
 // to usable values.
 func New(o Options) *Upgrader {
 	if o.HTTP == nil {
@@ -164,9 +165,6 @@ func New(o Options) *Upgrader {
 	}
 	if o.RunVersion == nil {
 		o.RunVersion = runVersion
-	}
-	if o.HealthWindow <= 0 {
-		o.HealthWindow = 2 * time.Minute
 	}
 	if real, err := filepath.EvalSymlinks(o.BinDir); err == nil {
 		o.BinDir = real
@@ -210,16 +208,41 @@ func resolvePath(p string) string {
 	return p
 }
 
+// binDir is the bin directory when nobody else can put or change anything in it
+// (safeDir), as the launcher asks before it starts something from there: the state
+// is read every few seconds and written, and files are removed by it. Where it is
+// not safe the launcher starts the package's binary, and the Upgrader goes by an
+// empty state and leaves the directory alone.
+func (u *Upgrader) binDir() (string, error) {
+	return safeDir(u.o.BinDir, androidDataDir(u.o.Platform))
+}
+
+// saveState is SaveState for a safe bin directory, or one still to be made.
+func (u *Upgrader) saveState(st State) error {
+	if _, err := u.binDir(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return SaveState(u.o.BinDir, st)
+}
+
 // loadLocked reads the state (u.mu held). Blocks recorded at an implausible
 // clock are anchored as soon as the clock can be trusted, and saved.
 func (u *Upgrader) loadLocked() State {
-	st, err := LoadState(u.o.BinDir)
+	st := State{Format: 1}
+	dir, err := u.binDir()
+	if err == nil {
+		st, err = LoadState(dir)
+	}
 	if err != nil {
-		u.o.Log.Warn("upgrade state unreadable, starting fresh", "err", err)
+		if text := err.Error(); !errors.Is(err, fs.ErrNotExist) && text != u.unread { // asked every few seconds
+			u.unread = text
+			u.o.Log.Warn("upgrade state unreadable, starting fresh", "err", err)
+		}
 		return State{Format: 1}
 	}
+	u.unread = ""
 	if st.Reanchor(u.o.Now()) {
-		if err := SaveState(u.o.BinDir, st); err != nil {
+		if err := u.saveState(st); err != nil {
 			u.o.Log.Warn("cannot save anchored upgrade blocks", "err", err)
 		}
 	}
@@ -229,6 +252,9 @@ func (u *Upgrader) loadLocked() State {
 // pruneLocked is Prune for the Upgrader (u.mu held): it spares the files of an
 // install that is in flight.
 func (u *Upgrader) pruneLocked(st State) {
+	if _, err := u.binDir(); err != nil {
+		return
+	}
 	prune(u.o.BinDir, st, func(name string) bool {
 		return u.installing && (strings.HasPrefix(name, ".download-") || name == u.installName)
 	})
@@ -273,16 +299,67 @@ func (u *Upgrader) ClearReport(r *proto.UpgradeReport) error {
 		return nil
 	}
 	st.Report = nil
-	return SaveState(u.o.BinDir, st)
+	return u.saveState(st)
 }
 
 // PendingForSelf reports whether this process is an upgrade awaiting welcome.
 func (u *Upgrader) PendingForSelf() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	st := u.loadLocked()
+	return u.pendingForSelf(u.loadLocked())
+}
+
+func (u *Upgrader) pendingForSelf(st State) bool {
 	return st.Pending != nil && sameVersion(st.Pending.Version, u.o.Self.Version) &&
 		st.Current != nil && samePath(st.Current.Path, u.o.Self.Path)
+}
+
+// Began is called when an upgrade that awaits its welcome starts to run. A version
+// before 2.2.0 that installed it gave it four minutes from the install on, for all
+// its starts (launchDeadline).
+func (u *Upgrader) Began() error {
+	return u.changePending(func(p *Pending) bool { return u.extend(p) })
+}
+
+// extend puts p's deadline off when less than half of launchDeadline is left.
+func (u *Upgrader) extend(p *Pending) bool {
+	now := u.o.Now()
+	if p.DeadlineUnixMs >= now.Add(launchDeadline/2).UnixMilli() {
+		return false
+	}
+	p.DeadlineUnixMs = now.Add(launchDeadline).UnixMilli()
+	return true
+}
+
+// Stopped is called when an upgrade that still awaits its welcome is told to stop:
+// the owner's doing, or the phone's, and no crash. Its start does not count
+// (MaxStarts).
+func (u *Upgrader) Stopped() error {
+	return u.changePending(func(p *Pending) bool {
+		changed := u.extend(p) // a router may still have waited for the time
+		if p.Starts > 0 {
+			p.Starts--
+			changed = true
+		}
+		return changed
+	})
+}
+
+// changePending saves the state when change says that it changed the pending
+// upgrade of this very binary; without one it does nothing.
+func (u *Upgrader) changePending(change func(*Pending) bool) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	st := u.loadLocked()
+	if !u.pendingForSelf(st) {
+		return nil
+	}
+	p := *st.Pending
+	if !change(&p) {
+		return nil
+	}
+	st.Pending = &p
+	return u.saveState(st)
 }
 
 // Confirm is called on welcome: the upgrade sticks.
@@ -295,13 +372,15 @@ func (u *Upgrader) Confirm() error {
 		return nil
 	}
 	if u.o.PinFile != "" {
-		pin := "VERSION=" + p.Version + "\nSHA256=" + p.SHA256 + "\nURL=" + p.URL + "\n"
-		if err := fsutil.WriteFileAtomic(u.o.PinFile, []byte(pin), 0o644); err != nil {
-			u.o.Log.Warn("cannot write pin file", "err", err)
+		u.writePin(p.Version, p.SHA256, p.URL)
+		rec := u.readBack()
+		rec.Version, rec.From, rec.UntilUnix = p.Version, p.FromVersion, st.RollbackUntilUnixMs/1000
+		if err := u.writeBack(rec); err != nil {
+			u.o.Log.Warn("cannot record where the upgrade came from; after a restart it cannot be taken back", "err", err)
 		}
 	}
 	st.Pending = nil
-	if err := SaveState(u.o.BinDir, st); err != nil {
+	if err := u.saveState(st); err != nil {
 		return err
 	}
 	u.pruneLocked(st)
@@ -361,7 +440,7 @@ func (u *Upgrader) Expire() (bool, error) {
 		return false, nil
 	}
 	Rollback(&st, reasonNoWelcome, u.o.Now())
-	if err := SaveState(u.o.BinDir, st); err != nil {
+	if err := u.saveState(st); err != nil {
 		return false, err
 	}
 	u.removePin(st.Report.ToVersion)
@@ -390,9 +469,7 @@ func (u *Upgrader) apply(ctx context.Context, up proto.Upgrade, fromCenter bool)
 		return false, err
 	}
 	if up.Rollback {
-		u.mu.Lock()
-		defer u.mu.Unlock()
-		return u.rollbackLocked(up.Version)
+		return u.goBack(ctx, up)
 	}
 
 	u.applyMu.Lock()
@@ -409,13 +486,10 @@ func (u *Upgrader) apply(ctx context.Context, up proto.Upgrade, fromCenter bool)
 	// the checks below and the start: install nothing there. This comes before
 	// skipLocked, so that a directory that became unsafe after an install (the
 	// launcher then keeps running the old binary while the state names the new
-	// one, which skipLocked would skip quietly) is reported too.
-	if err := os.MkdirAll(u.o.BinDir, 0o755); err != nil {
-		// Before the signature check: refused from memory like the rest.
-		return u.refuse(up, reasonUnsafeBinDir, fmt.Errorf("upgrade: not installing: %w", err))
-	}
-	if _, err := safeDir(u.o.BinDir, androidDataDir(u.o.Platform)); err != nil {
-		return u.refuse(up, reasonUnsafeBinDir, fmt.Errorf("upgrade: not installing: %w", err))
+	// one, which skipLocked would skip quietly) is reported too. Before the
+	// signature check: refused from memory like the rest.
+	if reason, err := u.prepareDir(); err != nil {
+		return u.refuse(up, reason, err)
 	}
 	u.mu.Lock()
 	st := u.loadLocked()
@@ -432,45 +506,72 @@ func (u *Upgrader) apply(ctx context.Context, up proto.Upgrade, fromCenter bool)
 	}
 	// Turned down before any download: reported from memory, nothing written
 	// (refuse). The URL is not part of the signed message.
-	if !u.o.Arch.Valid() {
-		return u.refuse(up, reasonNoArch, errors.New("upgrade: build has no valid arch"))
-	}
-	if len(u.o.Key) == 0 {
-		return u.refuse(up, reasonNoReleaseKey, errors.New("upgrade: build has no release key"))
-	}
-	// The release key chain may be fetched here (verifySignature); like the
-	// checks around it, a refusal writes nothing but the chain's own file.
-	if reason, err := u.verifySignature(ctx, up); err != nil {
+	if reason, err := u.admit(ctx, up); err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err() // cut short by the caller
 		}
 		return u.refuse(up, reason, err)
 	}
-	if up.Channel == proto.ChannelBeta && u.o.Channel != proto.ChannelBeta {
-		return u.refuse(up, reasonChannelMismatch, errors.New("upgrade: beta upgrade offered to a stable node"))
-	}
-	if !u.allowedURL(up.URL) {
-		return u.refuse(up, reasonBadOrigin, fmt.Errorf("upgrade: %s is not under %s/dl/", up.URL, u.o.AllowedOrigin))
-	}
 
 	u.beginInstall(up.Version)
 	defer u.endInstall()
-	file, reason, err := u.download(ctx, up)
+	file, reason, err := u.fetchBinary(ctx, up)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err() // cut short by the caller: not the version's fault
 		}
 		return u.fail(up, reason, err)
 	}
+	return u.install(up, file)
+}
+
+// prepareDir makes the bin directory when it is missing and asks whether it is
+// safe (safeDir). It returns the report reason and the error when it is not.
+func (u *Upgrader) prepareDir() (reason string, err error) {
+	if err = os.MkdirAll(u.o.BinDir, 0o755); err == nil {
+		_, err = u.binDir()
+	}
+	if err != nil {
+		return reasonUnsafeBinDir, fmt.Errorf("upgrade: not installing: %w", err)
+	}
+	return "", nil
+}
+
+// admit asks whether up is a build this agent may install, before anything of it
+// is downloaded, and returns the report reason and the error when it is not. The
+// release key chain may be fetched here (verifySignature); a refusal writes
+// nothing but the chain's own file.
+func (u *Upgrader) admit(ctx context.Context, up proto.Upgrade) (reason string, err error) {
+	if !u.o.Arch.Valid() {
+		return reasonNoArch, errors.New("upgrade: build has no valid arch")
+	}
+	if len(u.o.Key) == 0 {
+		return reasonNoReleaseKey, errors.New("upgrade: build has no release key")
+	}
+	if reason, err := u.verifySignature(ctx, up); err != nil {
+		return reason, err
+	}
+	if up.Channel == proto.ChannelBeta && u.o.Channel != proto.ChannelBeta {
+		return reasonChannelMismatch, errors.New("upgrade: beta upgrade offered to a stable node")
+	}
+	if !u.allowedURL(up.URL) {
+		return reasonBadOrigin, fmt.Errorf("upgrade: %s is not under %s/dl/", up.URL, u.o.AllowedOrigin)
+	}
+	return "", nil
+}
+
+// fetchBinary downloads up and has it say its version. It returns the file, or
+// the report reason and the error. The caller has set the install-in-flight mark.
+func (u *Upgrader) fetchBinary(ctx context.Context, up proto.Upgrade) (file, reason string, err error) {
+	if file, reason, err = u.download(ctx, up); err != nil {
+		return "", reason, err
+	}
 	got, err := u.o.RunVersion(ctx, file)
 	if err != nil || !sameVersion(strings.TrimSpace(got), up.Version) {
 		_ = os.Remove(file)
-		if ctx.Err() != nil {
-			return false, ctx.Err()
-		}
-		return u.fail(up, reasonVersionMismatch, fmt.Errorf("upgrade: new binary reports %q (%v), want %s", got, err, up.Version))
+		return "", reasonVersionMismatch, fmt.Errorf("upgrade: new binary reports %q (%v), want %s", got, err, up.Version)
 	}
-	return u.install(up, file)
+	return file, "", nil
 }
 
 func (u *Upgrader) beginInstall(ver string) {
@@ -532,9 +633,9 @@ func (u *Upgrader) install(up proto.Upgrade, file string) (bool, error) {
 	st.Previous = &self
 	st.Current = &Binary{Version: up.Version, Path: file}
 	st.Pending = &Pending{Version: up.Version, FromVersion: self.Version, SHA256: up.SHA256, URL: up.URL,
-		DeadlineUnixMs: now.Add(u.o.HealthWindow + time.Minute).UnixMilli()}
+		DeadlineUnixMs: now.Add(launchDeadline).UnixMilli()}
 	st.RollbackUntilUnixMs = now.Add(RollbackWindow).UnixMilli()
-	if err := SaveState(u.o.BinDir, st); err != nil {
+	if err := u.saveState(st); err != nil {
 		_ = os.Remove(file)
 		return false, err
 	}
@@ -707,7 +808,7 @@ func (u *Upgrader) fail(up proto.Upgrade, reason string, err error) (bool, error
 	st.BlockURL(up.Version, up.URL, now, failedBlock)
 	st.Report = &proto.UpgradeReport{FromVersion: u.o.Self.Version, ToVersion: up.Version,
 		Outcome: proto.UpgradeFailed, Reason: reason, AtUnixMs: now.UnixMilli()}
-	if serr := SaveState(u.o.BinDir, st); serr != nil {
+	if serr := u.saveState(st); serr != nil {
 		u.o.Log.Warn("cannot save upgrade report", "err", serr)
 	}
 	u.o.Log.Warn("upgrade failed", "version", up.Version, "reason", reason, "err", err)
@@ -779,18 +880,19 @@ func (u *Upgrader) download(ctx context.Context, up proto.Upgrade) (file, reason
 }
 
 // rollbackLocked switches back to the kept previous binary if its version is
-// ver and its file is still there (u.mu held). Nothing is downloaded.
+// ver and its file is still there (u.mu held). Nothing is downloaded; kept is
+// false when there is no such binary.
 //
 // A rollback frame is not signed, so it is accepted only within RollbackWindow
 // of the install it undoes (State.RollbackUntilUnixMs, with a plausible clock),
 // and never for a version that a rollback frame undid before
 // (State.RequestedRollbacks). Anything else is ignored without a change.
-func (u *Upgrader) rollbackLocked(ver string) (bool, error) {
+func (u *Upgrader) rollbackLocked(ver string) (restart, kept bool, err error) {
 	st := u.loadLocked()
 	prev := st.Previous
 	if prev == nil || !sameVersion(prev.Version, ver) || !fsutil.Exists(prev.Path) {
-		u.o.Log.Info("ignoring rollback: no kept binary with that version", "version", ver)
-		return false, nil
+		u.o.Log.Info("no kept binary with the version to go back to", "version", ver)
+		return false, false, nil
 	}
 	if st.Current == nil {
 		self := u.o.Self
@@ -800,22 +902,30 @@ func (u *Upgrader) rollbackLocked(ver string) (bool, error) {
 	cur := st.Current.Version
 	if now.Before(sysinfo.MinPlausible) || now.UnixMilli() >= st.RollbackUntilUnixMs {
 		u.o.Log.Warn("ignoring rollback: the upgrade is older than the rollback window", "version", ver, "current", cur)
-		return false, nil
+		return false, true, nil
 	}
-	if slices.ContainsFunc(st.RequestedRollbacks, func(v string) bool { return sameVersion(v, cur) }) {
+	var rec backRecord // what a restart has lost of RequestedRollbacks
+	if u.o.PinFile != "" {
+		rec = u.readBack()
+	}
+	if slices.ContainsFunc(slices.Concat(st.RequestedRollbacks, rec.Taken), func(v string) bool { return sameVersion(v, cur) }) {
 		u.o.Log.Warn("ignoring rollback: this version was rolled back on request before", "version", ver, "current", cur)
-		return false, nil
+		return false, true, nil
 	}
+	until := st.RollbackUntilUnixMs / 1000
 	Rollback(&st, reasonRequested, now)
-	st.RequestedRollbacks = append(st.RequestedRollbacks, cur)
-	if n := len(st.RequestedRollbacks); n > maxRequestedRollbacks {
-		st.RequestedRollbacks = st.RequestedRollbacks[n-maxRequestedRollbacks:]
+	st.requested(cur)
+	if err := u.saveState(st); err != nil {
+		return false, true, err
 	}
-	if err := SaveState(u.o.BinDir, st); err != nil {
-		return false, err
+	if u.o.PinFile != "" {
+		rec.UntilUnix, rec.Taken = until, append(rec.Taken, cur)
+		if err := u.writeBack(rec); err != nil {
+			u.o.Log.Warn("cannot record the rollback for after a restart", "err", err)
+		}
 	}
 	u.removePin(st.Report.ToVersion) // the version that was current, now rolled back
 	u.pruneLocked(st)
 	u.o.Log.Warn("rolling back on request", "to", ver)
-	return true, nil
+	return true, true, nil
 }

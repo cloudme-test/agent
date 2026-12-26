@@ -45,7 +45,8 @@ Testes agendados, seus alertas e os canais que os recebem.
 | [Listar seus monitores](./monitors#list-monitors) | `GET /api/v1/monitors` |
 | [Criar um monitor](./monitors#create-monitor) | `POST /api/v1/monitors` |
 | [Obter um monitor](./monitors#get-monitor) | `GET /api/v1/monitors/{id}` |
-| [Alterar, pausar ou retomar um monitor](./monitors#update-monitor) | `PUT /api/v1/monitors/{id}` |
+| [Alterar um monitor](./monitors#update-monitor) | `PUT /api/v1/monitors/{id}` |
+| [Pausar ou retomar um monitor](./monitors#switch-monitor) | `PATCH /api/v1/monitors/{id}` |
 | [Excluir um monitor](./monitors#delete-monitor) | `DELETE /api/v1/monitors/{id}` |
 | [Listar as execuções de um monitor](./monitors#list-monitor-runs) | `GET /api/v1/monitors/{id}/runs` |
 | [Obter a disponibilidade e a latência](./monitors#get-monitor-stats) | `GET /api/v1/monitors/{id}/stats` |
@@ -75,6 +76,7 @@ O que resta da sua cota, seus créditos de teste e os dados da sua conta.
 | [Obter seu link de convite](./account#get-referral) | `GET /api/v1/account/referral` |
 | [Listar seus recursos](./account#list-appeals) | `GET /api/v1/account/appeals` |
 | [Obter suas configurações de visibilidade na comunidade](./account#get-community-profile) | `GET /api/v1/account/community/profile` |
+| [Listar seus domínios](./account#list-domains) | `GET /api/v1/account/domains` |
 
 ## Comunidade e site {#community}
 
@@ -98,7 +100,7 @@ Uma operação recusada responde com um status 400 ou superior e este objeto. `c
 
 | Nome | Tipo | Descrição |
 |---|---|---|
-| `code` | `invalid_request`, `unauthorized`, `invalid_credentials`, `mfa_required`, `mfa_failed`, `reauth_required`, `api_key_invalid`, `forbidden`, `email_not_verified`, `account_banned`, `ip_not_allowed`, `captcha_required`, `captcha_failed`, `tier_forbidden`, `not_found`, `conflict`, `target_forbidden`, `target_opted_out`, `too_many_nodes`, `too_many_targets`, `rate_limited`, `target_rate_limited`, `quota_exhausted_5h`, `quota_exhausted_7d`, `concurrent_tests_exceeded`, `internal`, `not_implemented`, `no_nodes_available`, `maintenance`, `token_invalid`, `email_taken`, `weak_password`, `credits_insufficient`, `too_many_api_keys`, `passkey_last`, `mfa_not_enabled`, `recovery_login_expired`, `oauth_failed`, `oauth_email_unverified`, `identity_conflict`, `reauth_code_invalid`, `oauth_not_linked`, `not_open`, `verification_failed`, `export_too_large`, `nodes_busy`, `node_limit`, `too_many_hosts`, `too_many_ports`, `test_running`, `retry_expired`, `retry_limit`, `nothing_to_retry`, `retry_not_supported` | Machine-readable error code |
+| `code` | `invalid_request`, `unauthorized`, `invalid_credentials`, `mfa_required`, `mfa_failed`, `reauth_required`, `api_key_invalid`, `forbidden`, `email_not_verified`, `account_banned`, `ip_not_allowed`, `captcha_required`, `captcha_failed`, `tier_forbidden`, `not_found`, `conflict`, `target_forbidden`, `target_opted_out`, `too_many_nodes`, `too_many_targets`, `rate_limited`, `target_rate_limited`, `quota_exhausted_5h`, `quota_exhausted_7d`, `concurrent_tests_exceeded`, `internal`, `not_implemented`, `no_nodes_available`, `maintenance`, `token_invalid`, `email_taken`, `weak_password`, `credits_insufficient`, `too_many_api_keys`, `passkey_last`, `mfa_not_enabled`, `recovery_login_expired`, `oauth_failed`, `oauth_email_unverified`, `identity_conflict`, `reauth_code_invalid`, `oauth_not_linked`, `not_open`, `verification_failed`, `export_too_large`, `nodes_busy`, `node_limit`, `too_many_hosts`, `too_many_ports`, `test_running`, `retry_expired`, `retry_limit`, `nothing_to_retry`, `retry_not_supported`, `settings_expired`, `too_many_assistants`, `assistant_quota`, `busy` | Machine-readable error code |
 | `details` | object | Depends on the code. invalid_request has field, the input it is about. A query parameter is query.&lt;name> when the schema check or a time parameter's range refuses it (query.limit, query.from), and its bare name when a handler's own check refuses a cursor or another filter (cursor, online); a path parameter likewise path.&lt;name> or its bare name. When a request is refused because two time parameters are in the wrong order, field names the later one (to before from on the console's audit list, from not before to on a monitor's chart: query.to; a test list with to before from is just empty). A body field is its path in the request body without a body. prefix (expires_at, selection.node_ids, targets[0]), body the body as a whole. errors lists the failures of the schema check as {location, message} |
 | `message` | string | English hint for developers; not for display |
 | `message_key` | string | i18n key: errors.&lt;code> |

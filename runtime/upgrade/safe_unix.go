@@ -141,7 +141,7 @@ func safeStateFile(realDir string) error {
 // writable by group or others (checkNode). It is opened without following a
 // link and without blocking, and checked again once open, so a fifo or device
 // put in its place meanwhile is refused instead of read (the stored release key
-// chain).
+// chain, the state).
 func readOwnFile(p string, max int64) ([]byte, error) {
 	if err := checkNode(p, false, false); err != nil {
 		return nil, err

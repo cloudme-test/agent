@@ -74,16 +74,19 @@ var bootstrapNames = answers{
 	"listed.test":  addrs("93.184.215.14"),
 	// v1.3.1: answers in the node's own networks only (the ones a resolver's server in the node's hosting network
 	// gives; with another address the target is tested there, TestBootstrapOwnNetworkLeftOut).
-	"ownonly.test":   addrs("2400:6180:100:d0::89f:9001"), // the node's own IPv6 /64 (on-link, and listed by the center)
-	"onlink.test":    addrs("64.227.140.9"),               // in an on-link network of the node
-	"gateway.test":   addrs("45.67.89.1"),                 // the node's gateway
-	"privown.test":   addrs("2400:6180:100:d0::53", "10.0.0.1"),
-	"ownpolicy.test": addrs("2400:6180:100:d0::53", "93.184.215.14"), // with a policy entry: refused as a whole
-	"nx.test":        lookupErr(&net.DNSError{Err: "no such host", IsNotFound: true}),
-	"servfail.test":  lookupErr(&net.DNSError{Err: "server misbehaving", IsTemporary: true}),
-	"slow.test":      lookupErr(&net.DNSError{Err: "i/o timeout", IsTimeout: true, IsTemporary: true}),
-	"broken.test":    lookupErr(&net.DNSError{Err: "no answer from DNS server"}),
-	"local.test":     lookupErr(&netguard.BlockedError{Host: "local.test", Reason: netguard.ReasonLocalName}),
+	"ownonly.test":      addrs("2a0d:1111:100:d0::89f:9001"), // the node's own IPv6 /64 (on-link, and listed by the center)
+	"onlink.test":       addrs("45.66.140.9"),                // in an on-link network of the node
+	"gateway.test":      addrs("45.67.89.1"),                 // the node's gateway
+	"privown.test":      addrs("2a0d:1111:100:d0::53", "10.0.0.1"),
+	"ownpolicy.test":    addrs("2a0d:1111:100:d0::53", "93.184.215.14"), // with a policy entry: refused as a whole
+	"nextpolicy.test":   addrs("45.66.138.50"),                          // a policy entry in an on-link network of the node
+	"nat64private.test": addrs("2a0d:1111:6464::c0a8:101"),              // 192.168.1.1, in the node's own LAN, inside its NAT64 prefix
+	"nat64fake.test":    addrs("2a0d:1111:6464::c612:7"),                // 198.18.0.7
+	"nx.test":           lookupErr(&net.DNSError{Err: "no such host", IsNotFound: true}),
+	"servfail.test":     lookupErr(&net.DNSError{Err: "server misbehaving", IsTemporary: true}),
+	"slow.test":         lookupErr(&net.DNSError{Err: "i/o timeout", IsTimeout: true, IsTemporary: true}),
+	"broken.test":       lookupErr(&net.DNSError{Err: "no answer from DNS server"}),
+	"local.test":        lookupErr(&netguard.BlockedError{Host: "local.test", Reason: netguard.ReasonLocalName}),
 }
 
 // TestBootstrapFailed: a lookup of the resolver's name that failed, or whose
@@ -95,10 +98,11 @@ var bootstrapNames = answers{
 // policy entries refuse, other lookup errors and an IP literal stay without
 // data, as before.
 func TestBootstrapFailed(t *testing.T) {
-	own := netguard.LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("64.227.136.0/21"), netip.MustParsePrefix("2400:6180:100:d0::/64")},
-		Gateways: []netip.Addr{netip.MustParseAddr("45.67.89.1")}}
-	env := Env{Guard: netguardtest.Guard(t, own, "93.184.215.0/24", "2400:6180:100:d0::/64"), Resolver: bootstrapNames}
-	ips := map[string][]string{"ownonly.test": {"2400:6180:100:d0::89f:9001"}, "onlink.test": {"64.227.140.9"},
+	own := netguard.LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("45.66.136.0/21"), netip.MustParsePrefix("2a0d:1111:100:d0::/64"), netip.MustParsePrefix("192.168.1.0/24")},
+		Gateways: []netip.Addr{netip.MustParseAddr("45.67.89.1")}, Addrs: []netip.Addr{netip.MustParseAddr("45.66.136.7"), netip.MustParseAddr("2a0d:1111:100:d0::89f:1")},
+		NAT64: []netip.Prefix{netip.MustParsePrefix("2a0d:1111:6464::/96")}}
+	env := Env{Guard: netguardtest.Guard(t, own, "93.184.215.0/24", "2a0d:1111:100:d0::/64", "45.66.138.50/32"), Resolver: bootstrapNames}
+	ips := map[string][]string{"ownonly.test": {"2a0d:1111:100:d0::89f:9001"}, "onlink.test": {"45.66.140.9"},
 		"gateway.test": {"45.67.89.1"}}
 	for _, c := range []struct {
 		host, class string
@@ -118,6 +122,9 @@ func TestBootstrapFailed(t *testing.T) {
 		{"slow.test", proto.BootstrapTimeout, proto.CodeDNSFailed, proto.ReasonDNSTimeout},
 		{"listed.test", "", proto.CodeBlockedByPolicy, ""}, // a policy entry of the blocklist, not the node's network
 		{"ownpolicy.test", "", proto.CodeBlockedByPolicy, ""},
+		{"nextpolicy.test", "", proto.CodeBlockedByPolicy, ""},
+		{"nat64private.test", proto.BootstrapRefusedPrivate, proto.CodeBlockedByPolicy, ""}, // and none of its addresses
+		{"nat64fake.test", proto.BootstrapRefusedFakeIP, proto.CodeBlockedByPolicy, ""},
 		{"ownonly.test", proto.BootstrapRefusedLocal, proto.CodeBlockedByPolicy, ""},
 		{"onlink.test", proto.BootstrapRefusedLocal, proto.CodeBlockedByPolicy, ""},
 		{"gateway.test", proto.BootstrapRefusedLocal, proto.CodeBlockedByPolicy, ""},
@@ -167,9 +174,9 @@ func TestBootstrapFailed(t *testing.T) {
 // address refused, local_nets_unavailable) the answer is not why, and there
 // is no class.
 func TestBootstrapRefusedLocalBounds(t *testing.T) {
-	many := []string{"64.227.140.1", "64.227.140.2", "64.227.140.3", "64.227.140.4", "64.227.140.5", "64.227.140.6",
-		"64.227.140.7", "64.227.140.8", "64.227.140.9"}
-	onlink := netguard.LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("64.227.136.0/21")}}
+	many := []string{"45.66.140.1", "45.66.140.2", "45.66.140.3", "45.66.140.4", "45.66.140.5", "45.66.140.6",
+		"45.66.140.7", "45.66.140.8", "45.66.140.9"}
+	onlink := netguard.LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("45.66.136.0/21")}}
 	env := Env{Guard: netguardtest.Guard(t, onlink), Resolver: answers{"many.test": addrs(many...)}}
 	res, err := DoT(context.Background(), env, dotParams("many.test", 853, 1))
 	if !netguard.IsBlocked(err) || res == nil || res.BootstrapClass != proto.BootstrapRefusedLocal ||
@@ -198,11 +205,11 @@ func TestBootstrapOwnNetworkLeftOut(t *testing.T) {
 	cert := ca.Leaf(t, time.Time{}, time.Time{}, "steered.test", "steered6.test", "poisoned.test", "127.0.0.1")
 	dot := startDoT(t, cert, okAnswer(t))
 	doh := startDoH(t, cert, bothProtos, okDoH)
-	own := netguard.LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("2400:6180:100:d0::/64")}}
-	r := answers{"steered.test": addrs("127.0.0.1", "2400:6180:100:d0::89f:9001"),
-		"steered6.test": addrs("2400:6180:100:d0::89f:9001", "127.0.0.1"),
-		"poisoned.test": addrs("127.0.0.1", "2400:6180:100:d0::89f:9001", "10.0.0.1")}
-	env := Env{Guard: netguardtest.Allow(netguardtest.Guard(t, own, "2400:6180:100:d0::/64"), lo), Resolver: r, RootCAs: ca.Pool}
+	own := netguard.LocalNets{Prefixes: []netip.Prefix{netip.MustParsePrefix("2a0d:1111:100:d0::/64")}, Addrs: []netip.Addr{netip.MustParseAddr("2a0d:1111:100:d0::89f:1")}}
+	r := answers{"steered.test": addrs("127.0.0.1", "2a0d:1111:100:d0::89f:9001"),
+		"steered6.test": addrs("2a0d:1111:100:d0::89f:9001", "127.0.0.1"),
+		"poisoned.test": addrs("127.0.0.1", "2a0d:1111:100:d0::89f:9001", "10.0.0.1")}
+	env := Env{Guard: netguardtest.Allow(netguardtest.Guard(t, own, "2a0d:1111:100:d0::/64"), lo), Resolver: r, RootCAs: ca.Pool}
 	for _, host := range []string{"steered.test", "steered6.test"} {
 		res, err := DoT(context.Background(), env, dotParams(host, dot.port, 2))
 		if err != nil || res.DNS == nil || res.Server.IP != "127.0.0.1" || res.BootstrapClass != proto.BootstrapExpected || res.BootstrapIPs != nil {
@@ -217,7 +224,7 @@ func TestBootstrapOwnNetworkLeftOut(t *testing.T) {
 	v6.Family = 6
 	res, err = DoT(context.Background(), v6, dotParams("steered.test", dot.port, 1))
 	if !netguard.IsBlocked(err) || res == nil || res.BootstrapClass != proto.BootstrapRefusedLocal ||
-		!slices.Equal(res.BootstrapIPs, []string{"127.0.0.1", "2400:6180:100:d0::89f:9001"}) || res.Server.IP != "" {
+		!slices.Equal(res.BootstrapIPs, []string{"127.0.0.1", "2a0d:1111:100:d0::89f:9001"}) || res.Server.IP != "" {
 		t.Fatalf("an IPv6 task with only the own-network AAAA: %+v, %v", res, err)
 	}
 	res, err = DoT(context.Background(), env, dotParams("poisoned.test", dot.port, 1))

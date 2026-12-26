@@ -21,9 +21,11 @@ import (
 	"go.cloud.me/test-agent/keys"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/agent"
+	"go.cloud.me/test-agent/runtime/limits"
 	"go.cloud.me/test-agent/runtime/logfile"
 	"go.cloud.me/test-agent/runtime/platform"
 	"go.cloud.me/test-agent/runtime/settings"
+	"go.cloud.me/test-agent/runtime/sysinfo"
 	"go.cloud.me/test-agent/runtime/upgrade"
 	"go.cloud.me/test-agent/version"
 )
@@ -103,7 +105,7 @@ type dirFlags struct {
 }
 
 func (d *dirFlags) register(fs *flag.FlagSet, withAll bool) {
-	fs.StringVar(&d.platform, "platform", "", "linux | docker | openwrt | merlin | android (default: detect)")
+	fs.StringVar(&d.platform, "platform", "", "linux | docker | openwrt | merlin | android | macos (default: detect)")
 	fs.StringVar(&d.runDir, "run-dir", "", "status and runtime files (default: per platform)")
 	if withAll {
 		fs.StringVar(&d.configDir, "config-dir", "", "identity.json and agent.conf, both (default: per platform)")
@@ -234,7 +236,12 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	if code, ok := parse(fs, args[2:], stderr); !ok {
 		return code
 	}
-	boot := slog.New(slog.NewTextHandler(stderr, nil))
+	out := stderr
+	var early *logfile.Writer // the log file, where it is open from the start
+	if onMac && *logFile != "" {
+		early, out = openMacLog(*logFile, stderr)
+	}
+	boot := slog.New(slog.NewTextHandler(out, nil))
 	prof, err := d.profile(getenv)
 	if err != nil {
 		boot.Error("bad platform or directory", "err", err)
@@ -275,9 +282,10 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 		boot.Error("invalid settings", "err", err)
 		return exitConfig
 	}
-	out := stderr
-	if *logFile != "" {
-		if w, err := logfile.Open(*logFile, 512<<10); err == nil {
+	if early != nil {
+		defer early.Close()
+	} else if *logFile != "" {
+		if w, err := logfile.Open(*logFile, maxLogBytes); err == nil {
 			defer w.Close()
 			out = logOutput(stderr, w)
 		} else {
@@ -301,6 +309,9 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	log.Info("starting", "version", version.String(), "platform", prof.Platform, "arch", arch, "binary", self.Path)
+	if onMac {
+		logClock(log, sysinfo.KernelSynced)
+	}
 	// The container the agent runs in, for hello's container_engine and
 	// container_rootless: read once, it does not change while the process runs. Only the container image
 	// (platform docker) reports it; every other platform reports nothing.
@@ -310,13 +321,23 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	if prof.Platform == proto.PlatformAndroid {
 		droid, emulator = startAndroid(ctx, log)
 	}
+	if err := limits.YieldMemory("/proc/self/oom_score_adj"); err != nil {
+		log.Debug("cannot offer this process first when memory runs out", "err", err)
+	}
 	// The measurement executor is built inside Run, after the router clock wait.
-	err = agent.Run(ctx, agent.Config{Profile: prof, Settings: s, Setup: setupMeasurement(prof, s, log, droid),
+	setup, recheck := setupMeasurement(prof, s, log, droid)
+	err = agent.Run(ctx, agent.Config{Profile: prof, Settings: s, Setup: setup, Recheck: recheck,
 		Self: self, Arch: arch, ReleaseKey: releaseKey, UpgradeChecker: upgradeChecker(getenv, prof.SettingsDir, log),
 		ReleaseKeyNext: keys.NextReleaseKeyFingerprint(), TLS: tlsCfg, Log: log, PinFile: *pinFile,
 		NetType: androidNetType(droid), Emulator: emulator, Awake: androidAwake(droid, getenv, log),
 		PackageVersion: packageVersion(prof.Platform, packageVersionFile), LogCounters: probeCounters,
-		ContainerEngine: containerEngine, ContainerRootless: containerRootless})
+		ContainerEngine: containerEngine, ContainerRootless: containerRootless,
+		Stuck: func(restart bool) {
+			if restart {
+				os.Exit(exitRestart)
+			}
+			os.Exit(exitError)
+		}})
 	switch {
 	case errors.Is(err, agent.ErrRestart):
 		log.Info("exiting so the process manager restarts the agent")

@@ -26,6 +26,7 @@
 //   options of the form.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const [file, initFile, statusFile, settingsFile, kindsFile, pluginFile] = process.argv.slice(2);
 if (!file) {
   console.error('usage: node luci-check.cjs <settings.js> [<init script> [<status.go> [<settings.go> [<kinds.go>]]]]');
@@ -399,11 +400,24 @@ function goLimit(go, key) {
     else for (const v of o.values) if (!levels.has(v)) problems.push(`log_level: the page offers ${v}, which the agent refuses`);
   }
   if (kindsFile) {
-    const kinds = names(fs.readFileSync(kindsFile, 'utf8'), /Kind\w*\s+Kind\s*=\s*"([a-z_]+)"/g);
+    // The names are in several files of the package (KindTLS in tls.go), the list of those a node runs by default in kinds.go.
+    const dir = path.dirname(kindsFile);
+    const all = fs.readdirSync(dir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+    const kinds = new Map([...all.matchAll(/^\s*(?:const\s+)?(Kind\w+)\s+Kind\s*=\s*"([a-z_]+)"/gm)].map((m) => [m[1], m[2]]));
+    const known = new Set(kinds.values());
+    const list = /func DefaultKinds\(\) \[\]Kind \{\s*return \[\]Kind\{([^}]*)\}/.exec(all);
+    const defaults = list ? list[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const plugin = pluginFile ? /^known_kind\(\) \{\n\tcase "\$1" in ([a-z_ |]+)\)/m.exec(fs.readFileSync(pluginFile, 'utf8')) : null;
     const o = byName.get('allowed_kinds');
-    if (kinds.size === 0) problems.push('found no test types in kinds.go');
+    if (known.size === 0 || defaults.length === 0) problems.push('found no test types, or no DefaultKinds, in ' + dir);
     else if (!o || o.values.length === 0) problems.push('the page has no allowed_kinds choices');
-    else for (const v of o.values) if (!kinds.has(v)) problems.push(`allowed_kinds: the page offers ${v}, which the agent refuses`);
+    else {
+      for (const v of o.values) if (!known.has(v)) problems.push(`allowed_kinds: the page offers ${v}, which the agent refuses`);
+      // Whoever ticks some types leaves the others out: one the page does not show could not be kept. doq is in no router build.
+      for (const d of defaults) if (kinds.get(d) !== 'doq' && !o.values.includes(kinds.get(d))) problems.push(`allowed_kinds: the page does not offer ${kinds.get(d) || d}, which a node runs by default`);
+      if (pluginFile && (!plugin || [...plugin[1].split('|')].map((s) => s.trim()).sort().join() !== [...o.values].sort().join()))
+        problems.push('allowed_kinds: known_kind of the rpcd plugin and the page do not name the same types');
+    }
   }
   const hoursOpt = byName.get('active_hours');
   if (!hoursOpt || typeof hoursOpt.validate !== 'function') problems.push('active_hours has no validate function');

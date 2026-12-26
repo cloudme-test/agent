@@ -10,6 +10,9 @@
 - **Docker**：請用具名磁碟區，例如 `-v cmt-data:/data`。容器裡只看得到掛載點本身，看不到主機上它的上級目錄，檢查的是容器裡的 `/`、`/data` 和 `/data/bin`。所以如果把主機目錄綁定掛載到 `/data`，這個目錄必須屬於 root 或容器裡執行節點的使用者，且所屬群組和其他使用者不可寫（0777、0775 都會被拒絕）；例外是屬於 root、設了黏滯位元的目錄（例如權限 1777 的 `/tmp`）。
 - **Podman**：和 Docker 相同。無 root 的 Podman 掛主機目錄時，「容器裡執行節點的使用者」是你的使用者名稱空間裡的 uid 377：用 `podman unshare chown 377:377 <目錄>` 把目錄交給它。
 <!-- open-source: end -->
+<!-- macos: on -->
+- **macOS**：升級目錄是 `/private/var/db/cloudme-test/bin`，屬於節點的專用帳號，無需手動處理；請不要改動 `/private/var/db/cloudme-test` 的擁有者和權限。
+<!-- macos: end -->
 - **OpenWrt**：`/tmp/cloudme-test` 由 init 指令碼建立並交給 `cloudme-test` 使用者，無需手動處理。
 - **Android**：升級目錄是 `/data/adb/cloudme-test/bin`，節點以 root 執行。Android 的 `/data` 屬於系統使用者 `system`（uid 1000）、所屬群組可寫（0771），這是系統的預設設定，節點對這一級目錄接受它；其他人可寫仍然拒絕，再往下的每一級仍按上面的要求檢查。
 
@@ -21,3 +24,5 @@
 ## 版本有問題時 {#rollback}
 
 某個版本有問題時，我們只能讓 7 天內裝上它的節點回滾到之前的版本；超過 7 天的不再回滾，而是發布修復後的新版本，節點照常自動升級。
+
+每次開機都把程式下載到記憶體的 OpenWrt 路由器，會重新下載之前的版本；重新啟動後也繼續用它，直到修復後的新版本發布，或者這 7 天過去。

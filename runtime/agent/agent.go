@@ -29,6 +29,7 @@ import (
 	"go.cloud.me/test-agent/runtime/awake"
 	"go.cloud.me/test-agent/runtime/backoff"
 	"go.cloud.me/test-agent/runtime/centerapi"
+	"go.cloud.me/test-agent/runtime/fsutil"
 	"go.cloud.me/test-agent/runtime/gwselect"
 	"go.cloud.me/test-agent/runtime/identity"
 	"go.cloud.me/test-agent/runtime/limits"
@@ -48,6 +49,9 @@ var ErrRestart = errors.New("agent: restart requested")
 
 // healthySession is how long a session must last before backoff resets.
 const healthySession = time.Minute
+
+// healthWindows is how many health windows (Settings.UpgradeHealth) an upgrade gets at most (healthWatch).
+const healthWindows = 5
 
 // bootstrapTimeout bounds one bootstrap request.
 const bootstrapTimeout = 20 * time.Second
@@ -166,6 +170,20 @@ type Config struct {
 	DisabledWait    time.Duration // after node_disabled
 	DrainTimeout    time.Duration
 	StatusEvery     time.Duration
+	// Recheck returns what the node can do now, like Setup's list, which it
+	// replaces for the executor too (caps.Watch). It is asked every CapsEvery (0: 30 s);
+	// a new hello goes out at most every CapsHello (0: 10 minutes), see capsLoop. nil:
+	// the list stays what it was at the start.
+	Recheck   func(ctx context.Context) []proto.Capability
+	CapsEvery time.Duration
+	CapsHello time.Duration
+	// Stuck is called when Run has not returned StopTimeout after it was told to stop, or decided to restart: something it
+	// waits for does not end (a read of a dead disk, a lookup that ignores its context). The process manager acts only when
+	// the process ends, so without this an agent that wants to restart after an upgrade would stay, connected to nothing,
+	// until somebody looks. The command ends the process. nil: Run waits for as long as it takes. StopTimeout zero means
+	// the default, 1 minute.
+	Stuck       func(restart bool)
+	StopTimeout time.Duration
 	// Prober measures the candidates for the registry refresh (decide); nil
 	// means TLS handshakes, the fastest of two. ConnectProber measures them for
 	// a connect round (reconnect.go); nil means one TLS handshake each, or
@@ -261,6 +279,7 @@ type agent struct {
 	restartOnce sync.Once
 	restarting  atomic.Bool
 	confirmed   atomic.Bool
+	turnedAway  atomic.Bool // a gateway turned this node away for now since the health window began (healthWatch)
 
 	// Upgrade frames wait here for applyUpgrade (queueUpgrade): one slot and
 	// one busy flag per kind, offers [0] and rollbacks [1], guarded by upgQMu.
@@ -281,6 +300,10 @@ type agent struct {
 	// resets last_error, and reconnects; see applyUpgrade.
 	blockNote string
 	wMu       sync.Mutex // orders the status file writes: the last write holds the latest state
+	wrote     struct {   // the last status file (wMu): when, and what it said (Status.texts)
+		at        time.Time
+		all, rest string
+	}
 
 	// Following the gateway registry (registry.go). regMu guards these fields; it
 	// is never held across network or file I/O, and the task manager's lock may
@@ -329,6 +352,9 @@ func withDefaults(c Config) (Config, error) {
 	def(&c.DisabledWait, 30*time.Minute)
 	def(&c.DrainTimeout, 2*time.Minute)
 	def(&c.StatusEvery, 5*time.Second)
+	def(&c.StopTimeout, time.Minute)
+	def(&c.CapsEvery, 30*time.Second)
+	def(&c.CapsHello, 10*time.Minute)
 	def(&c.Settings.UpgradeHealth, 2*time.Minute)
 	def(&c.Profile.TrafficSaveEvery, 5*time.Minute)
 	def(&c.MigrateMaxDelay, 10*time.Minute)
@@ -446,7 +472,7 @@ func newAgent(c Config) *agent {
 	a.upg = upgrade.New(upgrade.Options{BinDir: c.Profile.BinDir, Self: c.Self, Platform: c.Profile.Platform,
 		Arch: c.Arch, Key: c.ReleaseKey, KeyNext: c.ReleaseKeyNext, StateDir: c.Profile.StateDir,
 		Channel: a.channel(), HTTP: upHTTP, Checker: a.guard,
-		AllowedOrigin: c.Settings.CenterURL, HealthWindow: c.Settings.UpgradeHealth, PinFile: c.PinFile,
+		AllowedOrigin: c.Settings.CenterURL, PinFile: c.PinFile,
 		Resolver: c.UpgradeResolver, Now: c.Now, Log: c.Log})
 	a.st = Status{Version: c.Self.Version, Platform: string(c.Profile.Platform), Phase: "starting"}
 	if a.c.MeasurePerf == nil {
@@ -501,6 +527,7 @@ func Run(ctx context.Context, c Config) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	a.ctx, a.cancel = ctx, cancel
+	defer a.watchStop(ctx)()
 	limits.ApplyMemLimit(a.lim.MemLimitBytes(), a.c.Getenv)
 	for _, w := range a.c.Settings.Warnings {
 		a.log.Warn(w)
@@ -527,7 +554,35 @@ func Run(ctx context.Context, c Config) error {
 	if errors.Is(context.Cause(ctx), ErrRestart) {
 		return ErrRestart
 	}
+	if err := a.upg.Stopped(); err != nil {
+		a.log.Warn("cannot take back the start of the new version", "err", err)
+	}
 	return nil
+}
+
+// watchStop calls Config.Stuck when Run is still there StopTimeout after ctx ended. The returned function, which Run calls
+// when it returns, ends the watch.
+func (a *agent) watchStop(ctx context.Context) (returned func()) {
+	if a.c.Stuck == nil {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-done:
+			return
+		case <-ctx.Done():
+		}
+		t := time.NewTimer(a.c.StopTimeout)
+		defer t.Stop()
+		select {
+		case <-done:
+		case <-t.C:
+			a.log.Error("something does not end; stopping without it", "waited", a.c.StopTimeout)
+			a.c.Stuck(errors.Is(context.Cause(ctx), ErrRestart))
+		}
+	}()
+	return sync.OnceFunc(func() { close(done) })
 }
 
 func (a *agent) run(ctx context.Context) {
@@ -549,6 +604,9 @@ func (a *agent) run(ctx context.Context) {
 	// offline on the unconfirmed binary, because the launcher only decides again
 	// on the next process start.
 	if a.upg.PendingForSelf() {
+		if err := a.upg.Began(); err != nil {
+			a.log.Warn("cannot put the new version's deadline off", "err", err)
+		}
 		a.spawn(func() { a.healthWatch(ctx) })
 	}
 	// The executor and the capabilities come now, when the network of a router
@@ -564,6 +622,9 @@ func (a *agent) run(ctx context.Context) {
 	}
 	a.spawn(func() { a.perfLoop(ctx) })
 	a.spawn(func() { a.chainLoop(ctx) })
+	if a.c.Recheck != nil {
+		a.spawn(func() { a.capsLoop(ctx) })
+	}
 	a.connectLoop(ctx)
 }
 
@@ -776,12 +837,26 @@ func (a *agent) connectLoop(ctx context.Context) {
 	// of the gateways; the sessions hold it themselves.
 	release := func() {}
 	defer func() { release() }()
+	// A round of a computer that sleeps (a Mac) ends when it has slept: what it was
+	// doing, a session or a wait, is over, and the next one begins at once.
+	round, unwatch := ctx, func() {}
+	defer func() { unwatch() }()
 	for ctx.Err() == nil {
+		if awake.Slept(round) {
+			a.log.Info("the computer was asleep, connecting again")
+			bo.Reset()
+			a.rank = rankCache{} // it may have woken up in another network
+		}
+		unwatch()
+		round, unwatch = awake.UntilSlept(ctx, a.c.Awake)
 		release()
 		release = awake.Hold(a.c.Awake, roundAwake)
-		boot, freshMin := a.nextBootstrap(ctx)
+		boot, freshMin := a.nextBootstrap(round)
 		if ctx.Err() != nil {
 			return
+		}
+		if awake.Slept(round) {
+			continue
 		}
 		if boot.Upgrade != nil {
 			a.applyUpgrade(ctx, *boot.Upgrade, true)
@@ -831,16 +906,19 @@ func (a *agent) connectLoop(ctx context.Context) {
 		// center is down may do so for this long in all; then the rest of the round
 		// declares nothing and is refused at once.
 		var parked time.Duration
-		cands := a.connectCandidates(ctx, boot)
+		cands := a.connectCandidates(round, boot)
 		release()
 		for _, cand := range cands {
 			if !cand.Fallback && refused[cand.ID] {
 				continue
 			}
-			res, err := a.session(ctx, cand, known, max(a.parkRoundBudget()-parked, 0))
+			res, err := a.session(round, cand, known, max(a.parkRoundBudget()-parked, 0))
 			parked += res.Parked
 			if ctx.Err() != nil {
 				return
+			}
+			if awake.Slept(round) {
+				break
 			}
 			if errors.Is(err, errMigrating) {
 				// The agent left the gateway on purpose: fetch the new list and connect to
@@ -866,11 +944,14 @@ func (a *agent) connectLoop(ctx context.Context) {
 			if errors.As(err, &re) && !cand.Fallback {
 				refused[cand.ID] = true
 			}
+			if errors.Is(err, session.ErrTryLater) || re != nil && re.Code == proto.CodeInternal {
+				a.turnedAway.Store(true)
+			}
 			if a.restarting.Load() {
 				break
 			}
 		}
-		if migrating {
+		if migrating || awake.Slept(round) {
 			continue
 		}
 		d := bo.Next()
@@ -878,11 +959,15 @@ func (a *agent) connectLoop(ctx context.Context) {
 			// Spread the reconnects of all the nodes a gateway lost at once.
 			d = max(d, time.Duration(a.rand()*float64(a.c.ReconnectSpread)))
 		}
+		if !a.confirmed.Load() && a.upg.PendingForSelf() {
+			d = min(d, a.c.Settings.UpgradeHealth/4) // a version that waits for its welcome has no time for long backoffs
+		}
+		waiting := round
 		if wait > d {
-			d = wait
+			d, waiting = wait, ctx // what the gateway asked for holds after a sleep too
 		}
 		a.phase("waiting")
-		if awake.Sleep(ctx, a.c.Awake, d) != nil {
+		if awake.Sleep(waiting, a.c.Awake, d) != nil && ctx.Err() != nil {
 			return
 		}
 	}
@@ -1012,6 +1097,7 @@ func (a *agent) session(ctx context.Context, cand gwselect.Candidate, known []st
 	l := newLive(ctx, cand)
 	report := a.upg.Report() // as stored: ClearReport compares against it
 	hello := a.baseHello()
+	l.caps = hello.Capabilities
 	hello.BufferedTasks, hello.LastUpgrade = a.buf.TaskIDs(proto.MaxBufferedTaskIDs), helloReport(report)
 	var handshake time.Duration // the session default
 	if cand.Err != nil {
@@ -1078,8 +1164,8 @@ func (a *agent) applyConfig(c proto.NodeConfig) {
 func (a *agent) applyUpgrade(ctx context.Context, u proto.Upgrade, fromCenter bool) {
 	if !u.Rollback {
 		// The upgrader installs one offer at a time anyway; taking turns here too
-		// makes the admitted count below belong to this attempt alone. A rollback
-		// never downloads and must not wait for a download, so it stays outside.
+		// makes the admitted count below belong to this attempt alone. A rollback to
+		// a kept binary must not wait for a download, so it stays outside.
 		a.upgMu.Lock()
 		defer a.upgMu.Unlock()
 	}
@@ -1089,7 +1175,13 @@ func (a *agent) applyUpgrade(ctx context.Context, u proto.Upgrade, fromCenter bo
 	if fromCenter {
 		apply = a.upg.ApplyFromCenter
 	}
-	restart, err := apply(ctx, u)
+	dctx, unwatch := awake.UntilSlept(ctx, a.c.Awake)
+	defer unwatch()
+	restart, err := apply(dctx, u)
+	if err != nil && awake.Slept(dctx) {
+		a.log.Info("the computer slept during the download of an upgrade; the next session brings the offer again", "version", u.Version)
+		return
+	}
 	admitted := !u.Rollback && a.guard.admitted.Load() != before
 	blocked := ""
 	switch {
@@ -1247,16 +1339,38 @@ func (a *agent) connected() bool {
 
 // healthWatch rolls back an upgrade that did not reach welcome within the
 // health window.
+//
+// A window in which a gateway turned the node away for now is followed by another one, healthWindows at most: a gateway
+// that is full or busy (HTTP 503), or whose center does not answer (error internal), says nothing against the new
+// version, and the old one would be turned away as well, only to refuse the new one for a day afterwards. When many
+// nodes are upgraded at once the center may be that busy. A version that is itself the reason for the answer costs its
+// node those windows, no more.
 func (a *agent) healthWatch(ctx context.Context) {
 	t := time.NewTimer(a.c.Settings.UpgradeHealth)
 	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return
-	case <-t.C:
-	}
-	if a.confirmed.Load() {
-		return
+	since := awake.MarkNow(a.c.Awake)
+	for left := healthWindows; ; left-- {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if a.confirmed.Load() {
+			return
+		}
+		if since.CutOff() {
+			// Its connections were cut off, whatever the version is like: only a whole
+			// window without a sleep counts.
+			since = awake.MarkNow(a.c.Awake)
+			left++
+			t.Reset(a.c.Settings.UpgradeHealth)
+			continue
+		}
+		if left <= 1 || !a.turnedAway.Swap(false) {
+			break
+		}
+		a.log.Warn("the gateways turn this node away for now; the new version gets more time", "windows_left", left-1)
+		t.Reset(a.c.Settings.UpgradeHealth)
 	}
 	restart, err := a.upg.Expire()
 	if err != nil {
@@ -1301,8 +1415,12 @@ func (a *agent) setStatus(f func(*Status)) {
 	f(&a.st)
 }
 
-// writeStatus snapshots the state and writes status.json. Writes are serialized
-// with the snapshot inside, so an older snapshot never overwrites a newer one.
+// writeStatus snapshots the state and writes status.json, when it says something
+// new or the file is gone. Where the run directory is on flash, the counts that
+// every test moves are nothing new until Profile.StatusCountsEvery has passed: a
+// phone that runs tests for months would else be written to every few seconds.
+// Writes are serialized with the snapshot inside, so an older snapshot never
+// overwrites a newer one.
 func (a *agent) writeStatus() {
 	a.wMu.Lock()
 	defer a.wMu.Unlock()
@@ -1313,8 +1431,16 @@ func (a *agent) writeStatus() {
 	s.RunningTasks, s.BufferedResults = a.mgr.Running(), a.buf.Len()
 	s.TrafficDayBytes, s.TrafficMonthBytes, s.LimitedBy = day, month, a.lim.LimitedBy()
 	s.LastUpgrade = helloReport(a.upg.Report())
-	s.UpdatedUnixMs = time.Now().UnixMilli()
-	if err := WriteStatus(filepath.Join(a.c.Profile.RunDir, StatusFile), s); err != nil {
-		a.log.Debug("cannot write status", "err", err)
+	now, path := time.Now(), filepath.Join(a.c.Profile.RunDir, StatusFile)
+	all, rest := s.texts()
+	same := all == a.wrote.all || rest == a.wrote.rest && now.Sub(a.wrote.at) < a.c.Profile.StatusCountsEvery
+	if same && fsutil.Exists(path) {
+		return
 	}
+	s.UpdatedUnixMs = now.UnixMilli()
+	if err := WriteStatus(path, s); err != nil {
+		a.log.Debug("cannot write status", "err", err)
+		return
+	}
+	a.wrote.at, a.wrote.all, a.wrote.rest = now, all, rest
 }

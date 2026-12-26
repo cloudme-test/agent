@@ -160,14 +160,23 @@ func (a attempt) timing(tm *proto.TLSCheckTiming) {
 
 // handshake connects to the target, runs STARTTLS when asked and the TLS
 // handshake offering versions min..max (0, 0: TLS 1.0 to 1.3), all within
-// deadline dl (zero: ctx's only). The chain is verified, not enforced
-// (attempt.verifyErr). The connection is closed before it returns.
+// deadline dl (zero: ctx's only); connecting for the main handshake alone has
+// all of ctx's time, as in every other probe. A server that lets only so many
+// connections in drops the packets of the next one: a version check that waited
+// for it past dl would take the finished inspection with it. The chain is
+// verified, not enforced (attempt.verifyErr). The connection is closed before it
+// returns.
 func (t target) handshake(ctx context.Context, min, max uint16, dl time.Time) (a attempt) {
+	dial := ctx
 	if min == 0 {
 		min, max = tls.VersionTLS10, tls.VersionTLS13
+	} else if !dl.IsZero() {
+		var cancel context.CancelFunc
+		dial, cancel = context.WithDeadline(ctx, dl)
+		defer cancel()
 	}
 	t0 := time.Now()
-	c, err := netguard.Dialer(t.env.Guard).DialContext(ctx, "tcp", t.ap.String())
+	c, err := netguard.Dialer(t.env.Guard).DialContext(dial, "tcp", t.ap.String())
 	a.connect = time.Since(t0)
 	if err != nil {
 		a.err = core.InPhase(core.PhaseConnect, err)
@@ -196,6 +205,7 @@ func (t target) handshake(ctx context.Context, min, max uint16, dl time.Time) (a
 		MinVersion:         min,
 		MaxVersion:         max,
 		CipherSuites:       allSuites,
+		CurvePreferences:   tlsx.Groups(),
 		InsecureSkipVerify: true, // verified below: the chain is reported also when it does not verify
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			a.verifyErr = tlsx.Verify(cs, t.name, t.env.RootCAs)

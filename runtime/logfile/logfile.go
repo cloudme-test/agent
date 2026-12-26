@@ -49,9 +49,15 @@ func (w *Writer) open() error {
 func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.size+int64(len(p)) > w.max && w.size > 0 {
+	if w.f != nil && w.size+int64(len(p)) > w.max && w.size > 0 {
 		_ = w.f.Close()
+		w.f, w.size = nil, 0
 		_ = os.Rename(w.path, w.path+".1")
+	}
+	// Opened at the start, after a rotation, and again with every line while it
+	// can not be (a full /tmp, no file left to open): the log goes on as soon as
+	// it can, and the rotation is not repeated.
+	if w.f == nil {
 		if err := w.open(); err != nil {
 			return 0, err
 		}
@@ -65,5 +71,8 @@ func (w *Writer) Write(p []byte) (int, error) {
 func (w *Writer) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.f == nil {
+		return nil
+	}
 	return w.f.Close()
 }

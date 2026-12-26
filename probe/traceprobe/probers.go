@@ -1,7 +1,7 @@
 // Package traceprobe implements traceroute and MTR over ICMP, UDP and TCP.
 // Every protocol reads the ICMP answers (Time Exceeded, Destination
-// Unreachable, Echo Reply) from a raw socket, so both kinds need CAP_NET_RAW
-// (capability raw_socket).
+// Unreachable, Echo Reply) from a raw socket (capability raw_socket): Linux asks
+// CAP_NET_RAW for it, macOS nothing.
 //
 // An RTT ends at the kernel's receive stamp of the ICMP answer where the
 // kernel gives one (package rxstamp), as PING's do: a busy node then does not
@@ -434,10 +434,10 @@ func (p *tcpProber) probe(ctx context.Context, ttl int, timeout time.Duration) r
 			if r.err == nil {
 				return reached // the handshake completed
 			}
-			// The dial failed. Linux fails a connecting socket on any ICMP error,
-			// Time Exceeded included, and puts that packet on the raw socket just
-			// before it does (icmpx.Demux.Sync), but the Demux reader may hand it on
-			// well after this goroutine saw the dial error: settle waits for that.
+			// The dial failed. The system fails a connecting socket on any ICMP error,
+			// Time Exceeded included, and puts that packet on the raw socket just before
+			// it does, or on macOS just after (icmpx.Demux.Sync), but the Demux reader may
+			// hand it on well after this goroutine saw the dial error: settle waits for that.
 			//
 			// ECONNREFUSED is such a failure too. Only a RST from the target
 			// reaches it; an ICMP port unreachable (an on-path firewall's REJECT
@@ -506,9 +506,9 @@ func endedByItsContext(err error) bool {
 // wait up to its deadline where the grace was 100 ms, when the reader cannot
 // hand on what was queued before that. No other probe waits for it (claim).
 // A Sync that ran out of time counts as no packet; timedOut reports it
-// (SyncCapped). When the Demux cannot tell (icmpx.ErrSyncUnsupported: a ping
-// socket, or not Linux) the probe waits icmpGrace for the packet as it did
-// before v1.5.
+// (SyncCapped). When the Demux cannot tell (icmpx.ErrSyncUnsupported: a Linux
+// ping socket) the probe waits icmpGrace for the packet as it did before
+// v1.5.
 func (p *tcpProber) settle(ctx, dctx context.Context, pkts <-chan icmpx.Packet, failed time.Time) (pk icmpx.Packet, got, timedOut bool) {
 	deadline := failed.Add(icmpGrace)
 	if d, ok := dctx.Deadline(); ok && d.After(deadline) {

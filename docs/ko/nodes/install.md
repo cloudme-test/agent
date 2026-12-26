@@ -21,13 +21,31 @@ outline: 2
 | apt나 dnf로 관리하려는 Linux | [deb / rpm 패키지](#packages) |
 | Docker를 사용하는 기기 | [docker run](#docker) 또는 [Docker Compose](#compose) |
 | Podman을 사용하는 기기 | [루트로 실행](#podman) 또는 [루트 없이 실행](#podman-rootless) |
+| Mac | [명령 하나로 설치](#macos) | <!-- macos: on -->
 | OpenWrt, ImmortalWrt 라우터 | [설치 스크립트](#openwrt) |
 | Asuswrt-Merlin을 설치한 ASUS 라우터 | [설치 스크립트](#merlin) |
 | 루팅한 Android 휴대전화 | [모듈](#android) |
 
-설치 스크립트(Linux, OpenWrt, Merlin)는 노드가 처음 연결되면 설정에서 토큰을 삭제합니다. 스크립트가 그 전에
+설치 스크립트는 노드가 처음 연결되면 설정에서 토큰을 삭제합니다. 스크립트가 그 전에
 대기를 종료하면 토큰이 남아 있는 위치와 삭제 방법을 안내합니다. 직접 입력한 토큰(패키지, 컨테이너, LuCI 페이지)은
 자동으로 삭제되지 않습니다. 아래의 각 방법에 토큰을 삭제하는 단계가 있습니다.
+
+### 기기에 다른 사람의 계정이 있는 경우 {#token-file}
+
+설치 스크립트가 실행되는 동안에는 기기의 모든 사용자가 명령줄을 볼 수 있으며, 여기에는 토큰도 포함됩니다. 로그인할 수 있는 사람이
+본인뿐이라면 문제가 되지 않습니다. 다른 사람도 로그인할 수 있다면 본인만 읽을 수 있는 파일에 토큰을 넣으세요. 아래 명령을 실행하고
+토큰을 붙여넣은 다음 Enter를 누르고 이어서 Ctrl+D를 누르세요.
+
+```sh
+(umask 077; cat > cloudme-token)
+```
+
+아래 설치 스크립트의 명령에서 `--token YOUR_TOKEN` 대신 `--token-file cloudme-token`을 쓰고, 설치가 끝나면 파일을 삭제하세요. Linux의 예:
+
+```sh
+curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --token-file cloudme-token
+rm cloudme-token
+```
 
 ## Linux (systemd) {#linux}
 
@@ -424,6 +442,47 @@ podman volume rm cmt-data
 
 <!-- open-source: end -->
 
+<!-- macos: on -->
+## macOS {#macos}
+
+Mac mini처럼 항상 켜 두는 Mac용입니다. macOS 13 이상이 필요하며 Apple Silicon과 Intel 프로세서를 지원합니다. 설치 스크립트가 하는 일, 잠자기, VPN,
+개인정보는 [macOS 노드](./macos)를 참조하세요.
+
+### 설치 {#macos-install}
+
+터미널을 열어 명령을 붙여 넣고, 암호를 물으면 이 Mac의 관리자 암호를 입력하세요(입력하는 글자는 표시되지 않습니다).
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN
+```
+
+관리자 권한은 설치 스크립트에만 필요합니다. 노드는 관리자 권한이 없는 전용 계정으로 실행되며, 서명된 패키지로 [자동 업그레이드](./upgrades)합니다.
+
+### 확인 {#macos-check}
+
+노드가 연결되면 스크립트가 알려 줍니다. 이후에는 다음 명령으로 확인하세요.
+
+```sh
+/Library/cloudme-test/bin/cloudme-test-agent status
+```
+
+`"connected": true`가 표시되면 온라인 상태입니다. 로그는 `/private/var/log/cloudme-test/agent.log`에 있습니다.
+
+### 토큰 삭제 {#macos-token}
+
+스크립트가 자동으로 삭제합니다. 노드가 연결되기 전에 스크립트가 대기를 종료했다면, 노드가 온라인이 된 뒤
+`--token YOUR_TOKEN` 없이 설치 명령을 한 번 더 실행하세요.
+
+### 제거 {#macos-uninstall}
+
+노드 식별 정보를 포함한 모든 파일과 서비스, 전용 계정이 삭제됩니다. Mac의 터미널에서 직접 실행하세요.
+계정을 삭제하므로 macOS가 터미널이 컴퓨터를 관리하도록 허용할지 묻습니다. "허용"을 클릭하세요.
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
+```
+<!-- macos: end -->
+
 ## OpenWrt {#openwrt}
 
 ### 설치 {#openwrt-install}
@@ -454,6 +513,7 @@ cat /tmp/cloudme-test/status.json
 ```sh
 uci delete cloudme-test.main.token
 uci commit cloudme-test
+/etc/init.d/cloudme-test reload
 ```
 
 ### 제거 {#openwrt-uninstall}

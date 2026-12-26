@@ -68,7 +68,7 @@ GET, HEAD and OPTIONS may go to any public address. POST, PUT, PATCH and DELETE 
 - Each node sends the request at most once and never repeats it, not even after an error. With 3 nodes your API receives it 3 times, so
   the page asks you first when you choose more than one node.
 - A redirect is not followed: it is the answer.
-- The User-Agent cannot be changed. The request also has the header `X-CloudMe-Test` with an ID of the test, by which you find it in your logs.
+- The User-Agent cannot be changed. The request also has the header `X-CloudMe-Test`. Its value is the same in the requests of every node of one test, and the result page shows it, so that you can find them in your logs. It is not the ID of the test, and it opens nothing.
 
 Send them only to a service you have the right to use in this way, and start with one node, best with a test environment.
 

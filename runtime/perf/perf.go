@@ -7,7 +7,7 @@
 // Three things are measured, each the way a task meets it:
 //
 //   - the CPU work of the client side of a TLS 1.3 handshake as the agent's
-//     HTTP client makes it (crypto/tls with its default key shares: an
+//     HTTP client makes it (crypto/tls with the groups of tlsx.Groups: an
 //     X25519MLKEM768 key exchange that the server accepts, plus the X25519
 //     share sent with it; the key schedule; decrypting the server's flight;
 //     parsing and checking a two-certificate RSA-2048 chain; checking the
@@ -16,17 +16,18 @@
 //     count the interruption;
 //   - the CPU work of reading an HTTP/1.1 response header, the same way;
 //   - how late a parked goroutine notices that its file descriptor became
-//     readable (Linux: a timerfd, through the same poller as every socket
-//     read): the median, p90 and, since v1.3 (proto.PerfV2), the p99 and the
-//     share of the samples later than 1 ms, the tail a busy node adds to the
-//     answers it still reads through the poller (TCP connects, TLS, HTTP; the
-//     ICMP and UDP probes read the kernel's receive stamps); and how late a
-//     1 ms sleep ends; all under the load of the moment.
+//     readable (Linux: a timerfd, macOS: a socket that a thread writes to;
+//     through the same poller as every socket read): the median, p90 and,
+//     since v1.3 (proto.PerfV2), the p99 and the share of the samples later
+//     than 1 ms, the tail a busy node adds to the answers it still reads
+//     through the poller (TCP connects, TLS, HTTP; the ICMP and UDP probes
+//     read the kernel's receive stamps); and how late a 1 ms sleep ends; all
+//     under the load of the moment.
 //
 // The CPU parts run on a thread of their own at nice 10 (Linux), so a busy
 // node's real work goes first; afterwards the thread gets its priority back
-// or ends (cpuWorker). The wake-up part runs at normal priority, because
-// tasks do.
+// or ends (cpuWorker). On macOS they run at normal priority (perf_darwin.go).
+// The wake-up part runs at normal priority, because tasks do.
 package perf
 
 import (

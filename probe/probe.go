@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.cloud.me/test-agent/netguard"
@@ -104,7 +105,7 @@ type Executor struct {
 	local *netguard.LocalCache // shared by every Guard, refreshed in the background
 
 	capsOnce sync.Once
-	caps     []proto.Capability
+	caps     atomic.Pointer[[]proto.Capability]
 
 	mu       sync.Mutex
 	guardKey uint64
@@ -125,13 +126,21 @@ func New(o Options) *Executor {
 
 func (e *Executor) hostCaps() []proto.Capability {
 	e.capsOnce.Do(func() {
-		e.caps = e.o.Caps
-		if e.caps == nil {
-			e.caps = caps.Detect(context.Background(), caps.Options{})
+		if e.caps.Load() != nil {
+			return // SetCaps
 		}
+		list := e.o.Caps
+		if list == nil {
+			list = caps.Detect(context.Background(), caps.Options{})
+		}
+		e.caps.CompareAndSwap(nil, &list)
 	})
-	return e.caps
+	return *e.caps.Load()
 }
+
+// SetCaps replaces the host capabilities (Options.Caps): the host's networks have
+// changed (caps.Watch). A task that runs goes on.
+func (e *Executor) SetCaps(list []proto.Capability) { e.caps.Store(&list) }
 
 // guardFor returns the Guard for cfg's blocklist, rebuilt only when the
 // policy version or the list itself changes (NodeConfig replaces the whole
@@ -208,6 +217,9 @@ func (e *Executor) prepare(task proto.Task, cfg proto.NodeConfig) (proto.Params,
 	}
 	p, err := proto.ParamsFor(task.Kind, "", task.Params)
 	if err != nil {
+		return nil, nil, proto.CodeInvalidParams, core.SafeMessage(err)
+	}
+	if err := proto.CheckResolveIP(p, task.IPVersion); err != nil {
 		return nil, nil, proto.CodeInvalidParams, core.SafeMessage(err)
 	}
 	have := e.hostCaps()

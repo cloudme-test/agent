@@ -17,21 +17,39 @@ outline: 2
 
 | デバイス | インストール方法 |
 |---|---|
-| systemd を使う Linux | [コマンド1つ](#linux) |
-| apt や dnf で管理したい Linux | [deb / rpm パッケージ](#packages) |
-| Docker を使っている | [docker run](#docker) または [Docker Compose](#compose) |
-| Podman を使っている | [root あり](#podman) または [root なし](#podman-rootless) |
-| OpenWrt、ImmortalWrt のルーター | [インストールスクリプト](#openwrt) |
-| Asuswrt-Merlin の ASUS ルーター | [インストールスクリプト](#merlin) |
-| root 化済みの Android スマートフォン | [モジュール](#android) |
+| systemdを使うLinux | [コマンド1つ](#linux) |
+| aptやdnfで管理したいLinux | [deb / rpmパッケージ](#packages) |
+| Dockerを使っている | [docker run](#docker) または [Docker Compose](#compose) |
+| Podmanを使っている | [rootあり](#podman) または [rootなし](#podman-rootless) |
+| Mac | [コマンド1つ](#macos) | <!-- macos: on -->
+| OpenWrt、ImmortalWrtのルーター | [インストールスクリプト](#openwrt) |
+| Asuswrt-MerlinのASUSルーター | [インストールスクリプト](#merlin) |
+| root化済みのAndroidスマートフォン | [モジュール](#android) |
 
-インストールスクリプト（Linux、OpenWrt、Merlin）は、ノードが初めて接続すると設定からトークンを削除します。
+インストールスクリプトは、ノードが初めて接続すると設定からトークンを削除します。
 初回接続前にスクリプトが待機を打ち切った場合は、トークンが残っている場所と削除方法を表示します。
-自分で設定に入力したトークン（パッケージ、コンテナ、LuCI 設定ページ）は自動で削除されません。以下の各方法に、トークンを削除する手順があります。
+自分で設定に入力したトークン（パッケージ、コンテナ、LuCI設定ページ）は自動で削除されません。以下の各方法に、トークンを削除する手順があります。
+
+### デバイスにほかの人のアカウントがある場合 {#token-file}
+
+インストールスクリプトの実行中は、デバイスのすべてのユーザーがそのコマンドラインを見ることができ、トークンも見えます。
+ログインできるのが自分だけなら問題ありません。ほかの人もログインできる場合は、自分だけが読めるファイルにトークンを入れます。
+次のコマンドを実行し、トークンを貼り付けてEnterキーを押し、続けてCtrl+Dを押します。
+
+```sh
+(umask 077; cat > cloudme-token)
+```
+
+以下の各インストールスクリプトのコマンドでは、`--token YOUR_TOKEN` の代わりに `--token-file cloudme-token` と書き、インストール後にファイルを削除します。Linuxの例：
+
+```sh
+curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --token-file cloudme-token
+rm cloudme-token
+```
 
 ## Linux（systemd） {#linux}
 
-root 権限と systemd が必要です。エージェントは専用ユーザー `cloudme-test` として動作し、付与される権限は `CAP_NET_RAW` のみです。
+root権限とsystemdが必要です。エージェントは専用ユーザー `cloudme-test` として動作し、付与される権限は `CAP_NET_RAW` のみです。
 署名付きパッケージで[自動的にアップグレード](./upgrades)します。
 
 ### インストール {#linux-install}
@@ -62,20 +80,20 @@ curl -fsSL https://www.cloud.me/dl/install.sh | sudo sh -s -- --uninstall
 
 スクリプトとパッケージのどちらでインストールした場合も、ファイルの保存先は共通です。
 
-- `/etc/cloudme-test/` に設定が保存されます。所有者は root、所属グループは `cloudme-test`、パーミッションは0750です。
-  `agent.conf` と `extra-ca.pem`（`--extra-ca` を使用した場合）は root が所有し、エージェントには読み取りのみが許可されます。
+- `/etc/cloudme-test/` に設定が保存されます。所有者はroot、所属グループは `cloudme-test`、パーミッションは0750です。
+  `agent.conf` と `extra-ca.pem`（`--extra-ca` を使用した場合）はrootが所有し、エージェントには読み取りのみが許可されます。
 - `/var/lib/cloudme-test/` には、エージェント自身が書き込むファイルが保存されます。ノードの識別情報を記録する `identity.json`、通信量カウンター、`bin/` に格納されるアップグレード後のプログラムが含まれます。
   エージェントはそのプログラムをここから実行するため、`/var/lib` のファイルシステムを
   `noexec` 付きでマウントしないでください。このオプションを指定すると、アップグレードは毎回失敗します。
 - `/run/cloudme-test/status.json` に現在の状態が記録されます。
 
-## deb / rpm パッケージ {#packages}
+## deb / rpmパッケージ {#packages}
 
 上記のスクリプトとパッケージのうち、いずれか一方を使用してください。
 
 ### インストール {#packages-install}
 
-Debian / Ubuntu の場合
+Debian / Ubuntuの場合
 
 ```sh
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -84,7 +102,7 @@ echo "deb [signed-by=/etc/apt/keyrings/cloudme-test.gpg] https://www.cloud.me/dl
 sudo apt update && sudo apt install cloudme-test-agent
 ```
 
-RHEL / AlmaLinux / Rocky / Fedora の場合
+RHEL / AlmaLinux / Rocky / Fedoraの場合
 
 ```sh
 sudo curl -fsSL -o /etc/yum.repos.d/cloudme-test.repo https://www.cloud.me/dl/rpm/cloudme-test.repo
@@ -114,13 +132,13 @@ sudo sed -i '/^CMT_TOKEN=/d' /etc/cloudme-test/agent.conf
 
 ノードの識別情報を含め、すべてのファイルが削除されます。
 
-Debian / Ubuntu の場合
+Debian / Ubuntuの場合
 
 ```sh
 sudo apt remove cloudme-test-agent
 ```
 
-RHEL / AlmaLinux / Rocky / Fedora の場合
+RHEL / AlmaLinux / Rocky / Fedoraの場合
 
 ```sh
 sudo dnf remove cloudme-test-agent
@@ -139,11 +157,11 @@ docker run -d --name cloudme-test-agent --restart=always --network host \
   -e TOKEN=YOUR_TOKEN -v cmt-data:/data ghcr.io/cloudme-test/agent:latest
 ```
 
-`--network host` と `NET_RAW` は Ping とトレースルートに必要です。コンテナ内のエージェントは非 root ユーザー（uid 377）として動作し、
+`--network host` と `NET_RAW` はPingとトレースルートに必要です。コンテナ内のエージェントは非rootユーザー（uid 377）として動作し、
 付与される権限は `NET_RAW` のみです。アップグレードで取得したプログラムは `/data` ボリュームに保存されるため、コンテナの再作成時に新しいイメージは不要です。
-上記の `cmt-data` のような名前付きボリュームを使用してください。新規作成したボリュームの所有者は自動的に uid 377 になります。
+上記の `cmt-data` のような名前付きボリュームを使用してください。新規作成したボリュームの所有者は自動的にuid 377になります。
 ホストのディレクトリを `/data` にマウントする必要がある場合は、先にそのディレクトリに対して `sudo chown 377:377` を実行してください。パーミッションを0777に設定しないでください。
-SELinux が有効なホストでは、マウントに `:Z` を付けてください（`-v /srv/cloudme-test:/data:Z`）。
+SELinuxが有効なホストでは、マウントに `:Z` を付けてください（`-v /srv/cloudme-test:/data:Z`）。
 
 ### 確認 {#docker-check}
 
@@ -174,7 +192,7 @@ docker rm -f cloudme-test-agent
 docker volume rm cmt-data
 ```
 
-`--name` を付けずに起動したコンテナには Docker が名前を付けます。`docker ps` で確認し、`cloudme-test-agent` をその名前に置き換えてください。
+`--name` を付けずに起動したコンテナにはDockerが名前を付けます。`docker ps` で確認し、`cloudme-test-agent` をその名前に置き換えてください。
 
 ## Docker Compose {#compose}
 
@@ -205,7 +223,7 @@ volumes:
 TOKEN=YOUR_TOKEN docker compose up -d
 ```
 
-Compose はボリュームの名前を `<project>_cmt-data` にします（`<project>` は Compose のプロジェクト名で、既定ではディレクトリ名です）。
+Composeはボリュームの名前を `<project>_cmt-data` にします（`<project>` はComposeのプロジェクト名で、既定ではディレクトリ名です）。
 `docker run` が使う `cmt-data` とは別のボリュームなので、2つの方法を切り替えると新しいノードの識別情報になります。
 
 ### 確認 {#compose-check}
@@ -218,7 +236,7 @@ docker compose exec agent /usr/bin/cloudme-test-agent status
 
 ### トークンの削除 {#compose-token}
 
-マイアカウントにノードが表示されたら、`TOKEN=...` を付けずに同じコマンドをもう一度実行してください。Compose がトークンなしでコンテナを再作成し、
+マイアカウントにノードが表示されたら、`TOKEN=...` を付けずに同じコマンドをもう一度実行してください。Composeがトークンなしでコンテナを再作成し、
 ノードの識別情報はボリュームに残ります。
 
 ```sh
@@ -233,13 +251,13 @@ docker compose up -d
 docker compose down -v
 ```
 
-## Podman（root あり） {#podman}
+## Podman（rootあり） {#podman}
 
-Podman でも同じイメージを使用します。root で実行すればすべての機能を使えますが、[root なし](#podman-rootless)ではトレースルートと MTR を実行できません。
+Podmanでも同じイメージを使用します。rootで実行すればすべての機能を使えますが、[rootなし](#podman-rootless)ではトレースルートとMTRを実行できません。
 
 ### インストール {#podman-install}
 
-Podman 4.4 以降では、Quadlet ファイルを使ってノードを systemd サービスとして実行できます。まず、トークンを root だけが読み取れるファイルに保存します。
+Podman 4.4以降では、Quadletファイルを使ってノードをsystemdサービスとして実行できます。まず、トークンをrootだけが読み取れるファイルに保存します。
 
 ```sh
 sudo install -d -m 0755 /etc/cloudme-test
@@ -277,8 +295,8 @@ sudo systemctl daemon-reload
 sudo systemctl start cloudme-test-agent
 ```
 
-`[Install]` セクションにより、ノードは起動のたびに自動で開始されます（Quadlet が生成したサービスでは `systemctl enable` は使えません）。
-アップグレード後はエージェントがいったん終了し、systemd が新しいバージョンで再起動します。新しいバージョンは `cmt-data` ボリュームに保存されます。
+`[Install]` セクションにより、ノードは起動のたびに自動で開始されます（Quadletが生成したサービスでは `systemctl enable` は使えません）。
+アップグレード後はエージェントがいったん終了し、systemdが新しいバージョンで再起動します。新しいバージョンは `cmt-data` ボリュームに保存されます。
 
 ### 確認 {#podman-check}
 
@@ -308,9 +326,9 @@ sudo systemctl daemon-reload
 sudo podman volume rm cmt-data
 ```
 
-### systemd を使わない場合 {#podman-single}
+### systemdを使わない場合 {#podman-single}
 
-systemd を使わない場合も、Docker と同じオプションを指定した 1 つのコマンドで実行できます。アップグレード後にコンテナは再起動しますが、
+systemdを使わない場合も、Dockerと同じオプションを指定した1つのコマンドで実行できます。アップグレード後にコンテナは再起動しますが、
 マシンを再起動した後は自動では起動しません。
 
 ```sh
@@ -326,10 +344,10 @@ sudo podman rm -f cloudme-test-agent
 sudo podman volume rm cmt-data
 ```
 
-## Podman（root なし、機能制限あり） {#podman-rootless}
+## Podman（rootなし、機能制限あり） {#podman-rootless}
 
-root 権限のないユーザーでもノードを実行できますが、使える機能は少なくなります。**トレースルートと MTR は実行できません**（root なしの Podman では raw ソケットを使えないためです）。
-また、Ping が使えるのは、カーネルがコンテナのグループによる ping ソケットの使用を許可している場合に限られます。次のコマンドで確認します。
+root権限のないユーザーでもノードを実行できますが、使える機能は少なくなります。**トレースルートとMTRは実行できません**（rootなしのPodmanではrawソケットを使えないためです）。
+また、Pingが使えるのは、カーネルがコンテナのグループによるpingソケットの使用を許可している場合に限られます。次のコマンドで確認します。
 
 ```sh
 sysctl net.ipv4.ping_group_range
@@ -345,7 +363,7 @@ sudo sysctl --system
 
 ### インストール {#podman-rootless-install}
 
-そのユーザーとして、同じ Quadlet ユニットと並べてトークンを `~/.config/containers/systemd/` に保存します。違うのはトークンのファイルだけです。
+そのユーザーとして、同じQuadletユニットと並べてトークンを `~/.config/containers/systemd/` に保存します。違うのはトークンのファイルだけです。
 
 ```sh
 mkdir -p ~/.config/containers/systemd
@@ -386,11 +404,11 @@ sudo loginctl enable-linger "$USER"
 ```
 
 `sudo loginctl enable-linger` と、上記の確認で必要と分かった場合の `net.ipv4.ping_group_range` の設定は、管理者権限が必要な一度きりの手順です。
-`systemctl --user` は、そのユーザー自身のログインセッションで実行してください。`su` や `sudo -u` の後では、そのユーザーの systemd に接続できません。
+`systemctl --user` は、そのユーザー自身のログインセッションで実行してください。`su` や `sudo -u` の後では、そのユーザーのsystemdに接続できません。
 
-名前付きボリュームの代わりにホストのディレクトリを使う場合、そのディレクトリは、そのユーザーの名前空間内で uid 377 の所有になっている必要があります。
+名前付きボリュームの代わりにホストのディレクトリを使う場合、そのディレクトリは、そのユーザーの名前空間内でuid 377の所有になっている必要があります。
 そのユーザーとして `podman unshare chown 377:377 <directory>` を実行してください（通常の `chown 377:377` では別のユーザーの所有になります）。
-SELinux が有効なホストでは `:Z` を付けてください（`Volume=/srv/cloudme-test:/data:Z`）。
+SELinuxが有効なホストでは `:Z` を付けてください（`Volume=/srv/cloudme-test:/data:Z`）。
 
 ### 確認 {#podman-rootless-check}
 
@@ -400,7 +418,7 @@ podman exec cloudme-test-agent /usr/bin/cloudme-test-agent status
 
 `"connected": true` と表示されればオンラインです。ログは `journalctl --user -u cloudme-test-agent` で表示します。
 
-マイアカウントの「自分のノード」には、このノードがトレースルートと MTR を実行できないことが表示されます。[root で実行](#podman)すると、この2つも使えるようになります。
+マイアカウントの「自分のノード」には、このノードがトレースルートとMTRを実行できないことが表示されます。[rootで実行](#podman)すると、この2つも使えるようになります。
 
 ### トークンの削除 {#podman-rootless-token}
 
@@ -424,19 +442,60 @@ podman volume rm cmt-data
 
 <!-- open-source: end -->
 
+<!-- macos: on -->
+## macOS {#macos}
+
+Mac miniなど、常時起動しているMac向けです。macOS 13以降が必要で、AppleシリコンとIntelプロセッサに対応しています。インストーラーが行うこと、スリープ、VPN、プライバシーについては、
+[macOSノード](./macos)を参照してください。
+
+### インストール {#macos-install}
+
+「ターミナル」を開いてコマンドを貼り付け、パスワードを求められたら、このMacの管理者パスワードを入力します（入力した文字は表示されません）。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN
+```
+
+管理者権限が必要なのはインストーラーだけです。ノードは管理者権限のない専用アカウントで動作し、署名付きパッケージで[自動的にアップグレード](./upgrades)します。
+
+### 確認 {#macos-check}
+
+ノードが接続すると、スクリプトがそのことを表示します。その後は次のコマンドで確認できます。
+
+```sh
+/Library/cloudme-test/bin/cloudme-test-agent status
+```
+
+`"connected": true` と表示されればオンラインです。ログは `/private/var/log/cloudme-test/agent.log` にあります。
+
+### トークンの削除 {#macos-token}
+
+スクリプトが自動で削除します。ノードが接続する前にスクリプトが待機を打ち切った場合は、ノードがオンラインになってから、
+`--token YOUR_TOKEN` を付けずにインストールコマンドをもう一度実行してください。
+
+### アンインストール {#macos-uninstall}
+
+ノードの識別情報を含むすべてのファイルと、サービス、専用アカウントが削除されます。Mac本体の「ターミナル」で実行してください。
+アカウントを削除するため、「ターミナル」にコンピュータの管理を許可するかどうかをmacOSが尋ねます。「許可」をクリックしてください。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
+```
+<!-- macos: end -->
+
 ## OpenWrt {#openwrt}
 
 ### インストール {#openwrt-install}
 
-SSH でルーターに接続し、root で実行します。
+SSHでルーターに接続し、rootで実行します。
 
 ```sh
 wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --token YOUR_TOKEN
 ```
 
 スクリプトは空き容量に応じて、フラッシュメモリに保存するビルドと、起動のたびにメモリにダウンロードするビルドのいずれかを選びます。
-`--mode flash` または `--mode tmp` でビルドを明示的に指定できます。`--luci` を指定すると LuCI 設定ページもインストールされます。
-エージェントは ujail 内で専用ユーザー `cloudme-test` として動作し、付与される権限は `CAP_NET_RAW` のみです。
+`--mode flash` または `--mode tmp` でビルドを明示的に指定できます。`--luci` を指定するとLuCI設定ページもインストールされます。
+エージェントはujail内で専用ユーザー `cloudme-test` として動作し、付与される権限は `CAP_NET_RAW` のみです。
 メモリを使用するビルドでは、起動時にプログラムをダウンロードするたびに、そのリリース署名を検証します。
 
 ### 確認 {#openwrt-check}
@@ -445,15 +504,16 @@ wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --token YOUR_TOK
 cat /tmp/cloudme-test/status.json
 ```
 
-`"connected": true` と表示されればオンラインです。ログは `logread -e cloudme-test` で表示します。`--luci` を指定した場合は、LuCI の「サービス > Cloud.me Test」でも確認できます。
+`"connected": true` と表示されればオンラインです。ログは `logread -e cloudme-test` で表示します。`--luci` を指定した場合は、LuCIの「サービス > Cloud.me Test」でも確認できます。
 
 ### トークンの削除 {#openwrt-token}
 
-スクリプトが自動で削除します。ノードが接続する前にスクリプトが待機を打ち切った場合や、LuCI 設定ページでトークンを入力した場合（入力欄を空にするまで残ります）は、次のコマンドを実行します。
+スクリプトが自動で削除します。ノードが接続する前にスクリプトが待機を打ち切った場合や、LuCI設定ページでトークンを入力した場合（入力欄を空にするまで残ります）は、次のコマンドを実行します。
 
 ```sh
 uci delete cloudme-test.main.token
 uci commit cloudme-test
+/etc/init.d/cloudme-test reload
 ```
 
 ### アンインストール {#openwrt-uninstall}
@@ -468,14 +528,14 @@ wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --uninstall
 
 ### インストール {#merlin-install}
 
-ルーターの管理者アカウントで SSH 接続して実行します。ルーターは ARMv7 または ARM64 で、JFFS が有効になっている必要があります
+ルーターの管理者アカウントでSSH接続して実行します。ルーターはARMv7またはARM64で、JFFSが有効になっている必要があります
 （Administration > System > Persistent JFFS2 partition）。
 
 ```sh
 curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --token YOUR_TOKEN
 ```
 
-Asuswrt-Merlin のファームウェアにはアドオン向けの専用ユーザーや権限分離の仕組みがないため、エージェントは root として動作します。
+Asuswrt-Merlinのファームウェアにはアドオン向けの専用ユーザーや権限分離の仕組みがないため、エージェントはrootとして動作します。
 `/jffs` の所有者とパーミッションは、ファームウェアの既定値（root、0755）のままにし、制限を緩めないでください。
 
 ### 確認 {#merlin-check}
@@ -499,28 +559,28 @@ Asuswrt-Merlin のファームウェアにはアドオン向けの専用ユー�
 curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --uninstall
 ```
 
-## Android スマートフォン（root 化済み） {#android}
+## Androidスマートフォン（root化済み） {#android}
 
-モバイルデータ通信の測定に使えます。Magisk、KernelSU、APatch のいずれかで root 化した、Android 8.0 以降のスマートフォンが必要です。
+モバイルデータ通信の測定に使えます。Magisk、KernelSU、APatchのいずれかでroot化した、Android 8.0以降のスマートフォンが必要です。
 
-設定、バッテリー、通信量、DNS、既知の問題については、[Android ノード](./android)を参照してください。
+設定、バッテリー、通信量、DNS、既知の問題については、[Androidノード](./android)を参照してください。
 
 ### インストール {#android-install}
 
 1. モジュール [cloudme-test-android.zip](https://www.cloud.me/dl/android/cloudme-test-android.zip) をダウンロードします。
-   Magisk（または KernelSU、APatch）の「モジュール」でストレージからインストールし、スマートフォンを再起動します。
-   モジュールには arm64 と armv7 用のプログラムが含まれています。インストーラーはスマートフォンの CPU に対応するものだけを残し、
+   Magisk（またはKernelSU、APatch）の「モジュール」でストレージからインストールし、スマートフォンを再起動します。
+   モジュールにはarm64とarmv7用のプログラムが含まれています。インストーラーはスマートフォンのCPUに対応するものだけを残し、
    パッケージ内のチェックサムで検証します。
-   Magisk はモジュールの署名を検証しないため、ダウンロード後に ZIP ファイルの SHA-256 値（`sha256sum cloudme-test-android.zip`）を [SHA256SUMS](https://www.cloud.me/dl/android/SHA256SUMS) と照合します。
+   Magiskはモジュールの署名を検証しないため、ダウンロード後にZIPファイルのSHA-256値（`sha256sum cloudme-test-android.zip`）を [SHA256SUMS](https://www.cloud.me/dl/android/SHA256SUMS) と照合します。
 2. スマートフォンは、次のいずれかの方法で紐付けます。
    - **トークンファイル**を使う場合は、マイアカウントでインストール用トークンを取得し、「トークンファイルをダウンロード」をタップします。
      ブラウザーが `cloudme-test-token.txt` をスマートフォンの「ダウンロード」フォルダーに保存します。
-     モジュールはスマートフォンの起動時にファイルを読み取り、その後も定期的に読み取ります。Magisk でモジュールの
+     モジュールはスマートフォンの起動時にファイルを読み取り、その後も定期的に読み取ります。Magiskでモジュールの
      「アクション」ボタンをタップしたときにも読み取ります。
      ファイルにはインストール用トークンを1つだけ入れてください。読み取ったファイルは、内容にかかわらずすぐに削除されます。
      「すべてのファイルへのアクセス」権限があるアプリは、「ダウンロード」フォルダー内のファイルを読み取れます。
      トークンは24時間有効で、1回だけ使用できます。気になる場合は、下のコマンドを使ってください。
-   - **root シェル**（Termux で `su`、またはパソコンから `adb shell su`）で次のコマンドを実行します。
+   - **rootシェル**（Termuxで `su`、またはパソコンから `adb shell su`）で次のコマンドを実行します。
 
      ```sh
      su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh bind YOUR_TOKEN'
@@ -528,7 +588,7 @@ curl -fsSL https://www.cloud.me/dl/merlin/install.sh | sh -s -- --uninstall
 
 ### 確認 {#android-check}
 
-Magisk でモジュールの「アクション」ボタンをタップするか、次のコマンドを実行します。
+Magiskでモジュールの「アクション」ボタンをタップするか、次のコマンドを実行します。
 
 ```sh
 su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh status'
@@ -540,7 +600,7 @@ su -c 'sh /data/adb/modules/cloudme-test/cloudme-test.sh status'
 
 ### アンインストール {#android-uninstall}
 
-Magisk でモジュールを削除し、スマートフォンを再起動してください。ノードの識別情報を含め、`/data/adb/cloudme-test` 全体が削除されます。
+Magiskでモジュールを削除し、スマートフォンを再起動してください。ノードの識別情報を含め、`/data/adb/cloudme-test` 全体が削除されます。
 
 ## インストール後 {#after-installing}
 

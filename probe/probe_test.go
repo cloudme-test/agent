@@ -72,6 +72,7 @@ func isStream(k proto.Kind) bool { return k == proto.KindPingStream || k == prot
 // trapListener accepts TCP on addr and counts connections: a must-block test
 // proves no packet reached it.
 func trapListener(t *testing.T, addr string) (int, *atomic.Int32) {
+	netguardtest.NeedLoopback(t, netip.MustParseAddrPort(addr).Addr().String())
 	l, err := net.Listen("tcp4", addr)
 	if err != nil {
 		t.Fatal(err)

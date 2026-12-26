@@ -99,7 +99,7 @@ func lowerHex64(s string) bool {
 
 func validPlatform(p Platform) bool {
 	switch p {
-	case PlatformLinux, PlatformDocker, PlatformOpenWrt, PlatformMerlin, PlatformAndroid:
+	case PlatformLinux, PlatformDocker, PlatformOpenWrt, PlatformMerlin, PlatformAndroid, PlatformMacOS:
 		return true
 	}
 	return false

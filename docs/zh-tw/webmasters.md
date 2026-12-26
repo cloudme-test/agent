@@ -17,10 +17,14 @@ CloudMeTest/<版本> (+https://www.cloud.me/bot)
 <!-- api-check: on -->
 請求只在使用者發起測試、或者使用者設定的監控執行時發出；節點不會自己爬取網頁。HTTP 測試只用 GET 或 HEAD，最多跟隨 5 次跳轉，最多下載 2 MB 正文，不提交表單，也不回傳網頁正文。
 
-**API 偵測**：會員可以送出自己填寫的請求，只從我們的官方節點發出。發往會員沒有驗證過的網域時，只能是不帶請求體的 GET、HEAD 或 OPTIONS；回應的正文不會傳回，只傳回會員要檢查的 JSON 欄位的值，每個最多 256 位元組。POST、PUT、PATCH 和 DELETE 只發往會員自己驗證過的網域（TXT 紀錄 `_cloudme-test-verify.<網域>`，或者檔案 `/.well-known/cloudme-test-verify.txt`），而且只走 HTTPS。這類請求的 User-Agent 始終是我們的標識，不能修改，另外帶有請求標頭 `X-CloudMe-Test`，值是測試的編號。按網域申請不被測同樣適用於 API 偵測，即使有會員驗證過這個網域。
+**API 偵測**：會員可以送出自己填寫的請求，只從我們的官方節點發出。發往會員沒有驗證過的網域時，只能是不帶請求體的 GET、HEAD 或 OPTIONS；這時回應的正文不會傳回，只傳回會員要檢查的 JSON 欄位的值，每個最多 256 位元組。如果是會員自己驗證過的網域，會員還可以選擇傳回每個回應正文的前 4 KB，保留 7 天，只有這位會員能看到。POST、PUT、PATCH 和 DELETE 只發往會員自己驗證過的網域（TXT 紀錄 `_cloudme-test-verify.<網域>`，或者檔案 `/.well-known/cloudme-test-verify.txt`），而且只走 HTTPS。這類請求的 User-Agent 始終是我們的標識，不能修改，另外帶有請求標頭 `X-CloudMe-Test`，同一次測試的請求都帶同一個值；寫信給我們時附上它，我們就能查到是哪次測試。按網域申請不被測同樣適用於 API 偵測，即使有會員驗證過這個網域。
 <!-- api-check: end -->
 
-**DNS 解析器**：加密 DNS 測試像普通 DNS 客戶端一樣，向發起測試的人選定的解析器查詢。走 HTTPS（DoH）時每次查詢都帶同樣的 User-Agent：`POST` 一個 `application/dns-message`、帶 `?dns=` 的 `GET`，或者對提供 JSON 介面的解析器發出帶 `?name=` 和 `?type=` 的 `GET`。一次測試在同一條連線上最多查詢 5 次，從不跟隨跳轉。DNS over TLS（DoT，使用者沒指定時為 853 連接埠）不帶 User-Agent，和 PING、TCPing、路由追蹤一樣。
+<!-- assistants: on -->
+**AI 助手**：會員也可以讓 AI 助手發起測試。它們和其他測試的特徵一樣，適用同樣的限制，不被測的申請對它們同樣有效。
+<!-- assistants: end -->
+
+**DNS 解析器**：加密 DNS 測試像普通 DNS 客戶端一樣，向發起測試的人選定的解析器查詢。走 HTTPS（DoH）時每次查詢都帶同樣的 User-Agent：`POST` 一個 `application/dns-message`、帶 `?dns=` 的 `GET`，或者對提供 JSON 介面的解析器發出帶 `?name=` 和 `?type=` 的 `GET`。一次測試在同一條連線上最多查詢 5 次，從不跟隨跳轉。DNS over TLS（DoT）和 DNS over QUIC（DoQ）用 853 連接埠（使用者另外指定的除外；DoT 走 TCP，DoQ 走 UDP），不帶 User-Agent，和 PING、TCPing、路由追蹤一樣。
 
 **TLS 偵測**：一次 TLS 偵測最多和伺服器交握六次（一次 TLS 1.0 到 1.3 都可選，其餘每個版本各一次），交握後不發任何資料；不用 STARTTLS 時還會發一個帶上面 User-Agent 的 `HEAD /` 請求，從不跟隨跳轉。郵件伺服器只由我們的官方節點用 STARTTLS 檢查：節點發 `EHLO www.cloud.me`（IMAP 和 POP3 發能力查詢和 STARTTLS 指令），從不發 `MAIL FROM`、`RCPT TO`，也不登入，交握後立即退出；從不使用 25 連接埠。按網域申請不被測同樣適用於這類檢查。
 
@@ -32,7 +36,7 @@ CloudMeTest/<版本> (+https://www.cloud.me/bot)
   if ($http_user_agent ~ "CloudMeTest/") { return 403; }
   ```
 
-- **申請不被測**：在 DNS 加一條 TXT 記錄 `_cloudme-test.<你的網域>`，或者在網站上放 `/.well-known/cloudme-test.txt`，證明網域是你的，然後在[申請不被測](https://www.cloud.me/zh-tw/optout)頁面提交申請。審核通過後可以選擇完全不測，或者限制頻率。對解析器來說，這也管得到不帶 User-Agent 的 DoT：申請對 DoH 網址或 DoT 主機在這個網域下的加密 DNS 測試同樣有效。申請也管查詢的網域：加密 DNS 測試不能查詢這個網域下的名字。
+- **申請不被測**：在 DNS 加一條 TXT 記錄 `_cloudme-test.<你的網域>`，或者在網站上放 `/.well-known/cloudme-test.txt`，證明網域是你的，然後在[申請不被測](https://www.cloud.me/zh-tw/optout)頁面提交申請。審核通過後可以選擇完全不測，或者限制頻率。對解析器來說，這也管得到不帶 User-Agent 的 DoT 和 DoQ：申請對 DoH 網址、DoT 或 DoQ 主機在這個網域下的加密 DNS 測試同樣有效。申請也管查詢的網域：加密 DNS 測試不能查詢這個網域下的名字。
 
 ## 我們的限制
 

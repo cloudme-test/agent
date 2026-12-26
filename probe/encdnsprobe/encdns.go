@@ -199,6 +199,7 @@ func (s *session) tlsConfig(sni, name string, roots *x509.CertPool, alpn []strin
 	return &tls.Config{
 		ServerName:         sni,
 		NextProtos:         alpn,
+		CurvePreferences:   tlsx.Groups(),
 		InsecureSkipVerify: true, // verified below, so that the chain is recorded even when it does not verify
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			err := tlsx.Verify(cs, name, roots)

@@ -5,15 +5,16 @@
 | Website (HTTP) | One request from each node: DNS, connect, TLS, first byte, total time, status and redirects. The total covers the last hop; each redirect's time is listed separately |
 | API check | A request of your own (method, headers, sign-in details, body) to your HTTP API, and whether the answer passes your checks: status code, time, headers, text and JSON fields (see [API check](./api-check)) | <!-- api-check: on -->
 | Ping | ICMP round trip and loss |
-| Continuous ping | Pings at a fixed interval until you press Stop test |
+| Continuous ping | One ping a second for 1 to 30 minutes (1 by default), or until you press Stop test: latency and loss over time. Every started minute is charged |
 | TCPing | TCP connect time to a port |
+| Continuous TCPing | The same with a TCP connection to a port every second |
 | DNS | What each node's local resolver returns (at most 256 records per section; an answer that points into the node's own network is only marked as hidden) |
 | Traceroute | Every hop to the target |
 | MTR | Traceroute plus loss, latency and jitter per hop |
 | CDN | Which CDN the addresses seen in each place belong to |
 | Hijack check | Whether DNS answers or page content are tampered with |
 | IPv6 | Whether the target resolves, connects and serves complete pages over IPv6: full, partial or none |
-| Encrypted DNS (DoH, DoT) | DNS queries to a resolver over DNS over HTTPS or DNS over TLS from each node: connect, TLS, the first query and the queries on the open connection, the certificate and the answer; whether the resolver is blocked, intercepted or filters the answer (see [Encrypted DNS](#encrypted-dns)) |
+| Encrypted DNS (DoH, DoT, DoQ) | DNS queries to a resolver over DNS over HTTPS, DNS over TLS or DNS over QUIC from each node: connect, TLS, the first query and the queries on the open connection, the certificate and the answer; whether the resolver is blocked, intercepted or filters the answer (see [Encrypted DNS](#encrypted-dns)) |
 | Resolver comparison | Several resolvers asked for the same name from each node: how fast each one answers and whether the answers agree |
 | TLS | A server's TLS from each node: the version, cipher, ALPN and key exchange it gets, the certificate chain and whether it verifies, the stapled OCSP response, certificate transparency timestamps, HSTS, and which of TLS 1.0 to 1.3 the server accepts; also for mail servers with STARTTLS (see [TLS check](#tls-check)) |
 
@@ -26,7 +27,7 @@ The IPv6 readiness check cannot be used for monitors yet.
   in Asia; mainland China can be narrowed to provinces and ISPs). Nodes are filtered by your choice, then spread evenly
   over locations (usually country × city; province × network in mainland China).
 - **Deadline**: the per-node timeout plus 15 seconds; nodes that have not answered by then are marked "timed out".
-- **Stop**: closing the page does not cancel a test; the Stop button does (mostly for continuous PING).
+- **Stop**: closing the page does not cancel a test; the Stop button does (mostly for continuous ping and continuous TCPing).
 
 **Targets we refuse**: private and reserved addresses (written as IPs or ranges), domains on public malware lists, our own
 infrastructure, and domains whose owners asked not to be tested (see [webmasters](../webmasters)).
@@ -35,10 +36,10 @@ Each failed node shows why: timeout, node offline, refused by the target, DNS fa
 Only successful nodes are charged. A task refused for the node limit is not sent to another node (see
 [API: busy nodes](../api/#busy-nodes)).
 
-## Encrypted DNS
+## Encrypted DNS {#encrypted-dns}
 
 The Encrypted DNS tool tests a resolver rather than a website: each node sends DNS queries to it over DNS over HTTPS
-(DoH, RFC 8484) or DNS over TLS (DoT, RFC 7858); the switch at the top of the page chooses which. A batch test takes
+(DoH, RFC 8484), DNS over TLS (DoT, RFC 7858) or DNS over QUIC (DoQ, RFC 9250); the switch at the top of the page chooses which. A batch test takes
 several resolvers, one per line; a compare test puts two resolvers side by side.
 
 **The target is the resolver**
@@ -46,11 +47,12 @@ several resolvers, one per line; a compare test puts two resolvers side by side.
 - **DoH**: the resolver's `https://` URL, for example `https://dns.example.com/dns-query`. A URL template ending in
   `{?dns}` is accepted (the template part is dropped), and a URL without a path gets `/dns-query`. A user name or
   password in the URL is not accepted. Redirects are never followed: a 3xx answer is the result.
-- **DoT**: `host[:port]`, a domain or an IP address; the port defaults to 853.
+- **DoT and DoQ**: `host[:port]`, a domain or an IP address; the port defaults to 853 (TCP for DoT, UDP for DoQ).
+  DoQ runs only on nodes that support it: server installs, not routers.
 - The page offers well-known public resolvers; you can also enter your own. The rules for targets we refuse and the
   per-target limits apply to the resolver's host.
 - A resolver address that looks private runs on official nodes only, like HTTP tests that carry credentials: a DoH URL
-  with an account ID or a token in its path or with extra query parameters, and a DoH or DoT host under a resolver
+  with an account ID or a token in its path or with extra query parameters, and a DoH, DoT or DoQ host under a resolver
   service's per-account domain or whose first label looks like a token (16 or more hex digits, a UUID, or 20 or more
   letters and digits mixed).
 
@@ -72,7 +74,7 @@ several resolvers, one per line; a compare test puts two resolvers side by side.
   `application/dns-json` API some resolvers offer; it has no EDNS, so NSID, padding and extended errors do not apply);
   the HTTP version, auto, 1.1, 2 or 3 (HTTP/3 runs only on nodes that support it: server installs, not routers); and a
   bootstrap IP address to connect to instead of resolving the URL's host.
-- **DoT only**: the TLS name, sent as SNI and checked against the certificate. By default it is the host when the host
+- **DoT and DoQ**: the TLS name, sent as SNI and checked against the certificate. By default it is the host when the host
   is a domain; for an IP address without a TLS name no SNI is sent and the certificate must be valid for that address.
 
 **Full recursion (no cache)**
@@ -89,7 +91,7 @@ monitors yet.
 - Resolving the resolver's own host name with the node's resolver (not needed for an IP address or a bootstrap IP),
   the connect (for HTTP/3 the QUIC handshake), the TLS handshake, the first query (including the handshakes: the
   test's latency) and each query on the reused connection.
-- The protocol (HTTP/1.1, HTTP/2, HTTP/3 or DoT), TLS version, cipher and ALPN, the certificate chain, whether it
+- The protocol (HTTP/1.1, HTTP/2, HTTP/3, DoT or DoQ), TLS version, cipher and ALPN, the certificate chain, whether it
   verified (and if not, why) and a hash of the leaf certificate's key. A connection that does not verify is a finding
   too, but its certificate may come from a device in the node's own network: for such a connection only why it failed,
   the key hash and the validity dates are kept, never the certificate's subject, issuer or names. A verified
@@ -108,26 +110,26 @@ The result page compares the nodes of the test and gives each one a verdict:
 | Verdict | Meaning |
 |---|---|
 | Consistent (`ok`) | The answer was checked against the baseline (in full recursion mode, against the exact answer we expect) and matches it |
-| Blocked (`blocked`) | The resolver is not reachable from this node, while other nodes of the test reached it: the port refused the connection, connecting to the address timed out, the connection was reset once the TLS server name (SNI) was sent, or DoH got an HTTP block (403 or 451, or a page instead of a DNS answer) |
-| Intercepted (`intercepted`) | The TLS session was not the resolver's: the certificate did not verify and its key is not one the resolver presents, that is neither a key our official nodes saw nor one that verified on at least two nodes of the test in other networks than this node's. A failed check alone is not enough (some routers have outdated root certificates), and an expired certificate never counts (a router's clock may be wrong) |
+| Suspected blocking (`blocked`) | The resolver is not reachable from this node, while other nodes of the test reached it: the port refused the connection, connecting to the address timed out, the connection was reset once the TLS server name (SNI) was sent, or DoH got an HTTP block (403 or 451, or a page instead of a DNS answer) |
+| Suspected interception (`intercepted`) | The TLS session was not the resolver's: the certificate did not verify and its key is not one the resolver presents, that is neither a key our official nodes saw nor one that verified on at least two nodes of the test in other networks than this node's. A failed check alone is not enough (some routers have outdated root certificates), and an expired certificate never counts (a router's clock may be wrong) |
 | Filtered by the resolver (`filtered`) | The resolver itself withheld or rewrote the answer by its own policy: an Extended DNS Error Blocked, Censored, Filtered or Prohibited, NXDOMAIN for a name the baseline resolves, or a sinkhole address such as 0.0.0.0 |
 | Inconsistent answer (`inconsistent`) | The answer is outside the baseline and not in the same network or CDN |
 
 The baseline is what the name's authoritative servers and public resolvers answer when the test starts (A and AAAA
 queries); in full recursion mode it is the exact answer we expect. An answer that could not be checked (another record
 type, no baseline, an empty answer, SERVFAIL or REFUSED) gets no verdict rather than "Consistent". When no node gets an
-answer, no node is "Blocked" either: the resolver may just be down for everyone. "Intercepted" needs only a key the
+answer, no node gets "Suspected blocking" either: the resolver may just be down for everyone. "Suspected interception" needs only a key the
 resolver is known to present, so it can still be found then. Each resolver also gets a summary: nodes that got an
 answer, the median first query and the median reused query, consistent answers out of those that could be checked, the
 verdicts, whether HTTP/3 was offered, and a health score from 0 to 100 (availability 50 %, latency of the reused queries
 30 %, consistency 20 %, left out when no answer could be checked; for display only). Nodes that got the same answer are
 grouped, so you can see where the answer differs.
 
-**Points and monitors**: an encrypted DNS test costs 2 points per node. DoH and DoT can be monitors, with the alert
+**Points and monitors**: an encrypted DNS test costs 2 points per node. DoH, DoT and DoQ can be monitors, with the alert
 rules "Failed nodes", "Latency over threshold" (the first query including the handshakes), "Certificate expiring" (the
 resolver's certificate) and "DNS answers changed".
 
-## TLS check
+## TLS check {#tls-check}
 
 The TLS check inspects a server's TLS from each node. The target is `host[:port]`, a domain or an IP address; the port
 defaults to 443. Each node makes one handshake offering TLS 1.0 to 1.3, then one handshake per other version offered

@@ -1,4 +1,4 @@
-// The API check in the docs (guide/api-check.md and the passages on other pages), behind its switch (.vitepress/api-check.mts).
+// The API check in the docs (guide/api-check.md and the passages on other pages), behind its switch (.vitepress/switches.mts).
 //   node scripts/check-api-check.ts           the sources: the blocks are balanced in both states, no page speaks of the tool while the switch is off, and
 //                                             the numbers of the guide are the service's, in every language: part of `pnpm run check`
 //   node scripts/check-api-check.ts <dist>    a build: the page is there in every language, or, while the switch is off, nothing speaks of the tool:
@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { API_CHECK } from '../.vitepress/api-check.mts'
+import { OPEN } from '../.vitepress/switches.mts'
 import DOCS_WORDS from '../.vitepress/docs-words.json' with { type: 'json' }
 import { DOCS_LOCALES } from '../.vitepress/locales.gen.mts'
 import { selectBlocks } from '../.vitepress/open-source-blocks.mts'
@@ -33,7 +33,7 @@ const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const MENTION = new RegExp(`${names.map(escaped).join('|')}|comprobaciones de API|verificações de API|проверки API|guide/api-check|\\./api-check|cloudme-test-verify|X-CloudMe-Test|settings_expired|list-domains`, 'i')
 
 if (dist) {
-  if (API_CHECK) {
+  if (OPEN['api-check']) {
     for (const l of DOCS_LOCALES) if (!existsSync(join(dist, l.path, `${PAGE}.html`))) problems.push(`${join(dist, l.path, PAGE)}.html: missing, build first`)
   } else {
     for (const f of files(dist, [], /\.(html|js|json|xml|txt|md)$/)) {
@@ -51,7 +51,7 @@ if (dist) {
     for (const open of [false, true]) {
       for (const on of [false, true]) {
         try {
-          const page = selectBlocks(src, { 'open-source': open, 'api-check': on }, name)
+          const page = selectBlocks(src, { ...OPEN, 'open-source': open, 'api-check': on }, name)
           const line = on ? undefined : page.split('\n').find((x) => MENTION.test(x))
           if (line && open) problems.push(`${name}: speaks of the API check outside an api-check block: ${line.slice(0, 120)}`)
         } catch (e) {
@@ -122,4 +122,4 @@ if (problems.length) {
   for (const p of problems) console.error(`check-api-check: ${p}`)
   process.exit(1)
 }
-console.log(`check-api-check: ok (the switch is ${API_CHECK ? 'on' : 'off'}; ${dist ? `${dist} fits it` : `the pages in both states, the guide in ${DOCS_LOCALES.length} languages`})`)
+console.log(`check-api-check: ok (the switch is ${OPEN['api-check'] ? 'on' : 'off'}; ${dist ? `${dist} fits it` : `the pages in both states, the guide in ${DOCS_LOCALES.length} languages`})`)

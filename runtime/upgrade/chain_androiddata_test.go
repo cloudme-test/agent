@@ -1,4 +1,4 @@
-//go:build unix
+//go:build linux
 
 package upgrade
 
@@ -21,8 +21,8 @@ import (
 // Preconditions (like safe_androiddata_test.go): it runs as root, to give a
 // directory to uid 1000, and t.TempDir lies below a safe path (root's sticky
 // /tmp). Both hold in a container that runs the tests as root, as in CI.
-// Elsewhere (a Mac, Linux as a user, sudo -E with a user TMPDIR) it fails by
-// design instead of being skipped.
+// Elsewhere (Linux as a user, sudo -E with a user TMPDIR) it fails by design
+// instead of being skipped. Only Linux builds run on Android.
 func TestChainStateDirectoryBelowAndroidData(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Fatal("not root, so it cannot give a directory to uid 1000: the tests run as root (in a container)")
