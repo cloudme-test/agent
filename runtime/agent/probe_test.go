@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"go.cloud.me/test-agent/internal/awaketest"
 	"go.cloud.me/test-agent/internal/fakegw"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/tasks/taskstest"
@@ -21,6 +22,7 @@ func newProbeHarness(t *testing.T, gateways ...string) *harness {
 		Config: proto.NodeConfig{HeartbeatSec: 1, GatewaysRev: "r1"}},
 		map[string]time.Duration{"hk": 10 * time.Millisecond, "eu": 50 * time.Millisecond, "us": 90 * time.Millisecond})
 	h.cfg.ProbeEvery = probeEvery
+	h.cfg.ProbeRetry = probeEvery / 4
 	h.cfg.ProbeSpacing = -1 // no pause between two probes of a round
 	h.cfg.ProbeSettle = -1  // no wait after a welcome
 	return h
@@ -301,8 +303,9 @@ func TestProbeSpacing(t *testing.T) {
 	_ = h.stop()
 }
 
-// The default probe period is six hours and the default wait after a welcome
-// up to five minutes: nothing is probed in the first moments of a session.
+// The default wait after a welcome is one to five minutes: nothing is probed in the
+// first moments of a session, so a process that ends then again and again probes
+// nobody.
 func TestDefaultProbePeriodIsLong(t *testing.T) {
 	h, _ := newRegistryHarness(t, fakegw.Options{Gateways: []string{"hk", "eu"}},
 		map[string]time.Duration{"hk": 10 * time.Millisecond, "eu": 50 * time.Millisecond})
@@ -370,12 +373,10 @@ func TestProbeScheduleSurvivesReconnects(t *testing.T) {
 // the node is idle again.
 func TestProbesWaitWhileTasksRun(t *testing.T) {
 	h := newProbeHarness(t, "hk", "eu")
-	// This test has its own, longer period. The first probe of a gateway falls
-	// due 1.1 × ProbeEvery after the welcome, and the task must be running by
-	// then, or a probe goes out first and the test proves nothing. With the
-	// 200 ms of the other tests that is 220 ms, which a busy CI host can miss
-	// before it has acked the task; with 1 s it is 1.1 s.
-	h.cfg.ProbeEvery = time.Second
+	// The first probe of a gateway is due after the wait that follows the welcome,
+	// and the task must be running by then, or a probe goes out first and the test
+	// proves nothing. With Rand 0.5 the wait is 1.2 s, enough on a busy CI host too.
+	h.cfg.ProbeSettle = 2 * time.Second
 	h.cfg.ProbeIdleBelow = 1 // probe only while no task runs
 	h.cfg.ProbeBusyRetry = 50 * time.Millisecond
 	release := make(chan struct{})
@@ -400,5 +401,95 @@ func TestProbesWaitWhileTasksRun(t *testing.T) {
 	close(release)
 	h.waitProbes("a probe of hk once the task is over", "hk", 1)
 	h.waitProbes("a probe of eu once the task is over", "eu", 1)
+	_ = h.stop()
+}
+
+// Every gateway hears of a new process soon after its first welcome, once, also when
+// the period is long and the sessions change; and so does it of the next process.
+func TestEachGatewayIsProbedSoonAfterTheStart(t *testing.T) {
+	h := newProbeHarness(t, "hk", "eu", "us")
+	h.cfg.ProbeEvery, h.cfg.ProbeRetry = time.Hour, time.Hour
+	h.cfg.ProbeSettle = time.Second // 0.6 s with Rand 0.5
+	for process := 1; process <= 2; process++ {
+		h.start()
+		s := h.session()
+		welcomed := time.Now()
+		for _, id := range []string{"hk", "eu", "us"} {
+			h.waitProbes("the first probe of "+id, id, process)
+			if d := h.probes(id)[process-1].At.Sub(welcomed); d < 500*time.Millisecond {
+				t.Errorf("process %d: %s probed %v after the welcome, want a wait of 0.6 s first", process, id, d)
+			}
+		}
+		s.Close()
+		h.session()
+		time.Sleep(time.Second)
+		for _, id := range []string{"hk", "eu", "us"} {
+			if n := len(h.probes(id)); n != process {
+				t.Errorf("process %d: %s probed %d times in all, want one a process", process, id, n)
+			}
+		}
+		if err := h.stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A first probe that fails is repeated soon and not a whole period later, and the
+// other gateways do not notice.
+func TestAFirstProbeThatFailsIsRepeatedSoon(t *testing.T) {
+	h := newProbeHarness(t, "hk", "eu")
+	h.cfg.ProbeEvery, h.cfg.ProbeRetry = time.Hour, 50*time.Millisecond
+	eu := h.c.Gateway("eu")
+	eu.SetProbeDown(true)
+	h.start()
+	h.session()
+	eventually(t, "two failed probes", func() bool { return h.logCount("probe failed") >= 2 })
+	eu.SetProbeDown(false)
+	h.waitProbes("a probe of eu", "eu", 1)
+	time.Sleep(time.Second)
+	if hk, eu := len(h.probes("hk")), len(h.probes("eu")); hk != 1 || eu != 1 {
+		t.Errorf("hk accepted %d probes and eu %d, want one each: the period is an hour", hk, eu)
+	}
+	_ = h.stop()
+}
+
+// A phone that sleeps is woken for the probes: its timers stand still meanwhile, and
+// the time asleep counts.
+func TestAPhoneIsWokenForTheProbes(t *testing.T) {
+	h := newProbeHarness(t, "hk", "eu")
+	h.cfg.ProbeEvery = 6 * time.Hour
+	h.cfg.ProbeSettle = time.Hour
+	phone := awaketest.New()
+	h.cfg.Awake = phone
+	h.start()
+	s := h.session()
+	probed := func(n int) func() bool {
+		return func() bool {
+			phone.Ring()
+			return len(h.probes("hk")) >= n && len(h.probes("eu")) >= n
+		}
+	}
+	eventually(t, "the first probes", probed(1))
+	phone.Sleep(5 * time.Hour)
+	for range 20 {
+		probed(2)()
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := len(h.probes("hk")); n != 1 {
+		t.Errorf("hk probed %d times within a period", n)
+	}
+	h.c.Gateway("eu").DelayNextProbe(time.Second)
+	phone.Sleep(3 * time.Hour)
+	eventually(t, "the second probe of hk", func() bool { phone.Ring(); return len(h.probes("hk")) == 2 })
+	for range 20 {
+		if phone.Held() == 0 {
+			t.Fatal("the phone may sleep while eu is probed")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	eventually(t, "the second probe of eu", func() bool { return len(h.probes("eu")) == 2 })
+	if ended(s, 0) {
+		t.Error("the session ended")
+	}
 	_ = h.stop()
 }

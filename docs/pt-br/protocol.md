@@ -55,11 +55,11 @@ A seguir está um resumo do protocolo entre os nós e os gateways.
    do próprio nó pode ter acrescentado aos resultados. A versão 2 da medição (`"v": 2`) também informa a cauda da distribuição do atraso de
    escalonamento, com o percentil 99 e a proporção de amostras com atraso superior a 1 ms. A central aceita as versões 1 e 2.
 7. **Atualizações** — As informações de atualização são assinadas, e o agente verifica a assinatura antes de substituir a própria versão.
-8. **Sondagens de latência** — Aproximadamente a cada 6 horas, o agente abre uma conexão breve em `wss://<gateway>/v1/rtt-probe` com cada
+8. **Sondagens de latência** — Uma vez logo após iniciar e depois aproximadamente a cada 6 horas, o agente abre uma conexão breve em `wss://<gateway>/v1/rtt-probe` com cada
    gateway da sua lista, inclusive com aquele ao qual já está conectado. Ele envia `hello` (sem os IDs dos resultados nem o relatório
    de atualização), assina o nonce do gateway e aguarda que o gateway encerre a conexão. A mensagem assinada difere da usada na
    negociação da sessão, de modo que nenhuma das assinaturas pode ser usada no lugar da outra. O gateway mede e registra o tempo de ida e volta.
-   O agente não faz nem informa medições.
+   O agente não faz nem informa medições. Enquanto um gateway não tiver aceitado nenhuma sondagem, uma que falhe é repetida mais cedo, na primeira vez após cerca de 15 minutos.
 9. **Alterações na lista de gateways** — A configuração inclui a versão da lista. Quando ela muda, o agente busca novamente os dados de bootstrap
    e, se necessário, passa para um novo gateway em um momento escolhido ao acaso dentro de um intervalo de algumas dezenas de minutos.
 

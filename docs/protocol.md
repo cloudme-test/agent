@@ -54,11 +54,11 @@ This is a summary of the protocol between the nodes and the gateways:
    processing may have added to its results. Version 2 of the self-measurement (`"v": 2`) also carries the tail of the
    scheduling delay: its 99th percentile and the share of samples later than 1 ms. The center accepts versions 1 and 2.
 7. **Upgrades**: signed upgrade information; the agent verifies the signature before replacing itself.
-8. **Latency probes**: about every 6 hours the agent opens a short connection `wss://<gateway>/v1/rtt-probe` to every
+8. **Latency probes**: once soon after it starts and then about every 6 hours, the agent opens a short connection `wss://<gateway>/v1/rtt-probe` to every
    gateway of its list (the one it is connected to included): it sends `hello` (without the result ids and the upgrade
    report), signs the gateway's nonce and waits for the gateway to close. The signed message differs from the session
    handshake's, so neither signature can stand in for the other. The gateway measures and records the round trip; the
-   agent measures and reports nothing.
+   agent measures and reports nothing. Until a gateway has accepted a probe, a failed one is repeated sooner, at first after about 15 minutes.
 9. **Gateway list changes**: the configuration carries the list's version; when it changes the agent fetches the bootstrap
    again and, if needed, moves to a new gateway at a random moment within tens of minutes.
 

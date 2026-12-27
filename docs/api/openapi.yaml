@@ -338,6 +338,18 @@ components:
     Account:
       additionalProperties: false
       properties:
+        address_dead:
+          description: "No mail arrives at the email address any more: it was the hidden address of an Apple account that has been deleted. No code is sent there. Absent: nothing of the kind is known"
+          type: boolean
+        address_ended:
+          description: "No mail arrives at the email address since the member ended the access at Apple: it is a hidden address of the linked Apple account. Nothing is sent there, no alerts either. Signing in with Apple once more brings it back; otherwise the address has to be changed"
+          type: boolean
+        address_offered:
+          description: "The email address is a hidden one that the linked Apple account had before, and may not work any more: this is the address Apple names for that Apple account now. Without a password and two-step verification the change to it (POST /account/email/change) needs no code; the link in the mail to it confirms it as always"
+          type: string
+        apple_gone:
+          $ref: "#/components/schemas/AppleGone"
+          description: "The Apple account it signed in with was deleted, and nothing else signs in to it: it goes. Absent: it does not"
         assistants:
           description: "The account can connect AI assistants now (the same as available of GET /account/assistants); absent: it cannot"
           type: boolean
@@ -797,6 +809,20 @@ components:
       required:
         - body
       type: object
+    AppleGone:
+      additionalProperties: false
+      properties:
+        address_until:
+          description: "The account's address went with the Apple account (a hidden address, or one at iCloud), so that no code arrives there. Until this time this session may change it without a code, once (POST /account/email/change); the new address counts when it is confirmed in this session. Absent: a change wants its code"
+          format: date-time
+          type: string
+        delete_at:
+          description: From this time on the account is deleted. Only a password, a passkey or another linked account stops it
+          format: date-time
+          type: string
+      required:
+        - delete_at
+      type: object
     Assistant:
       additionalProperties: false
       properties:
@@ -1253,7 +1279,7 @@ components:
           format: int64
           type: integer
         last_error:
-          description: "Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived"
+          description: "Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, no_mail (nothing arrives at the address at present, so nothing was sent), or stopped (somebody who got its mails ended them with the link in one); absent when it arrived"
           type: string
         last_sent_at:
           description: The last notification that arrived; absent when there was none
@@ -1262,6 +1288,9 @@ components:
         name:
           description: Your name for the channel
           type: string
+        no_mail:
+          description: "true: nothing arrives at the address of this email channel at present. Give the channel another address. Absent: nothing of the kind is known"
+          type: boolean
         type:
           description: email, webhook, telegram, wecom, dingtalk or feishu
           type: string
@@ -2513,6 +2542,32 @@ components:
         - new_email
         - state
       type: object
+    EmailChangeByLinkRequest:
+      additionalProperties: false
+      properties:
+        locale:
+          description: Language of the result page; default the account's language
+          enum:
+            - en
+            - zh-CN
+            - zh-TW
+            - ja
+            - ko
+            - es
+            - ru
+            - pt-BR
+          type: string
+        new_email:
+          description: The new address; a link to confirm it is sent there
+          maxLength: 254
+          type: string
+        return_to:
+          description: Path on this site to come back to; default /account/settings
+          maxLength: 512
+          type: string
+      required:
+        - new_email
+      type: object
     EmailVerification:
       additionalProperties: false
       properties:
@@ -3141,9 +3196,15 @@ components:
     Identity:
       additionalProperties: false
       properties:
+        confirms_email:
+          description: "No code reaches the account's address any more (address_dead), and nothing else confirms: this account may confirm a change of the address (start-google-email-change, start-github-email-change)"
+          type: boolean
         email:
           description: The address the provider reported at the last sign-in
           type: string
+        holds_address:
+          description: "The account's email address is this Apple account's hidden one. The link stays until the address has been changed: unlinking is refused (conflict, reason apple_address)"
+          type: boolean
         id:
           description: "This one link: another one when an account of the same provider is linked anew"
           type: string
@@ -3151,6 +3212,9 @@ components:
           description: When it was linked
           format: date-time
           type: string
+        mail_off:
+          description: "Mail to this hidden address does not arrive: the member has switched off at Apple that it is handed on"
+          type: boolean
         provider:
           description: Who signs you in
           enum:
@@ -3158,6 +3222,9 @@ components:
             - github
             - apple
           type: string
+        tied:
+          description: "The address works only as long as the account there exists: one of Apple's hidden addresses, or one at iCloud (icloud.com, me.com, mac.com)"
+          type: boolean
       required:
         - id
         - provider
@@ -4522,6 +4589,9 @@ components:
           description: The sign-in waits until then; after that it starts again at the provider
           format: date-time
           type: string
+        id:
+          description: "Names this sign-in, and opens nothing. Send it with begin and finish: another tab of the browser may have begun one since, and then nobody is taken for the other"
+          type: string
         needs_code:
           description: "false: the provider answers for the address (one of Apple's hidden addresses). No code is sent; finish with a Turnstile token"
           type: boolean
@@ -4539,6 +4609,7 @@ components:
           description: Path on this site to go to afterwards
           type: string
       required:
+        - id
         - provider
         - email
         - return_to
@@ -5168,6 +5239,9 @@ components:
     ResetPasswordResult:
       additionalProperties: false
       properties:
+        apple_stays:
+          description: "The Apple account stays linked and still signs in: the account's email address is its hidden one, and the reset came through it. If somebody else uses that Apple account: change the address, then unlink it"
+          type: boolean
         removed_identities:
           description: "Whose linked accounts were unlinked, in the order in which they had been linked; empty: none"
           items:
@@ -8646,6 +8720,68 @@ paths:
       summary: Finish signing in with a recovery code
       tags:
         - auth
+  /auth/oauth/apple/callback:
+    post:
+      description: "Not for API clients: Apple's page sends the browser here with a form. Always answers 303 to GET /auth/oauth/apple/return, where the sign-in ends (or, over the limit, to the page /account/oauth-result). It reads no cookie and sets none, and keeps the first form for a sign-in that this site began, for 10 minutes. At most 16 KiB."
+      operationId: apple-callback
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "303":
+          description: See Other
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+            Referrer-Policy:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - {}
+      summary: Where Apple's page posts its answer
+      tags:
+        - auth
+  /auth/oauth/apple/notices:
+    post:
+      description: "Not for API clients: Apple tells here that a member has ended the access or deleted the Apple account, or has switched the mail to a hidden address off or on. Only what Apple has signed for this site in the last 24 hours is taken, each notification once. At most 16 KiB."
+      operationId: apple-notices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - {}
+      summary: Notifications from Apple's servers
+      tags:
+        - auth
   /auth/oauth/apple/reauth:
     post:
       description: "As start-google-reauth, for the Apple account linked to this account: the same answers, 409 conflict with details.reason not_linked, mfa_enabled or has_password among them."
@@ -8823,6 +8959,41 @@ paths:
       summary: GitHub sends the browser back here
       tags:
         - auth
+  /auth/oauth/github/change-email:
+    post:
+      description: As start-google-email-change, for the GitHub account linked to this account.
+      operationId: start-github-email-change
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailChangeByLinkRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthStartResponse"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+      summary: Start a change of the address that the linked GitHub account confirms
+      tags:
+        - account
   /auth/oauth/github/reauth:
     post:
       description: "As start-google-reauth, for the GitHub account linked to this account: the same answers, 409 conflict with details.reason not_linked, mfa_enabled or has_password among them."
@@ -8946,6 +9117,41 @@ paths:
       summary: Google sends the browser back here
       tags:
         - auth
+  /auth/oauth/google/change-email:
+    post:
+      description: "Only for a member whose address went with a deleted Apple account (address_dead of get-account) and who has neither a password nor a passkey: no code can reach him. confirms_email of list-identities says which linked account may. Returns Google's authorization URL; navigate the browser there. The callback changes the address as change-email does and redirects to the result page with result=email_change: a link to confirm it is on its way to the new address. Answers 409 conflict with details.reason not_needed (change the address the usual way), linked_later (the account was linked after the Apple account was deleted), not_linked, mfa_enabled or has_password; the callback ends with the same reasons, with identity_mismatch (another Google account than the linked one), or with an answer of change-email."
+      operationId: start-google-email-change
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailChangeByLinkRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthStartResponse"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - session: []
+      summary: Start a change of the address that the linked Google account confirms
+      tags:
+        - account
   /auth/oauth/google/reauth:
     post:
       description: "Returns Google's authorization URL; navigate the browser there. The round trip must end in this session and with the linked Google account; the callback then redirects to the result page with result=reauthed. Answers 409 conflict with details.reason not_linked (no Google account is linked), mfa_enabled (use a passkey) or has_password (the account has a password, and an account with a password re-verifies with it: POST /auth/reauth/password). The callback ends the same way, on the result page with error=conflict and reason=has_password, when a password was set while the browser was at Google."
@@ -9046,6 +9252,15 @@ paths:
     post:
       description: "The same answer whether the address has an account or not. The limits are those of signing up: 403 forbidden with details.reason signup_paused or 429 rate_limited, both with details.available_at. 404 when no sign-in waits in this browser, 409 conflict with details.reason no_code when needs_code is false."
       operationId: begin-oauth-newcomer
+      parameters:
+        - description: "The id of the sign-in that the page shows (read-oauth-newcomer). 404 when another one waits in this browser by now. Left out: whichever waits"
+          explode: false
+          in: query
+          name: id
+          schema:
+            description: "The id of the sign-in that the page shows (read-oauth-newcomer). 404 when another one waits in this browser by now. Left out: whichever waits"
+            maxLength: 64
+            type: string
       requestBody:
         content:
           application/json:
@@ -9082,6 +9297,15 @@ paths:
     post:
       description: "Makes the account and signs in, or takes over one of this address that nobody had confirmed: its password, sessions, passkeys and links end. A wrong or old code: reauth_code_invalid with details.reason (wrong with attempts_left, or expired). An account of this address that is confirmed is never linked from here: 409 conflict with details.reason has_account; sign in to it as usual, then link the account in the settings."
       operationId: finish-oauth-newcomer
+      parameters:
+        - description: "The id of the sign-in that the page shows (read-oauth-newcomer). 404 when another one waits in this browser by now. Left out: whichever waits"
+          explode: false
+          in: query
+          name: id
+          schema:
+            description: "The id of the sign-in that the page shows (read-oauth-newcomer). 404 when another one waits in this browser by now. Left out: whichever waits"
+            maxLength: 64
+            type: string
       requestBody:
         content:
           application/json:

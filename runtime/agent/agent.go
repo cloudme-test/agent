@@ -54,6 +54,11 @@ const healthySession = time.Minute
 // healthWindows is how many health windows (Settings.UpgradeHealth) an upgrade gets at most (healthWatch).
 const healthWindows = 5
 
+// healthSteps is in how many steps the agent waits for the end of a health window. A
+// step counts for two at most, however long it took: a process that stood still, on a
+// host that froze it or had no time for it, has not tried anything meanwhile.
+const healthSteps = 20
+
 // rollbackTries is how often a rollback that cannot be saved is tried (every
 // Config.SaveRetry) before the agent restarts without it (healthWatch).
 const rollbackTries = 3
@@ -148,6 +153,9 @@ type Config struct {
 	// full. What could not be saved is tried again every SaveRetry (0: a minute).
 	SaveUpgrade func(dir string, st upgrade.State) error
 	SaveRetry   time.Duration
+	// HealthStep waits d, one step of a health window (healthSteps), and returns how long
+	// that took; only tests replace it.
+	HealthStep func(ctx context.Context, d time.Duration) time.Duration
 	// Reach is egress.Reach; only tests replace it. BlockedRetry is how long the agent
 	// waits at most while the line is blocked, and between two looks for a block that
 	// found none (0: a minute).
@@ -230,29 +238,38 @@ type Config struct {
 	// random delay before it moves to a much faster gateway; default 60
 	// minutes. RefreshEvery is the safety-net period of the bootstrap refresh
 	// while connected, each period drawn uniformly from [0.9, 1.1] ×
-	// RefreshEvery; default 6 hours. Rand returns a uniform number in [0, 1)
+	// RefreshEvery; default 6 hours. LookAgain is how long after a new list the
+	// agent measures once more when the first measurement gave no reason to move,
+	// drawn uniformly from [1, 2] × LookAgain (registry.go); default 10 minutes.
+	// Rand returns a uniform number in [0, 1)
 	// for these delays and must be safe for concurrent use (it is called from
 	// several goroutines); nil means math/rand/v2's Float64.
 	MigrateMaxDelay time.Duration
 	SwitchMaxDelay  time.Duration
 	RefreshEvery    time.Duration
+	LookAgain       time.Duration
 	Rand            func() float64
 
 	// Probing the gateways while connected (probe.go).
 	//
 	// ProbeEvery is the shortest time between two probes of one gateway: each
 	// gateway of the current list, the one of the session included, is probed
-	// once per period drawn uniformly from [1, 1.2] × ProbeEvery with Rand, on a
-	// schedule that reconnects keep; zero means the default, 6 hours.
+	// soon after the first welcome of the process and then once per period drawn
+	// uniformly from [1, 1.2] × ProbeEvery with Rand, on a schedule that reconnects
+	// keep; zero means the default, 6 hours. Until a gateway has accepted a probe, a
+	// failed one is repeated after [1, 1.2] × ProbeRetry, twice as long each time, up
+	// to the period; zero means the default, 15 minutes: a gateway allows a node 6
+	// probes an hour.
 	// ProbeSpacing bounds the random pause (uniform [0, ProbeSpacing]) before
 	// every probe of a round but the first; zero means the default, 2 seconds,
 	// and a negative value means no pause (tests). ProbeSettle bounds the random
-	// wait after a welcome before gateways that became due while the agent was
-	// away are probed; zero means the default, 5 minutes, and a negative value
-	// means no wait (tests). Probes run only while fewer than ProbeIdleBelow
+	// wait after a welcome before gateways that are due are probed, at least a fifth
+	// of it; zero means the default, 5 minutes, and a negative value means no wait
+	// (tests). Probes run only while fewer than ProbeIdleBelow
 	// tasks run (zero means the default, 2); otherwise the due gateways are put
 	// off by ProbeBusyRetry (zero means the default, 10 minutes).
 	ProbeEvery     time.Duration
+	ProbeRetry     time.Duration
 	ProbeSpacing   time.Duration
 	ProbeSettle    time.Duration
 	ProbeIdleBelow int
@@ -307,6 +324,7 @@ type agent struct {
 	centerSeen   atomic.Bool // it has answered this process
 	welcomed     atomic.Bool // an upgrade reached welcome, but Confirm could not save that
 	turnedAway   atomic.Bool // a gateway turned this node away for now since the health window began (healthWatch)
+	tried        atomic.Bool // a connection attempt has ended since then
 
 	// Upgrade frames wait here for applyUpgrade (queueUpgrade): one slot and
 	// one busy flag per kind, offers [0] and rollbacks [1], guarded by upgQMu.
@@ -351,7 +369,7 @@ type agent struct {
 	// The probe schedule (probe.go): when each gateway is due next. probeMu
 	// guards probeNext and is never held across network I/O.
 	probeMu   sync.Mutex
-	probeNext map[string]time.Time
+	probeNext map[string]probeTurn
 
 	rank rankCache // the connect loop's last ranking (reconnect.go); its goroutine only
 
@@ -381,6 +399,13 @@ func withDefaults(c Config) (Config, error) {
 	def(&c.StatusEvery, 5*time.Second)
 	def(&c.SaveRetry, time.Minute)
 	def(&c.BlockedRetry, blockedRetry)
+	if c.HealthStep == nil {
+		c.HealthStep = func(ctx context.Context, d time.Duration) time.Duration {
+			start := time.Now()
+			sleepOn(ctx, d)
+			return time.Since(start)
+		}
+	}
 	def(&c.ExitsEvery, exitsEvery)
 	def(&c.LineGrace, lineGrace)
 	if c.Reach == nil {
@@ -394,7 +419,9 @@ func withDefaults(c Config) (Config, error) {
 	def(&c.MigrateMaxDelay, 10*time.Minute)
 	def(&c.SwitchMaxDelay, time.Hour)
 	def(&c.RefreshEvery, 6*time.Hour)
+	def(&c.LookAgain, 10*time.Minute)
 	def(&c.ProbeEvery, 6*time.Hour)
+	def(&c.ProbeRetry, 15*time.Minute)
 	if c.ProbeSpacing == 0 {
 		c.ProbeSpacing = 2 * time.Second
 	}
@@ -490,10 +517,7 @@ func newAgent(c Config) *agent {
 		HTTP: newAPIHTTP(c.Settings.CenterURL, transport), Log: c.Log}
 	a.lim = limits.New(limits.Options{Profile: c.Profile, Settings: c.Settings,
 		StorePath: filepath.Join(c.Profile.StateDir, "traffic.json"), Now: c.Now})
-	a.buf = resultbuf.New(c.Profile.ResultBufferBytes, func() time.Time {
-		// The time asleep counts: the center does not wait for a result meanwhile.
-		return c.Now().Add(awake.Asleep(c.Awake))
-	})
+	a.buf = resultbuf.New(c.Profile.ResultBufferBytes, a.clock) // the center does not wait for a result while the computer sleeps
 	a.sys = sysinfo.Reader{Root: c.SysRoot}
 	a.caps.Store(&c.Caps)
 	a.live = &liveRunner{r: c.Runner, traffic: c.Traffic}
@@ -540,6 +564,10 @@ func (a *agent) spawn(f func()) bool {
 	}()
 	return true
 }
+
+// clock is Config.Now with the time the computer or the phone was asleep, which Go's
+// monotonic clock leaves out. It is for lengths of time only.
+func (a *agent) clock() time.Time { return a.c.Now().Add(awake.Asleep(a.c.Awake)) }
 
 // Run runs the agent until ctx is cancelled (nil) or a restart is needed (ErrRestart).
 func Run(ctx context.Context, c Config) error {
@@ -962,7 +990,8 @@ func (a *agent) connectLoop(ctx context.Context) {
 		// The fallback entry is no gateway of the list (its ID "fallback" is the
 		// agent's own name for it), so it neither reads nor writes the set.
 		refused := map[string]bool{}
-		ended := false // a welcomed session ended in this round
+		ended := false  // a welcomed session ended in this round
+		turned := false // a gateway turned the node away for now in this round
 		// The round's park budget. Gateways that hold the handshake while their
 		// center is down may do so for this long in all; then the rest of the round
 		// declares nothing and is refused at once.
@@ -1009,8 +1038,10 @@ func (a *agent) connectLoop(ctx context.Context) {
 				refused[cand.ID] = true
 			}
 			if errors.Is(err, session.ErrTryLater) || re != nil && re.Code == proto.CodeInternal {
+				turned = true
 				a.turnedAway.Store(true)
 			}
+			a.tried.Store(true)
 			if a.restarting.Load() {
 				break
 			}
@@ -1025,6 +1056,11 @@ func (a *agent) connectLoop(ctx context.Context) {
 		}
 		if !a.confirmed.Load() && a.upg.PendingForSelf() {
 			d = min(d, a.c.Settings.UpgradeHealth/4) // a version that waits for its welcome has no time for long backoffs
+			if turned {
+				// Nor for the long wait another gateway asked for: the one that is busy
+				// now has to be tried again within the window.
+				wait = min(wait, a.c.Settings.UpgradeHealth/2)
+			}
 		}
 		waiting := round
 		if wait > d {
@@ -1415,9 +1451,23 @@ func (a *agent) connected() bool {
 // version, and the old one would be turned away as well, only to refuse the new one for a day afterwards. When many
 // nodes are upgraded at once the center may be that busy. A version that is itself the reason for the answer costs its
 // node those windows, no more.
+//
+// Only what the version has tried counts against it. A window in which no attempt ended, since the agent waited for
+// the disk, says as little as the one before it did: when that was followed by another one, so is this, but no second
+// one after it. The time the whole process stood still is no part of a window (healthSteps).
 func (a *agent) healthWatch(ctx context.Context) {
-	t := time.NewTimer(a.c.Settings.UpgradeHealth)
-	defer t.Stop()
+	step := max(a.c.Settings.UpgradeHealth/healthSteps, 1)
+	// window waits until the process has run for a window; false: there is nothing to watch any more.
+	window := func() bool {
+		for ran := time.Duration(0); ran < a.c.Settings.UpgradeHealth; {
+			took := a.c.HealthStep(ctx, step)
+			if ctx.Err() != nil || a.confirmed.Load() {
+				return false
+			}
+			ran += min(took, 2*step)
+		}
+		return true
+	}
 	since := awake.MarkNow(a.c.Awake)
 	began := time.Now()
 	var excused time.Duration // for the line, and not saved yet
@@ -1448,13 +1498,9 @@ func (a *agent) healthWatch(ctx context.Context) {
 		a.log.Warn("the new version was without a line for too long; that may be its own fault", "time", total+excused)
 		return false
 	}
+	before := false // a gateway turned the node away in the window before this one
 	for left := healthWindows; ; left-- {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		if a.confirmed.Load() {
+		if !window() {
 			return
 		}
 		if since.CutOff() || lineExcuses() {
@@ -1462,15 +1508,19 @@ func (a *agent) healthWatch(ctx context.Context) {
 			// window without a sleep, and with a line to use, counts.
 			since, began = awake.MarkNow(a.c.Awake), time.Now()
 			left++
-			t.Reset(a.c.Settings.UpgradeHealth)
 			continue
 		}
-		if left <= 1 || !a.turnedAway.Swap(false) {
+		tried, turned := a.tried.Swap(false), a.turnedAway.Swap(false)
+		if left <= 1 || !turned && (tried || !before) {
 			break
 		}
+		before = turned
 		began = time.Now()
-		a.log.Warn("the gateways turn this node away for now; the new version gets more time", "windows_left", left-1)
-		t.Reset(a.c.Settings.UpgradeHealth)
+		if turned {
+			a.log.Warn("the gateways turn this node away for now; the new version gets more time", "windows_left", left-1)
+		} else {
+			a.log.Warn("no attempt to connect has ended meanwhile; the new version gets more time", "windows_left", left-1)
+		}
 	}
 	for try := 1; ; try++ {
 		if a.welcomed.Load() {

@@ -11,7 +11,11 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
 - **E-mails** — A cada e-mail que alguém nos pede (para se cadastrar, confirmar um endereço ou definir uma senha nova) e a cada aviso sobre uma conta, guardamos por 31 dias o horário, o tipo de e-mail e se ele voltou, com hashes com sal do endereço de e-mail e da faixa de rede de onde veio o pedido. Serve apenas para limitar quantos e-mails podem ser provocados para um mesmo endereço, a partir de uma mesma rede e no total. O endereço em si fica nesses registros só até o e-mail ser enviado, por no máximo um dia.
 - **Entrar com o GitHub** — Onde essa opção é oferecida, pedimos ao GitHub apenas permissão para ler seus endereços de e-mail. Guardamos o ID da sua conta do
   GitHub, o endereço principal verificado e o momento em que ela foi vinculada. Na primeira vez, um código enviado a esse endereço confirma que ele é seu; até
-  você digitá-lo, o que lemos aguarda por no máximo 30 minutos.
+  você digitá-lo, o que lemos aguarda por no máximo 30 minutos; cada código que enviamos reinicia esse prazo.
+- **Iniciar sessão com a Apple** — Onde essa opção é oferecida, pedimos à Apple apenas seu nome e seu endereço de e-mail. Quando você cria uma conta com a Apple, o nome que você compartilha passa a ser o nome de exibição da conta, que você pode alterar. Guardamos o ID que a Apple nos dá, o
+  endereço (o seu ou um oculto, do qual a Apple encaminha os e-mails), se ele é oculto e ainda encaminha e-mails, o momento em que a conta foi vinculada e o do seu último acesso com a Apple, além de um token criptografado que
+  só serve para retirar nossa permissão na Apple quando você desvincula a Apple ou exclui sua conta. Se você excluir sua conta Apple e não tiver outra forma de
+  entrar, sua conta neste site será excluída após 30 dias, sem exceção.
 - **IPs dos nós** — São armazenados na tabela de nós, no histórico de alterações de localização do nó e nos nossos
   registros de verificação, que guardam o endereço que o nó apresenta ao acessar nossos servidores de verificação (o prazo de retenção
   está na tabela da seção "Nós hospedados — o que o agente informa", abaixo). Só o proprietário do nó e os administradores podem ver os endereços do nó.
@@ -38,7 +42,7 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
   outra região reconheçam você assim que você entra na conta e mostrem o que você acabou de alterar (válido por 60 segundos e removido quando você sai da
   conta).
   O `__Host-cmt_oauth` é usado para entrar com uma conta externa, como a do Google (válido por 10 minutos).
-  O `__Host-cmt_newcomer` é usado, onde o GitHub é oferecido, enquanto o primeiro acesso com ele espera que você confirme seu endereço (um valor aleatório, válido por 30 minutos).
+  O `__Host-cmt_newcomer` é usado, onde o GitHub ou a Apple são oferecidos, enquanto o primeiro acesso por eles espera que você confirme seu endereço ou a criação da conta (um valor aleatório, válido por 30 minutos, que recomeçam a cada código).
   O `__Host-cmt_pk` é usado para entrar com uma chave de acesso quando essa opção é oferecida (um valor aleatório, válido por 10 minutos).
   O `cmt_lang` é o cookie que guarda o idioma que você escolheu no menu de idiomas do site ou da documentação ou, enquanto sua sessão estiver ativa,
   o idioma salvo na sua conta (válido por um ano, pode ser lido por scripts da página e não é usado para outros fins).
@@ -109,13 +113,17 @@ O agente informa apenas os dados necessários para realizar medições e agendar
   envio, há quanto tempo o agente está em execução, o tráfego consumido hoje e neste mês e qual limite o impede de aceitar tarefas no momento.
   A carga e a memória correspondem à máquina inteira. Em um contêiner Docker, geralmente correspondem à máquina hospedeira.
   Ao iniciar e depois cerca de uma vez por hora, o agente (a partir da versão 1.2) mede o próprio desempenho. A medição dura algumas centenas
-  de milissegundos e ocorre de preferência quando o agente está ocioso, com a etapa de processamento na CPU em baixa prioridade. Os resultados seguem com o próximo sinal de atividade.
+  de milissegundos e ocorre de preferência quando o agente está ocioso, com a etapa de processamento na CPU em baixa prioridade (em um Mac, em prioridade normal). Os resultados seguem com o próximo sinal de atividade.
   O agente informa o número de CPUs e quanto tempo de CPU o cliente gasta em um handshake TLS 1.3 (troca de chaves X25519MLKEM768, verificação de uma assinatura ECDSA P-256
   e verificação de uma cadeia de dois certificados RSA-2048), além do tempo de CPU gasto na análise de um cabeçalho de resposta HTTP. Também informa quanto tempo
-  uma tarefa em espera leva para perceber a chegada dos dados (a mediana e o percentil 90 do atraso de escalonamento), em quanto uma pausa de 1 ms ultrapassa o tempo solicitado e a carga durante o teste.
+  uma tarefa em espera leva para perceber a chegada dos dados (a mediana e os percentis 90 e 99 do atraso de escalonamento, e a proporção de atrasos acima de 1 ms), em quanto uma pausa de 1 ms ultrapassa o tempo solicitado e a carga durante o teste.
 - **Cada resultado de teste** — A medição em si e a carga média de 1 minuto ao fim da tarefa.
-- **O que os gateways observam diretamente** — O endereço IP público do nó quando ele se conecta e o tempo de ida e volta até o nó (aproximadamente
-  a cada 6 horas, o nó inicia com cada gateway uma breve sondagem de latência assinada que não transporta dados de medição).
+<!-- macos: on -->
+- **Em um Mac** com [`--real-line`](./nodes/macos#real-line) ativado — Se o nó ficou offline porque não podia usar a conexão do próprio Mac, ele informa o motivo em uma palavra
+  (por exemplo, `blocked`) na conexão seguinte e, com isso, que a opção está ativada. Não informa a conexão nem a VPN, e não armazenamos esse dado.
+<!-- macos: end -->
+- **O que os gateways observam diretamente** — O endereço IP público do nó quando ele se conecta e em cada sondagem de latência, e o tempo de ida e volta até o nó (uma vez
+  logo após iniciar e depois aproximadamente a cada 6 horas, o nó inicia com cada gateway uma breve sondagem de latência assinada que não transporta dados de medição).
 
 O agente não informa o nome de host da máquina nem os endereços MAC de suas interfaces de rede. Ele usa os endereços da rede local
 apenas no próprio nó para recusar testes cujo alvo seja a rede local do nó. Antes de armazenar ou encaminhar um resultado,
@@ -128,6 +136,10 @@ Assim como qualquer servidor com o qual o nó se comunica, o alvo de um teste v�
 o alvo é o operador do resolvedor, que também vê o nome consultado, como ocorre com qualquer cliente DNS. O nó nunca envia credenciais ao
 resolvedor, pois testes com endereços de resolvedores que contêm um ID de conta ou um token (no caminho ou na string de consulta de uma URL DoH,
 ou em um nome de host DoH ou DoT) são executados apenas em nós oficiais.
+
+Em um Mac, quando o macOS informa que o nome do destino de um teste não existe, o nó consulta mais uma vez, sem criptografia, o servidor DNS da rede, e esse servidor vê o nome ([detalhes](./nodes/macos#tests)). Ele nunca faz isso com os nomes que você mesmo consulta. Com [`--real-line`](./nodes/macos#real-line) ativado, o nó consulta assim, sem criptografia, todos os nomes, mesmo com um DNS criptografado configurado no macOS: esse servidor vê os nomes dos destinos dos testes e dos nossos próprios servidores. <!-- macos: on -->
+
+Com `--real-line` ativado, um Mac também abre duas vezes uma página do endereço dos nossos gateways (`agent.cloud.me/cdn-cgi/trace`), uma pela própria conexão e outra pelo caminho habitual, para descobrir se a opção faz diferença: depois de se conectar, depois que a conexão muda e, em seguida, a cada hora, nunca mais de uma vez por hora. Quando nenhum gateway responde, ele tenta uma conexão criptografada com o nosso site (`www.cloud.me`), sem enviar nenhuma solicitação, pela própria conexão e, se falhar, pelo caminho habitual, cerca de uma vez por minuto. Com uma VPN ligada, nossos servidores veem também o endereço da VPN, como em qualquer visita. A solicitação da página informa o agente e sua versão, mas não contém ID do nó, token nem cookies. O próprio Mac compara os dois endereços, não os armazena e não os informa. <!-- macos: on -->
 
 **O que é público** — Qualquer pessoa com o link de um resultado de teste pode ver, para cada nó que executou o teste, o ID, o país ou a região,
 a cidade, o ISP, o ASN, o tipo de rede (data center, banda larga residencial ou rede móvel), os testes que o nó pode executar e a carga média de 1 minuto ao fim da tarefa

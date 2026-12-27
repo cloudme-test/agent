@@ -108,6 +108,26 @@ func TestASleepIsNoReasonToRollBack(t *testing.T) {
 	}
 }
 
+// A Mac that goes to sleep right after the upgrade: the window begins anew when it wakes
+// up, and what it says then counts as always.
+func TestASleepRightAfterTheUpgrade(t *testing.T) {
+	h, pc := newHarness(t, fakegw.Options{}), awaketest.NewComputer()
+	w := watchedV2(t, h)
+	h.cfg.Awake = pc
+	h.cfg.Settings.CenterURL, h.cfg.Settings.FallbackURL = "https://127.0.0.1:1", "wss://127.0.0.1:1/v1/ws"
+	h.start()
+	for range 3 {
+		w.pass(1, 1)
+		pc.Sleep(8 * time.Hour)
+		w.pass(window-1, 1)
+	}
+	w.pass(window, 1) // awake, and it cannot connect
+	w.rolledBack()
+	if h.logged("gets more time") {
+		t.Error("one of the five windows is used up")
+	}
+}
+
 // A download cut off by a sleep is given up, not held against the version: the
 // same offer is taken in the next session.
 func TestADownloadCutOffByASleepIsTakenUpAgain(t *testing.T) {
@@ -165,6 +185,29 @@ func TestAResultExpiresInASleep(t *testing.T) {
 	if len(s.Hello.BufferedTasks) != 0 {
 		t.Fatalf("after a night: hello.buffered_tasks = %v", s.Hello.BufferedTasks)
 	}
+	if err := h.stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The time a computer sleeps counts for the period of the probes: one that is awake
+// for a few hours a day would else be probed days late.
+func TestTheTimeAsleepCountsForTheProbes(t *testing.T) {
+	h, pc := newProbeHarness(t, "hk"), awaketest.NewComputer()
+	h.cfg.Awake, h.cfg.ProbeEvery = pc, 6*time.Hour
+	hk := h.c.Gateway("hk")
+	h.start()
+	h.session()
+	eventually(t, "the first probe", func() bool { return len(hk.Probes()) == 1 })
+	for i, d := range []time.Duration{3 * time.Hour, 3 * time.Hour, time.Hour} { // 6.6 h with Rand 0.5
+		if n := len(hk.Probes()); n != 1 {
+			t.Fatalf("%d probes after %d sleeps", n, i)
+		}
+		pc.Sleep(d)
+		h.session()
+		time.Sleep(300 * time.Millisecond)
+	}
+	eventually(t, "the second probe", func() bool { return len(hk.Probes()) == 2 })
 	if err := h.stop(); err != nil {
 		t.Fatal(err)
 	}

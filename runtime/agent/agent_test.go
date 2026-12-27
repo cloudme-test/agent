@@ -1774,12 +1774,27 @@ func TestSetupIsCancelledByStop(t *testing.T) {
 type rttProber struct {
 	mu  sync.Mutex
 	rtt map[string]time.Duration
+	on  func() // called for each probe
+}
+
+// onMeasure has f called for each probe from now on.
+func (p *rttProber) onMeasure(f func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.on = f
 }
 
 func (p *rttProber) set(key string, d time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.rtt[key] = d
+}
+
+// drop makes key unreachable.
+func (p *rttProber) drop(key string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.rtt, key)
 }
 
 func (p *rttProber) probe(ctx context.Context, c gwselect.Candidate) (time.Duration, error) {
@@ -1789,6 +1804,9 @@ func (p *rttProber) probe(ctx context.Context, c gwselect.Candidate) (time.Durat
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.on != nil {
+		p.on()
+	}
 	if d, ok := p.rtt[key]; ok {
 		return d, nil
 	}

@@ -2,6 +2,7 @@
 package awaketest
 
 import (
+	"math"
 	"sync"
 	"time"
 
@@ -71,12 +72,15 @@ func (p *Phone) Holds() int   { p.mu.Lock(); defer p.mu.Unlock(); return p.holds
 func (p *Phone) Touches() int { p.mu.Lock(); defer p.mu.Unlock(); return p.touches }
 
 // Ring fires every alarm that is set and says how many those were.
-func (p *Phone) Ring() int {
+func (p *Phone) Ring() int { return p.RingBetween(0, math.MaxInt64) }
+
+// RingBetween is Ring for the alarms that were set for least to most.
+func (p *Phone) RingBetween(least, most time.Duration) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	n := 0
 	for a, set := range p.alarms {
-		if set {
+		if set && a.d >= least && a.d <= most {
 			p.alarms[a] = false
 			a.c <- struct{}{}
 			n++
@@ -91,6 +95,7 @@ func (p *Phone) Alarms() int { p.mu.Lock(); defer p.mu.Unlock(); return len(p.al
 type alarm struct {
 	p *Phone
 	c chan struct{}
+	d time.Duration // of the last Reset; under p.mu
 }
 
 // NewAlarm implements awake.Keeper.
@@ -104,9 +109,10 @@ func (p *Phone) NewAlarm() (awake.Alarm, error) {
 
 func (a *alarm) C() <-chan struct{} { return a.c }
 
-func (a *alarm) Reset(time.Duration) {
+func (a *alarm) Reset(d time.Duration) {
 	a.p.mu.Lock()
 	defer a.p.mu.Unlock()
+	a.d = d
 	select {
 	case <-a.c:
 	default:

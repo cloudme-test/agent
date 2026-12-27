@@ -55,11 +55,11 @@ Este es un resumen del protocolo entre los nodos y los gateways.
    procesamiento del propio nodo a sus resultados. La versión 2 de esta medición (`"v": 2`) también incluye datos sobre la cola de la distribución del
    retardo de planificación, con su percentil 99 y la proporción de muestras que superan 1 ms. El centro acepta las versiones 1 y 2.
 7. **Actualizaciones**. La información de actualización va firmada. El agente verifica la firma antes de sustituirse por la nueva versión.
-8. **Sondeos de latencia**. Aproximadamente cada 6 horas, el agente abre una conexión breve mediante `wss://<gateway>/v1/rtt-probe` con cada
+8. **Sondeos de latencia**. Una vez poco después de iniciarse y luego aproximadamente cada 6 horas, el agente abre una conexión breve mediante `wss://<gateway>/v1/rtt-probe` con cada
    gateway de su lista (incluido aquel al que está conectado). Envía `hello` (sin los identificadores de los resultados ni el informe de
    actualización), firma el valor de un solo uso del gateway y espera a que este cierre la conexión. El mensaje firmado es distinto del de la negociación
    de la sesión, de modo que cada firma solo sirve para su propio intercambio. El gateway mide y registra el tiempo de ida y vuelta. El
-   agente no realiza ni comunica ninguna medición.
+   agente no realiza ni comunica ninguna medición. Mientras un gateway no haya aceptado ningún sondeo, uno fallido se repite antes, la primera vez al cabo de unos 15 minutos.
 9. **Cambios en la lista de gateways**. La configuración incluye la versión de la lista. Cuando esa versión cambia, el agente vuelve a obtener los datos
    de arranque y, si hace falta, pasa a un nuevo gateway en un momento elegido al azar dentro de un plazo de varias decenas de minutos.
 

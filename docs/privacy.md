@@ -19,7 +19,11 @@ website footer and take precedence.
   from one network and in total. The address itself stays in these records only until the email is sent, for a day at most.
 - **Signing in with GitHub**, where it is offered: we ask GitHub only to read your email addresses. We keep your GitHub account's ID, its verified
   primary address and when it was linked. The first time, a code sent to that address confirms that it is yours; until you enter it, what we read
-  waits for at most 30 minutes.
+  waits for at most 30 minutes; each code we send starts this time again.
+- **Signing in with Apple**, where it is offered: we ask Apple only for your name and email address. When you create an account with Apple, the name you share becomes its display name, which you can change. We keep the ID Apple gives us, the address (your own or a
+  hidden one that Apple passes mail on from), whether it is hidden and still passes mail on, when it was linked and when you last signed in with Apple, and one encrypted token whose only use is to withdraw our access at
+  Apple when you unlink Apple or delete your account. If you delete your Apple account and nothing else signs in to your account here, it is deleted after 30
+  days, without exception.
 - **Node IPs**: stored in the node table, in the node's history of location changes and in our verification records,
   which keep the address a node shows when it reaches our verification servers (for how long: the table under
   "Hosted nodes: what the agent reports" below); a node's addresses are visible to its owner and the administrators only.
@@ -44,7 +48,7 @@ website footer and take precedence.
   days, ended when you sign out), `__Host-cmt_fresh`, set with it when you sign in and again each time you save a change or start a test,
   which holds only its expiry time and the signature for this sign-in and lets our servers in another region recognise you right after you sign in
   and show you what you have just changed (valid for 60 seconds,
-  removed when you sign out), `__Host-cmt_oauth` for signing in with an outside account such as Google (valid for 10 minutes), `__Host-cmt_newcomer`, where signing in with GitHub is offered, while your first such sign-in waits for you to confirm your address (a random value, valid for 30 minutes), `__Host-cmt_pk` for signing in with a passkey where it is offered (a random value, valid for 10 minutes), the language
+  removed when you sign out), `__Host-cmt_oauth` for signing in with an outside account such as Google (valid for 10 minutes), `__Host-cmt_newcomer`, where signing in with GitHub or Apple is offered, while your first such sign-in waits for you to confirm your address or the new account (a random value, valid for 30 minutes; each code we send starts this time again), `__Host-cmt_pk` for signing in with a passkey where it is offered (a random value, valid for 10 minutes), the language
   cookie `cmt_lang`, which holds the language you chose with the language menu of the site or of the docs or, while you are signed in,
   the language saved in your account (valid for one year, readable by scripts on the page, not used for anything else),
   and the theme cookie `cmt_theme`, which holds the site theme saved in your account (Dark, Light or Match
@@ -115,13 +119,17 @@ The agent reports only what measuring and scheduling need (the fields are define
   to be sent, how long the agent has been running, traffic used today and this month, and which limit currently keeps it
   from taking tasks. Load and memory are those of the whole machine, in a Docker container usually those of the host.
   At start and about every hour after that, the agent (1.2 and later) measures itself: a few hundred milliseconds,
-  preferably while it is idle, the CPU part at low priority, sent with the next heartbeat. It reports the number of CPUs;
+  preferably while it is idle, the CPU part at low priority (on a Mac at normal priority), sent with the next heartbeat. It reports the number of CPUs;
   the CPU time of the client side of a TLS 1.3 handshake (X25519MLKEM768 key exchange, one ECDSA P-256 signature check,
   and checking a chain of two RSA-2048 certificates) and of parsing an HTTP response header; how late a waiting task notices that data has arrived (the
-  scheduling delay, median and 90th percentile); how much a 1 ms sleep overshoots; and the load during the test.
+  scheduling delay: the median, the 90th and 99th percentiles, and the share of delays over 1 ms); how much a 1 ms sleep overshoots; and the load during the test.
 - **Every test result**: the measurement itself and the 1-minute load average at the end of the task.
-- **What the gateways see themselves**: the node's public IP address when it connects, and the round-trip time to it (about
-  every 6 hours the node opens a short signed latency probe to every gateway; a probe carries no measurement data).
+<!-- macos: on -->
+- **On a Mac** with [`--real-line`](./nodes/macos#real-line) on, after the node was offline because it could not use the Mac's own line: the reason in one word, such
+  as `blocked`, with its next connection, and with it that the option is on. It names neither the line nor the VPN, and we do not store it.
+<!-- macos: end -->
+- **What the gateways see themselves**: the node's public IP address when it connects and at each latency probe, and the round-trip time to it (once
+  soon after it starts and then about every 6 hours, the node opens a short signed latency probe to every gateway; a probe carries no measurement data).
 
 The agent does not report the machine's host name or the MAC addresses of its network interfaces; it uses the local
 network's addresses only on the node, to refuse testing its own local network. Before a result is stored or forwarded,
@@ -134,6 +142,10 @@ Like any server the node contacts, the target of a test sees the node's public I
 is the resolver's operator, who also sees the query name, as with any DNS client. The node never sends credentials to a
 resolver: resolver addresses that carry an account ID or a token (in a DoH URL's path or query, or in a DoH or DoT host
 name) run on official nodes only.
+
+On a Mac, when macOS says that the name of a test's target does not exist, the node asks the network's DNS server once more, unencrypted, and that server then sees the name ([details](./nodes/macos#tests)). It never does this with names you look up yourself. With [`--real-line`](./nodes/macos#real-line) on, the node looks up every name this way, unencrypted, even when encrypted DNS is set up in macOS: that server then sees the names of test targets and of our own servers. <!-- macos: on -->
+
+With `--real-line` on, a Mac also opens a page of our gateway address (`agent.cloud.me/cdn-cgi/trace`) twice, once over its own line and once the usual way, to find out whether the option makes a difference: after it has connected, after its line has changed, and then once an hour; never more than once an hour. When no gateway answers, it tries an encrypted connection to our site (`www.cloud.me`), without sending a request, over its own line and, if that fails, the usual way, about once a minute. With a VPN on, our servers then see the VPN's address too, as with any visit. The request for the page names the agent and its version, but holds no node ID, token or cookie. The Mac compares the two addresses itself, stores neither and reports neither. <!-- macos: on -->
 
 **What is public**: anyone with the link to a test result sees, for each node that ran it, its id, country or region and
 city, ISP, ASN, network type (data center, home broadband, mobile network), the tests it can run, the 1-minute load at the end of the task

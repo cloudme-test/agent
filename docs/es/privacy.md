@@ -11,7 +11,11 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
 - **Correos** — Por cada correo que alguien nos pide (para registrarse, confirmar una dirección o establecer una contraseña nueva) y por cada aviso sobre una cuenta guardamos durante 31 días la hora, el tipo de correo y si nos llegó devuelto, junto con hashes con sal de la dirección de correo y del rango de red desde el que se hizo la solicitud. Solo sirve para limitar cuántos correos se pueden provocar a una misma dirección, desde una misma red y en total. La dirección en sí permanece en estos registros solo hasta que se envía el correo, un día como máximo.
 - **Inicio de sesión con GitHub** — Allí donde se ofrece, solo pedimos a GitHub permiso para leer tus direcciones de correo. Guardamos el ID de tu cuenta de
   GitHub, su dirección principal verificada y el momento en que se vinculó. La primera vez, un código enviado a esa dirección confirma que es tuya; hasta que lo
-  introduzcas, lo que hemos leído espera 30 minutos como máximo.
+  introduzcas, lo que hemos leído espera 30 minutos como máximo; cada código que enviamos reinicia este plazo.
+- **Inicio de sesión con Apple** — Allí donde se ofrece, solo pedimos a Apple tu nombre y tu dirección de correo. Si creas una cuenta con Apple, el nombre que compartes pasa a ser el nombre visible de la cuenta, que puedes cambiar. Guardamos el ID que nos da Apple, la dirección
+  (la tuya o una oculta que Apple reenvía), si está oculta y sigue reenviando el correo, el momento en que se vinculó y el de tu último inicio de sesión con Apple, además de un token cifrado que solo sirve para retirar nuestro permiso
+  en Apple cuando desvinculas Apple o eliminas tu cuenta. Si eliminas tu cuenta de Apple y no tienes otra forma de entrar, tu cuenta de este sitio se elimina a
+  los 30 días, sin excepción.
 - **Direcciones IP de los nodos** — Se guardan en la tabla de nodos, en el historial de cambios de ubicación del nodo y en nuestros
   registros de verificación. Estos registros conservan la dirección que presenta el nodo al comunicarse con nuestros servidores
   de verificación (consulta el plazo en la tabla de «Qué datos comunica el agente de los nodos alojados» más abajo). Solo el
@@ -40,8 +44,8 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
   servidores de otra región te reconozcan en cuanto inicias sesión y te muestren lo que acabas de cambiar. Es válida durante 60 segundos y se elimina al
   cerrar sesión.
   La cookie `__Host-cmt_oauth` se usa para iniciar sesión
-  con una cuenta externa, como la de Google, y es válida durante 10 minutos. La cookie `__Host-cmt_newcomer` se usa, allí donde se ofrece GitHub, mientras
-  el primer inicio de sesión con GitHub espera a que confirmes tu dirección (un valor aleatorio, válida durante 30 minutos). La cookie `__Host-cmt_pk` se usa para iniciar sesión con una llave de acceso
+  con una cuenta externa, como la de Google, y es válida durante 10 minutos. La cookie `__Host-cmt_newcomer` se usa, allí donde se ofrecen GitHub o Apple, mientras
+  el primer inicio de sesión con ellos espera a que confirmes tu dirección o la creación de la cuenta (un valor aleatorio, válida durante 30 minutos, que se reinician con cada código). La cookie `__Host-cmt_pk` se usa para iniciar sesión con una llave de acceso
   cuando se ofrece (un valor aleatorio, válida durante 10 minutos). La cookie de idioma `cmt_lang` guarda el idioma que elegiste en el menú
   de idiomas del sitio o de la documentación o, mientras tienes la sesión iniciada, el idioma guardado en tu cuenta. Es válida durante
   un año, los scripts de la página pueden leerla y no se usa para ningún otro fin.
@@ -119,15 +123,19 @@ El agente solo comunica los datos necesarios para realizar las mediciones y prog
   contenedor Docker, suelen corresponder al equipo anfitrión.
   Al iniciarse y luego aproximadamente cada hora, el agente (desde la versión 1.2) mide su propio rendimiento. La prueba dura
   unos cientos de milisegundos, se realiza preferiblemente cuando el agente está desocupado y la parte que mide el rendimiento
-  de la CPU se ejecuta con prioridad baja. Los datos se envían con el siguiente latido. El agente comunica el número de CPU y
+  de la CPU se ejecuta con prioridad baja (en un Mac, con prioridad normal). Los datos se envían con el siguiente latido. El agente comunica el número de CPU y
   el tiempo de CPU empleado del lado del cliente en una negociación TLS 1.3 (intercambio de claves X25519MLKEM768,
   verificación de una firma ECDSA P-256 y comprobación de una cadena de dos certificados RSA-2048). También comunica el
   tiempo de CPU empleado en analizar un encabezado de respuesta HTTP, cuánto tarda una tarea en espera en detectar la llegada
-  de datos (la mediana y el percentil 90 del retraso de planificación), en cuánto supera una pausa de 1 ms su duración prevista
+  de datos (la mediana y los percentiles 90 y 99 del retraso de planificación, y la proporción de retrasos superiores a 1 ms), en cuánto supera una pausa de 1 ms su duración prevista
   y la carga durante la prueba.
 - **Cada resultado de prueba** incluye la medición en sí y la carga media de 1 minuto al finalizar la tarea.
-- **Lo que observan los propios gateways** — Ven la dirección IP pública del nodo cuando se conecta y el tiempo de ida y vuelta
-  hasta el nodo. Aproximadamente cada 6 horas, el nodo inicia un breve sondeo de latencia firmado con cada gateway. El sondeo
+<!-- macos: on -->
+- **En un Mac** con [`--real-line`](./nodes/macos#real-line) activado, si el nodo dejó de estar en línea porque no podía usar la línea propia del Mac, comunica el motivo en una
+  palabra (por ejemplo, `blocked`) en su siguiente conexión, y con ello que la opción está activada. No indica ni la línea ni la VPN, y no lo guardamos.
+<!-- macos: end -->
+- **Lo que observan los propios gateways** — Ven la dirección IP pública del nodo cuando se conecta y en cada sondeo de latencia, y el tiempo de ida y vuelta
+  hasta el nodo. Una vez poco después de iniciarse y luego aproximadamente cada 6 horas, el nodo inicia un breve sondeo de latencia firmado con cada gateway. El sondeo
   no contiene datos de medición.
 
 El agente no comunica el nombre de host de la máquina ni las direcciones MAC de sus interfaces de red. Usa las direcciones
@@ -143,6 +151,10 @@ En una prueba de DNS cifrado, el destino es el operador del resolvedor, que tamb
 cualquier cliente DNS. El nodo nunca envía credenciales a un resolvedor. Si la dirección del resolvedor contiene un ID de
 cuenta o un token (en la ruta o la cadena de consulta de una URL de DoH, o en el nombre de host de DoH o DoT), la prueba se
 ejecuta únicamente en nodos oficiales.
+
+En un Mac, cuando macOS indica que el nombre del destino de una prueba no existe, el nodo pregunta una vez más, sin cifrar, al servidor DNS de la red, y ese servidor ve entonces el nombre ([detalles](./nodes/macos#tests)). Nunca lo hace con los nombres que consultas tú. Con [`--real-line`](./nodes/macos#real-line) activado, el nodo consulta así, sin cifrar, todos los nombres, aunque en macOS esté configurado un DNS cifrado: ese servidor ve entonces los nombres de los destinos de las pruebas y de nuestros propios servidores. <!-- macos: on -->
+
+Con `--real-line` activado, un Mac también abre dos veces una página de la dirección de nuestros gateways (`agent.cloud.me/cdn-cgi/trace`), una por su propia línea y otra por la vía habitual, para averiguar si la opción sirve de algo: después de conectarse, después de un cambio de línea y luego cada hora, nunca más de una vez por hora. Cuando ningún gateway responde, prueba una conexión cifrada a nuestro sitio (`www.cloud.me`), sin enviar ninguna solicitud, por su propia línea y, si falla, por la vía habitual, aproximadamente una vez por minuto. Con una VPN activada, nuestros servidores ven entonces también la dirección de la VPN, como en cualquier visita. La solicitud de la página indica el agente y su versión, pero no contiene ID de nodo, token ni cookies. El propio Mac compara las dos direcciones; no las guarda ni las comunica. <!-- macos: on -->
 
 **Qué información es pública** — Quien tenga el enlace al resultado de una prueba puede ver, para cada nodo que la ejecutó,
 su identificador, su país o región y su ciudad, su ISP, su ASN, su tipo de red (centro de datos, banda ancha residencial, red

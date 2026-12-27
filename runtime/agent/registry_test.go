@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +53,11 @@ func TestDecide(t *testing.T) {
 			[]gwselect.Candidate{dom("eu", 50*ms), down(dom("hk", 0)), fb}, reasonUnreachable},
 		{"current path kind unreachable", direct("hk", "192.0.2.1:8443", 0), list("hk", "eu"),
 			[]gwselect.Candidate{dom("hk", 10*ms), dom("eu", 50*ms), down(direct("hk", "192.0.2.1:8443", 0)), fb}, reasonUnreachable},
+		// No gateway answers: the node's own line, not its gateway.
+		{"nobody answers", dom("hk", 0), list("hk", "eu"),
+			[]gwselect.Candidate{down(dom("hk", 0)), down(dom("eu", 0)), down(direct("eu", "192.0.2.1:8443", 0)), fb}, stay},
+		{"only an IP-direct address of the current gateway answers", dom("hk", 0), list("hk"),
+			[]gwselect.Candidate{down(dom("hk", 0)), direct("hk", "192.0.2.1:8443", 30*ms), fb}, reasonUnreachable},
 		{"much faster", dom("hk", 0), list("hk", "sg"),
 			[]gwselect.Candidate{dom("sg", 10*ms), dom("hk", 100*ms), fb}, reasonFaster},
 		{"exactly 30 percent and 30 ms", dom("hk", 0), list("hk", "sg"),
@@ -161,5 +167,40 @@ func TestSessionMigrated(t *testing.T) {
 				t.Fatalf("sessionMigrated = %v, want %v", got, tc.wantMoved)
 			}
 		})
+	}
+}
+
+// The line of a measurement names gateways and round trips, never an address:
+// not the URL, nor the error text, which holds one. It has an end.
+func TestRTTList(t *testing.T) {
+	ranked := []gwselect.Candidate{
+		{ID: "sg", URL: "wss://gw-sg.example.com/v1/ws", RTT: 10*time.Millisecond + 400*time.Microsecond},
+		{ID: "hk", URL: "wss://gw-hk.example.com/v1/ws", Err: errors.New("dial tcp 192.0.2.1:443: i/o timeout")},
+		{ID: "sg", URL: "wss://192.0.2.2:8443/v1/ws", Pin: "x", RTT: 9 * time.Millisecond},
+		{ID: "hk", URL: "wss://[2001:db8::1]:8443/v1/ws", Pin: "x", Err: errors.New("network is unreachable")},
+		{ID: "fallback", URL: "wss://agent.example.com/v1/ws", Fallback: true},
+	}
+	if got, want := rttList(ranked), "sg=10ms hk=none sg/ip=9ms hk/ip=none"; got != want {
+		t.Errorf("rttList = %q, want %q", got, want)
+	}
+	var many []gwselect.Candidate
+	for i := range 40 {
+		many = append(many, gwselect.Candidate{ID: fmt.Sprintf("g%d", i), RTT: time.Millisecond})
+	}
+	if got := strings.Fields(rttList(many)); len(got) != maxRTTList+1 || got[maxRTTList] != "..." {
+		t.Errorf("%d gateways give %d words, want %d and an ellipsis: %q", len(many), len(got), maxRTTList, got)
+	}
+	if got := rttList(nil); got != "" {
+		t.Errorf("rttList(nil) = %q", got)
+	}
+}
+
+// What the agent measured can be looked at again right before a move; that a
+// gateway left the list, or what the node can do, cannot.
+func TestMeasuredReasons(t *testing.T) {
+	for r, want := range map[moveReason]bool{stay: false, reasonLeft: false, reasonUnreachable: true, reasonFaster: true, reasonOffFallback: true, reasonCaps: false} {
+		if r.measured() != want {
+			t.Errorf("%v.measured() = %v, want %v", r, !want, want)
+		}
 	}
 }

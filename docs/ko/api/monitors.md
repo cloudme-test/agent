@@ -1085,9 +1085,10 @@ curl https://www.cloud.me/api/v1/channels \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, no_mail (nothing arrives at the address at present, so nothing was sent), or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
+| `no_mail` | boolean | true: nothing arrives at the address of this email channel at present. Give the channel another address. Absent: nothing of the kind is known |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
 | `verified` | boolean | Email channels get notifications only once verified |
 | `webhook_secret` | string | Webhook signing key; returned once: on create, or on update when the stored key had to be replaced. Store it then. |
@@ -1141,9 +1142,10 @@ curl -X PATCH https://www.cloud.me/api/v1/channels/7 \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, no_mail (nothing arrives at the address at present, so nothing was sent), or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
+| `no_mail` | boolean | true: nothing arrives at the address of this email channel at present. Give the channel another address. Absent: nothing of the kind is known |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
 | `verified` | boolean | Email channels get notifications only once verified |
 | `webhook_secret` | string | Webhook signing key; returned once: on create, or on update when the stored key had to be replaced. Store it then. |
@@ -1238,9 +1240,10 @@ curl https://www.cloud.me/api/v1/channels/7/verify \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, no_mail (nothing arrives at the address at present, so nothing was sent), or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
+| `no_mail` | boolean | true: nothing arrives at the address of this email channel at present. Give the channel another address. Absent: nothing of the kind is known |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
 | `verified` | boolean | Email channels get notifications only once verified |
 | `webhook_secret` | string | Webhook signing key; returned once: on create, or on update when the stored key had to be replaced. Store it then. |
@@ -1331,9 +1334,10 @@ curl -X POST https://www.cloud.me/api/v1/channels/7/test \
 | `destination` | string | Masked destination, e.g. a\*\*\*@example.com |
 | `enabled` | boolean | Off: it gets no notifications |
 | `id` | integer | Number of the channel |
-| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
+| `last_error` | string | Why the last notification did not arrive, as a code: blocked, network, timeout, status, provider, config, unverified, rate_limited, expired, disabled, unavailable, no_mail (nothing arrives at the address at present, so nothing was sent), or stopped (somebody who got its mails ended them with the link in one); absent when it arrived |
 | `last_sent_at` | string (RFC 3339) | The last notification that arrived; absent when there was none |
 | `name` | string | Your name for the channel |
+| `no_mail` | boolean | true: nothing arrives at the address of this email channel at present. Give the channel another address. Absent: nothing of the kind is known |
 | `type` | string | email, webhook, telegram, wecom, dingtalk or feishu |
 | `verified` | boolean | Email channels get notifications only once verified |
 | `webhook_secret` | string | Webhook signing key; returned once: on create, or on update when the stored key had to be replaced. Store it then. |
