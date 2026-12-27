@@ -239,11 +239,16 @@ func setTTL(c net.Conn, dst netip.Addr, ttl int) error {
 	return ipv4.NewConn(c).SetTTL(ttl)
 }
 
+// claims are the local ports of the TCP probes under way whose key is registered
+// (claim), those of all tests: every raw socket is given every ICMP message, so a
+// probe with the port another test's probe has just had would take its answer.
+var claims = struct {
+	sync.Mutex
+	ports map[int]bool
+}{ports: map[int]bool{}}
+
 type tcpProber struct {
 	baseProber
-
-	mu    sync.Mutex
-	ports map[int]bool // local ports whose key is registered (claim)
 
 	// beforeClaim (tests only; nil otherwise) runs in the Control hook with
 	// the local port the kernel gave the probe, before the probe claims it.
@@ -297,23 +302,20 @@ func (p *tcpProber) dropsNow() (uint32, bool) {
 // (settle), and the wait would run out the later probe's time (before v1.5 it
 // waited at most icmpGrace).
 func (p *tcpProber) claim(port int) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.ports == nil {
-		p.ports = make(map[int]bool)
-	}
-	if p.ports[port] {
+	claims.Lock()
+	defer claims.Unlock()
+	if claims.ports[port] {
 		return false
 	}
-	p.ports[port] = true
+	claims.ports[port] = true
 	return true
 }
 
 // release ends a claim, after the key was unregistered.
 func (p *tcpProber) release(port int) {
-	p.mu.Lock()
-	delete(p.ports, port)
-	p.mu.Unlock()
+	claims.Lock()
+	delete(claims.ports, port)
+	claims.Unlock()
 }
 
 // errPortHeld fails a dial whose local port an earlier probe still holds
@@ -343,9 +345,10 @@ func (p *tcpProber) probe(ctx context.Context, ttl int, timeout time.Duration) r
 		drops uint32    // the raw socket's drop count before the SYN (dropsNow)
 	}
 	ready := make(chan registration, 1)
-	guardCtl := netguard.Control(p.guard)
-	d := &net.Dialer{Control: func(network, address string, rc syscall.RawConn) error {
-		if err := guardCtl(network, address, rc); err != nil {
+	d := netguard.Dialer(p.guard)
+	open := d.Control // the guard's check, and the socket's way out
+	d.Control = func(network, address string, rc syscall.RawConn) error {
+		if err := open(network, address, rc); err != nil {
 			return err
 		}
 		lport, err := prepareSYN(rc, p.dst.Is6(), ttl)
@@ -367,7 +370,7 @@ func (p *tcpProber) probe(ctx context.Context, ttl int, timeout time.Duration) r
 		// The RTT starts here, not before the socket was prepared.
 		ready <- registration{k, ch, time.Now(), drops}
 		return nil
-	}}
+	}
 	type dialResult struct {
 		err error
 		at  time.Time

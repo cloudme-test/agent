@@ -179,6 +179,8 @@ Os erros incluem `code`, `message_key` e `details`. O site exibe a mensagem no s
 
 `busy` (503): a leitura de uma página de uma lista demorou demais e foi interrompida. Tente novamente após `details.retry_after_sec` segundos, valor também enviado em `Retry-After`, ou peça um período mais curto.
 
+Uma alteração está concluída assim que a requisição é respondida, mas um `GET` com chave de API enviado logo em seguida pode chegar a outro centro e mostrar por alguns segundos o estado anterior; nesse caso, envie-o de novo.
+
 Em `invalid_request`, `details.field` indica a entrada. Um parâmetro de consulta é `query.<nome>` quando a validação do esquema ou o intervalo de um parâmetro de data e hora o recusa (`query.limit`, `query.from`), e o próprio nome quando a verificação do servidor recusa um cursor ou outro filtro (`cursor`); um parâmetro de caminho, da mesma forma, `path.<nome>` ou o próprio nome. Quando uma requisição é recusada porque dois parâmetros de data e hora estão na ordem errada, indica o posterior (o gráfico de um monitor com `from` não anterior a `to`: `query.to`). Um campo do corpo da requisição é o caminho dentro do corpo, sem o prefixo `body.` (`expires_at`, `selection.node_ids`, `targets[0]`), e `body` é o corpo inteiro. Datas e horas, em parâmetros e no corpo, vão de `0001-01-01T00:00:00Z` a `9999-12-31T23:59:59Z` (desde a v1.5; fora desse intervalo, `invalid_request` com esse campo).
 
 ## Nós ocupados {#busy-nodes}

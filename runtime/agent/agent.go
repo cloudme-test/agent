@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/awake"
@@ -52,6 +53,10 @@ const healthySession = time.Minute
 
 // healthWindows is how many health windows (Settings.UpgradeHealth) an upgrade gets at most (healthWatch).
 const healthWindows = 5
+
+// rollbackTries is how often a rollback that cannot be saved is tried (every
+// Config.SaveRetry) before the agent restarts without it (healthWatch).
+const rollbackTries = 3
 
 // bootstrapTimeout bounds one bootstrap request.
 const bootstrapTimeout = 20 * time.Second
@@ -139,6 +144,23 @@ type Config struct {
 	// system resolver (net.DefaultResolver). Only tests set it, to stand in for a
 	// resolver that answers with a reserved address (fake-ip DNS).
 	UpgradeResolver netguard.Resolver
+	// SaveUpgrade is upgrade.SaveState; only tests replace it, with a disk that is
+	// full. What could not be saved is tried again every SaveRetry (0: a minute).
+	SaveUpgrade func(dir string, st upgrade.State) error
+	SaveRetry   time.Duration
+	// Reach is egress.Reach; only tests replace it. BlockedRetry is how long the agent
+	// waits at most while the line is blocked, and between two looks for a block that
+	// found none (0: a minute).
+	Reach        func(ctx context.Context, address string, cfg *tls.Config) (blocked bool, err error)
+	BlockedRetry time.Duration
+	// LineGrace is how long a new version is excused in all while the computer's own line
+	// cannot be used (0: a day).
+	LineGrace time.Duration
+	// ExitsEvery is how often the exits of the computer's line and of its usual way are
+	// compared (0: once an hour).
+	ExitsEvery time.Duration
+	// MayGoBack is upgrade.Options.MayGoBack.
+	MayGoBack func(path string) error
 	// ParkRoundBudget is the park budget of one round over the gateways; 0 is
 	// session.ParkRoundBudget. Only tests set it.
 	ParkRoundBudget time.Duration
@@ -260,26 +282,31 @@ type Config struct {
 }
 
 type agent struct {
-	c           Config
-	log         *slog.Logger
-	api         *centerapi.Client
-	lim         *limits.Limits
-	buf         *resultbuf.Buffer
-	mgr         *tasks.Manager
-	upg         *upgrade.Upgrader
-	guard       *admitCounter // the upgrade download's Checker, wrapped; see applyUpgrade
-	upgMu       sync.Mutex    // one applyUpgrade at a time, rollback frames excepted
-	sys         sysinfo.Reader
-	caps        atomic.Pointer[[]proto.Capability] // hello's list; Setup replaces it before registration
-	live        *liveRunner
-	id          identity.Identity
-	started     time.Time
-	ctx         context.Context
-	cancel      context.CancelCauseFunc
-	restartOnce sync.Once
-	restarting  atomic.Bool
-	confirmed   atomic.Bool
-	turnedAway  atomic.Bool // a gateway turned this node away for now since the health window began (healthWatch)
+	c            Config
+	log          *slog.Logger
+	api          *centerapi.Client
+	lim          *limits.Limits
+	buf          *resultbuf.Buffer
+	mgr          *tasks.Manager
+	upg          *upgrade.Upgrader
+	guard        *admitCounter // the upgrade download's Checker, wrapped; see applyUpgrade
+	upgMu        sync.Mutex    // one applyUpgrade at a time, rollback frames excepted
+	sys          sysinfo.Reader
+	caps         atomic.Pointer[[]proto.Capability] // hello's list; Setup replaces it before registration
+	live         *liveRunner
+	id           identity.Identity
+	started      time.Time
+	ctx          context.Context
+	cancel       context.CancelCauseFunc
+	restartOnce  sync.Once
+	restarting   atomic.Bool
+	confirmed    atomic.Bool
+	line         lineWatch // the option to use the computer's own line
+	apiHTTP      *http.Transport
+	centerInside atomic.Bool // the center's last answer came from a private address (gwaddress.go)
+	centerSeen   atomic.Bool // it has answered this process
+	welcomed     atomic.Bool // an upgrade reached welcome, but Confirm could not save that
+	turnedAway   atomic.Bool // a gateway turned this node away for now since the health window began (healthWatch)
 
 	// Upgrade frames wait here for applyUpgrade (queueUpgrade): one slot and
 	// one busy flag per kind, offers [0] and rollbacks [1], guarded by upgQMu.
@@ -352,6 +379,13 @@ func withDefaults(c Config) (Config, error) {
 	def(&c.DisabledWait, 30*time.Minute)
 	def(&c.DrainTimeout, 2*time.Minute)
 	def(&c.StatusEvery, 5*time.Second)
+	def(&c.SaveRetry, time.Minute)
+	def(&c.BlockedRetry, blockedRetry)
+	def(&c.ExitsEvery, exitsEvery)
+	def(&c.LineGrace, lineGrace)
+	if c.Reach == nil {
+		c.Reach = egress.Reach
+	}
 	def(&c.StopTimeout, time.Minute)
 	def(&c.CapsEvery, 30*time.Second)
 	def(&c.CapsHello, 10*time.Minute)
@@ -392,12 +426,6 @@ func withDefaults(c Config) (Config, error) {
 	}
 	if c.ConnectProber == nil {
 		c.ConnectProber = c.Prober // a caller's prober measures both
-	}
-	if c.Prober == nil {
-		c.Prober = gwselect.TLSProber(c.TLS, 5*time.Second, 2)
-	}
-	if c.ConnectProber == nil {
-		c.ConnectProber = gwselect.TLSProber(c.TLS, 5*time.Second, 1)
 	}
 	if c.ReconnectSpread <= 0 {
 		c.ReconnectSpread = min(5*time.Second, c.BackoffMax)
@@ -450,12 +478,22 @@ func newAgent(c Config) *agent {
 	// The transport gets its own copy of the TLS config: net/http adds "h2" to the
 	// NextProtos of the config it is given, and the same c.TLS is what the
 	// WebSocket dials use, which must speak HTTP/1.1 only.
-	transport := &http.Transport{TLSClientConfig: c.TLS.Clone(), ForceAttemptHTTP2: true}
+	transport := &http.Transport{TLSClientConfig: c.TLS.Clone(), ForceAttemptHTTP2: true, DialContext: egress.DialContext(nil)}
+	a.apiHTTP = transport
+	if a.c.Prober == nil {
+		a.c.Prober = gwselect.GuardedTLSProber(c.TLS, 5*time.Second, 2, a.gatewayControl)
+	}
+	if a.c.ConnectProber == nil {
+		a.c.ConnectProber = gwselect.GuardedTLSProber(c.TLS, 5*time.Second, 1, a.gatewayControl)
+	}
 	a.api = &centerapi.Client{BaseURL: c.Settings.CenterURL, UserAgent: a.userAgent(),
 		HTTP: newAPIHTTP(c.Settings.CenterURL, transport), Log: c.Log}
 	a.lim = limits.New(limits.Options{Profile: c.Profile, Settings: c.Settings,
 		StorePath: filepath.Join(c.Profile.StateDir, "traffic.json"), Now: c.Now})
-	a.buf = resultbuf.New(c.Profile.ResultBufferBytes, c.Now)
+	a.buf = resultbuf.New(c.Profile.ResultBufferBytes, func() time.Time {
+		// The time asleep counts: the center does not wait for a result meanwhile.
+		return c.Now().Add(awake.Asleep(c.Awake))
+	})
 	a.sys = sysinfo.Reader{Root: c.SysRoot}
 	a.caps.Store(&c.Caps)
 	a.live = &liveRunner{r: c.Runner, traffic: c.Traffic}
@@ -473,7 +511,7 @@ func newAgent(c Config) *agent {
 		Arch: c.Arch, Key: c.ReleaseKey, KeyNext: c.ReleaseKeyNext, StateDir: c.Profile.StateDir,
 		Channel: a.channel(), HTTP: upHTTP, Checker: a.guard,
 		AllowedOrigin: c.Settings.CenterURL, PinFile: c.PinFile,
-		Resolver: c.UpgradeResolver, Now: c.Now, Log: c.Log})
+		Resolver: c.UpgradeResolver, Now: c.Now, Log: c.Log, Save: c.SaveUpgrade, MayGoBack: c.MayGoBack})
 	a.st = Status{Version: c.Self.Version, Platform: string(c.Profile.Platform), Phase: "starting"}
 	if a.c.MeasurePerf == nil {
 		a.c.MeasurePerf = func(ctx context.Context) (proto.Perf, error) {
@@ -608,6 +646,8 @@ func (a *agent) run(ctx context.Context) {
 			a.log.Warn("cannot put the new version's deadline off", "err", err)
 		}
 		a.spawn(func() { a.healthWatch(ctx) })
+	} else if a.upg.Behind() {
+		a.spawn(a.catchUp)
 	}
 	// The executor and the capabilities come now, when the network of a router
 	// can be trusted (Config.Setup). The health window covers it.
@@ -617,7 +657,11 @@ func (a *agent) run(ctx context.Context) {
 			return
 		}
 	}
-	if !a.register(ctx) {
+	a.spawn(func() { egress.Watch(ctx) })
+	if egress.On() {
+		a.spawn(func() { a.followLine(ctx) })
+	}
+	if !a.waitLine(ctx) || !a.register(ctx) {
 		return
 	}
 	a.spawn(func() { a.perfLoop(ctx) })
@@ -685,12 +729,14 @@ func (a *agent) register(ctx context.Context) bool {
 		a.block(ctx, "need_token", errors.New("no install token configured"))
 		return false
 	}
-	a.phase("registering")
+	a.phase(phaseRegistering)
 	bo := backoff.Backoff{Min: a.c.BackoffMin, Max: a.c.BackoffMax}
 	for {
+		a.lineRound()
 		resp, err := a.api.Register(ctx, proto.RegisterRequest{Token: a.c.Settings.Token,
 			PublicKey: id.PublicKeyBase64(), AgentVersion: a.c.Self.Version, Platform: a.c.Profile.Platform,
 			OS: runtime.GOOS, Arch: a.c.Arch})
+		a.centerSaid(err)
 		if err == nil {
 			if id, err = id.WithNodeID(a.c.Profile.ConfigDir, resp.NodeID); err != nil {
 				a.block(ctx, "identity_error", err)
@@ -710,8 +756,9 @@ func (a *agent) register(ctx context.Context) bool {
 		}
 		a.log.Warn("registration failed, retrying", "err", err)
 		a.setStatus(func(s *Status) { s.LastError = err.Error() })
-		a.writeStatus()
-		if awake.Sleep(ctx, a.c.Awake, bo.Next()) != nil {
+		phase, wait := a.registerWait(ctx, bo.Next())
+		a.phase(phase)
+		if awake.Sleep(ctx, a.c.Awake, wait) != nil || !a.waitLine(ctx) {
 			return false
 		}
 	}
@@ -783,7 +830,10 @@ func (a *agent) lastKnown(prev proto.Bootstrap) (proto.Bootstrap, bootSource) {
 	if len(prev.Gateways) > 0 {
 		return prev, fromPrev
 	}
-	if cached, err := centerapi.LoadCache(a.bootstrapCache()); err == nil && (len(cached.Gateways) > 0 || prev.FallbackURL == "") {
+	if cached, in, err := centerapi.LoadCacheFrom(a.bootstrapCache()); err == nil && (len(cached.Gateways) > 0 || prev.FallbackURL == "") {
+		if !a.centerSeen.Load() {
+			a.centerInside.Store(in)
+		}
 		cached.Upgrade = nil
 		if cached.FallbackURL == "" {
 			cached.FallbackURL = cmp.Or(prev.FallbackURL, a.c.Settings.FallbackURL)
@@ -800,11 +850,14 @@ func (a *agent) lastKnown(prev proto.Bootstrap) (proto.Bootstrap, bootSource) {
 func (a *agent) fetchBootstrap(ctx context.Context) (proto.Bootstrap, error) {
 	cctx, cancel := context.WithTimeout(ctx, bootstrapTimeout)
 	defer cancel()
+	cctx, at := traceCenter(cctx)
 	b, err := a.api.Bootstrap(cctx, centerapi.BootstrapQuery{Platform: a.c.Profile.Platform, Arch: a.c.Arch,
 		Version: a.c.Self.Version, Channel: a.channel()})
+	a.centerSaid(err)
 	if err != nil {
 		return proto.Bootstrap{}, err
 	}
+	a.sawCenter(at)
 	if b.FallbackURL == "" {
 		b.FallbackURL = a.c.Settings.FallbackURL
 	}
@@ -812,7 +865,7 @@ func (a *agent) fetchBootstrap(ctx context.Context) (proto.Bootstrap, error) {
 	// addresses and pins of a good one (the connect loop and refresh say so in
 	// their own warning).
 	if len(b.Gateways) > 0 {
-		if err := centerapi.SaveCache(a.bootstrapCache(), b); err != nil {
+		if err := centerapi.SaveCacheFrom(a.bootstrapCache(), b, a.centerInside.Load()); err != nil {
 			a.log.Warn("cannot cache bootstrap", "err", err)
 		}
 	}
@@ -846,16 +899,24 @@ func (a *agent) connectLoop(ctx context.Context) {
 			a.log.Info("the computer was asleep, connecting again")
 			bo.Reset()
 			a.rank = rankCache{} // it may have woken up in another network
+		} else if lineMoved(round) {
+			a.log.Info("connecting again over this computer's line")
+			bo.Reset()
+			a.rank = rankCache{}
 		}
 		unwatch()
-		round, unwatch = awake.UntilSlept(ctx, a.c.Awake)
+		if !a.waitLine(ctx) {
+			return
+		}
+		round, unwatch = a.round(ctx)
+		a.lineRound()
 		release()
 		release = awake.Hold(a.c.Awake, roundAwake)
 		boot, freshMin := a.nextBootstrap(round)
 		if ctx.Err() != nil {
 			return
 		}
-		if awake.Slept(round) {
+		if cutOff(round) {
 			continue
 		}
 		if boot.Upgrade != nil {
@@ -914,10 +975,13 @@ func (a *agent) connectLoop(ctx context.Context) {
 			}
 			res, err := a.session(round, cand, known, max(a.parkRoundBudget()-parked, 0))
 			parked += res.Parked
+			if res.Answered {
+				a.lineAnswers()
+			}
 			if ctx.Err() != nil {
 				return
 			}
-			if awake.Slept(round) {
+			if cutOff(round) {
 				break
 			}
 			if errors.Is(err, errMigrating) {
@@ -951,7 +1015,7 @@ func (a *agent) connectLoop(ctx context.Context) {
 				break
 			}
 		}
-		if migrating || awake.Slept(round) {
+		if migrating || cutOff(round) {
 			continue
 		}
 		d := bo.Next()
@@ -966,7 +1030,12 @@ func (a *agent) connectLoop(ctx context.Context) {
 		if wait > d {
 			d, waiting = wait, ctx // what the gateway asked for holds after a sleep too
 		}
-		a.phase("waiting")
+		phase := "waiting"
+		if !ended && a.lineBlocked(round) {
+			phase = PhaseNoLine
+			d = min(d, a.c.BlockedRetry)
+		}
+		a.phase(phase)
 		if awake.Sleep(waiting, a.c.Awake, d) != nil && ctx.Err() != nil {
 			return
 		}
@@ -1099,11 +1168,12 @@ func (a *agent) session(ctx context.Context, cand gwselect.Candidate, known []st
 	hello := a.baseHello()
 	l.caps = hello.Capabilities
 	hello.BufferedTasks, hello.LastUpgrade = a.buf.TaskIDs(proto.MaxBufferedTaskIDs), helloReport(report)
+	hello.RealLineOut = a.lineOut()
 	var handshake time.Duration // the session default
 	if cand.Err != nil {
 		handshake = unreachableHandshakeTimeout
 	}
-	res, err := session.Run(l.ctx, session.Config{URL: cand.URL, TLS: tlsCfg, Identity: a.id, Hello: hello,
+	res, err := session.Run(l.ctx, session.Config{URL: cand.URL, Control: a.gatewayControl, TLS: tlsCfg, Identity: a.id, Hello: hello,
 		Handler: &handler{a: a, report: report, live: l}, Health: a.sessionHeartbeat(), UserAgent: a.userAgent(),
 		HandshakeTimeout: handshake, Log: a.log, GatewayID: cand.ID, Fallback: cand.Fallback, KnownGateways: known,
 		ParkBudget: parkBudget, Awake: a.c.Awake})
@@ -1175,11 +1245,11 @@ func (a *agent) applyUpgrade(ctx context.Context, u proto.Upgrade, fromCenter bo
 	if fromCenter {
 		apply = a.upg.ApplyFromCenter
 	}
-	dctx, unwatch := awake.UntilSlept(ctx, a.c.Awake)
+	dctx, unwatch := a.round(ctx)
 	defer unwatch()
 	restart, err := apply(dctx, u)
-	if err != nil && awake.Slept(dctx) {
-		a.log.Info("the computer slept during the download of an upgrade; the next session brings the offer again", "version", u.Version)
+	if err != nil && cutOff(dctx) {
+		a.log.Info("the computer slept during the download of an upgrade, or its line changed; the next session brings the offer again", "version", u.Version)
 		return
 	}
 	admitted := !u.Rollback && a.guard.admitted.Load() != before
@@ -1349,6 +1419,35 @@ func (a *agent) healthWatch(ctx context.Context) {
 	t := time.NewTimer(a.c.Settings.UpgradeHealth)
 	defer t.Stop()
 	since := awake.MarkNow(a.c.Awake)
+	began := time.Now()
+	var excused time.Duration // for the line, and not saved yet
+	defer func() {
+		if excused > 0 { // the next start goes on counting
+			_, _ = a.upg.Excuse(excused)
+		}
+	}()
+	// lineExcuses reports whether the window that is over does not count because there
+	// was no line to use. In all that is so for Config.LineGrace.
+	lineExcuses := func() bool {
+		if !egress.On() || !a.lineWasOut() {
+			return false
+		}
+		excused += time.Since(began)
+		total, err := a.upg.Excuse(0)
+		if excused >= a.c.LineGrace/24 || total+excused >= a.c.LineGrace { // not a write to the disk every two minutes
+			if total, err = a.upg.Excuse(excused); err == nil {
+				excused = 0
+			}
+		}
+		if err != nil {
+			a.log.Debug("cannot save how long the new version was without a line", "err", err)
+		}
+		if total+excused < a.c.LineGrace {
+			return true
+		}
+		a.log.Warn("the new version was without a line for too long; that may be its own fault", "time", total+excused)
+		return false
+	}
 	for left := healthWindows; ; left-- {
 		select {
 		case <-ctx.Done():
@@ -1358,10 +1457,10 @@ func (a *agent) healthWatch(ctx context.Context) {
 		if a.confirmed.Load() {
 			return
 		}
-		if since.CutOff() {
+		if since.CutOff() || lineExcuses() {
 			// Its connections were cut off, whatever the version is like: only a whole
-			// window without a sleep counts.
-			since = awake.MarkNow(a.c.Awake)
+			// window without a sleep, and with a line to use, counts.
+			since, began = awake.MarkNow(a.c.Awake), time.Now()
 			left++
 			t.Reset(a.c.Settings.UpgradeHealth)
 			continue
@@ -1369,15 +1468,53 @@ func (a *agent) healthWatch(ctx context.Context) {
 		if left <= 1 || !a.turnedAway.Swap(false) {
 			break
 		}
+		began = time.Now()
 		a.log.Warn("the gateways turn this node away for now; the new version gets more time", "windows_left", left-1)
 		t.Reset(a.c.Settings.UpgradeHealth)
 	}
-	restart, err := a.upg.Expire()
-	if err != nil {
-		a.log.Error("cannot roll back", "err", err)
+	for try := 1; ; try++ {
+		if a.welcomed.Load() {
+			// It works; only that could not be saved (handler.Welcome).
+			if err := a.upg.Confirm(); err == nil {
+				a.confirmed.Store(true)
+				return
+			}
+		} else {
+			restart, err := a.upg.Expire()
+			if err == nil {
+				if restart {
+					a.requestRestart()
+				}
+				return
+			}
+			a.log.Error("cannot roll back", "err", err, "try", try)
+			if try == rollbackTries {
+				// The disk is full. The launcher does not start a version whose start
+				// it cannot count: the one before runs until there is room.
+				a.requestRestart()
+				return
+			}
+		}
+		if !a.sleep(a.c.SaveRetry) || a.confirmed.Load() {
+			return
+		}
 	}
-	if restart {
-		a.requestRestart()
+}
+
+// catchUp goes on trying to save what the launcher could not (upgrade.Launch), and
+// restarts when that lets it start the new version.
+func (a *agent) catchUp() {
+	a.log.Warn("the state of the upgrades cannot be saved; is the disk full?")
+	for a.sleep(a.c.SaveRetry) {
+		restart, err := a.upg.CatchUp()
+		if err != nil {
+			continue
+		}
+		a.log.Info("the state of the upgrades is saved again", "restart", restart)
+		if restart {
+			a.requestRestart()
+		}
+		return
 	}
 }
 

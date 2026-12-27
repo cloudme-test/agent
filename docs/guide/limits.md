@@ -38,6 +38,18 @@ type costs per node and target (`points`).
 If you qualify for several plans, each item takes the higher value.
 How node contributors get to a level is on the page [Levels, medals and ranking](./levels).
 
+**Until you confirm your email address**, your account tests with the guest allowance of its network address: 200 points in 5 hours, one test
+at a time, shared with everyone there who has no account or has not confirmed theirs, and with the human verification before each test. The tests are in your
+history all the same. API keys, AI assistants, API checks, monitors and hosting nodes need a confirmed address. Your member allowance applies from the first <!-- api-check: on -->
+history all the same. API keys, AI assistants, monitors and hosting nodes need a confirmed address. Your member allowance applies from the first <!-- api-check: off -->
+test after you confirm it.
+
+**Some new accounts start small**, for example when many accounts are made with one mail domain or from one network in a short time. Such an account has an
+allowance of its own, as large as a guest's: 200 points in 5 hours, one test at a time, 30 different hosts an hour, without the human verification. It can host
+one new node, but cannot create API keys, AI assistants, monitors or notification channels yet. My account shows until when; linking a Google account
+with a Gmail address ends it at once. With an address of a throwaway mailbox service, an account stays small until you change the address or link such a
+Google account.
+
 **Protecting tested sites**: whoever starts the tests, one target gets at most 3,000 node tasks per minute and 600 at a time
 by default; continuous PING has a lower limit.
 

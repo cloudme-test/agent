@@ -37,11 +37,11 @@ func systemLocalNets(routes func() ([]netip.Addr, []netip.Prefix, error)) (Local
 				continue
 			}
 			ip = ip.Unmap().WithZone("")
-			ones, _ := ipn.Mask.Size()
-			if ip.Is4() && ones > 32 {
-				ones -= 96
+			p, err := networkOf(ip, ipn.Mask)
+			if err != nil {
+				return LocalNets{}, fmt.Errorf("netguard: %s: %w", ifc.Name, err)
 			}
-			ln.Prefixes = append(ln.Prefixes, netip.PrefixFrom(ip, ones).Masked())
+			ln.Prefixes = append(ln.Prefixes, p)
 			ln.Addrs = append(ln.Addrs, ip)
 		}
 	}
@@ -52,4 +52,17 @@ func systemLocalNets(routes func() ([]netip.Addr, []netip.Prefix, error)) (Local
 	ln.Gateways = gws
 	ln.Prefixes = append(ln.Prefixes, onLink...)
 	return ln, nil
+}
+
+// networkOf is the network of an interface's address ip. A mask that is missing or
+// has a hole has no length: Size gives 0 for it, which would be the whole Internet.
+func networkOf(ip netip.Addr, mask net.IPMask) (netip.Prefix, error) {
+	ones, bits := mask.Size()
+	if bits == 0 {
+		return netip.Prefix{}, fmt.Errorf("the mask %q of an address is none", mask.String())
+	}
+	if ip.Is4() && ones > 32 {
+		ones -= 96
+	}
+	return netip.PrefixFrom(ip, ones).Masked(), nil
 }

@@ -82,6 +82,9 @@ func Verify(cs tls.ConnectionState, name string, roots *x509.CertPool) error {
 		inter.AddCert(c)
 	}
 	_, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: name, Roots: roots, Intermediates: inter})
+	if err != nil && roots == nil {
+		return refusal(err, cs.PeerCertificates, name, inter)
+	}
 	return err
 }
 

@@ -46,6 +46,10 @@ func number(name string) (n uint64, ok bool) {
 	return 0, false
 }
 
+// pageSize is the unit of the system's counts of pages. hw.pagesize is not: that is
+// the page of this process, 4 KiB for a program for Intel on Apple silicon.
+func pageSize() (uint64, bool) { return number("vm.pagesize") }
+
 // hostMemory is the memory of the machine and what is in use of it, in MiB. As
 // MemAvailable on Linux, what the system can take back at once is not in use:
 // free pages, the pages of files, and purgeable ones.
@@ -54,7 +58,7 @@ func hostMemory() (totalMB, usedMB int) {
 	if !ok {
 		return 0, 0
 	}
-	size, ok := number("hw.pagesize")
+	size, ok := pageSize()
 	if !ok {
 		return int(total >> 20), 0
 	}

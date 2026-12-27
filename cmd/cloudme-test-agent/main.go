@@ -25,6 +25,7 @@ import (
 	"go.cloud.me/test-agent/runtime/logfile"
 	"go.cloud.me/test-agent/runtime/platform"
 	"go.cloud.me/test-agent/runtime/settings"
+	"go.cloud.me/test-agent/runtime/single"
 	"go.cloud.me/test-agent/runtime/sysinfo"
 	"go.cloud.me/test-agent/runtime/upgrade"
 	"go.cloud.me/test-agent/version"
@@ -62,7 +63,7 @@ func usage(w io.Writer) {
   cloudme-test-agent netinfo           (Android: the phone's default network, for the Magisk module)
 
 exit codes:
-  run      0 stopped by SIGINT or SIGTERM, 1 error, 75 restart requested (upgrade or
+  run      0 stopped by SIGINT or SIGTERM, 1 error or another copy runs, 75 restart requested (upgrade or
            rollback; the process manager starts the agent again), 78 configuration
            error (bad settings, flag or subcommand)
   status   0 connected, 3 not connected, 4 no status file, 78 bad flag
@@ -236,13 +237,26 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	if code, ok := parse(fs, args[2:], stderr); !ok {
 		return code
 	}
+	prof, err := d.profile(getenv)
+	var warnRoot string
+	if err == nil {
+		// Before anything is written, the log file included.
+		text, refuse := rootByHand(prof, os.Geteuid(), ownerOf, fromTerminal)
+		if refuse {
+			fmt.Fprintln(stderr, text)
+			return exitConfig
+		}
+		warnRoot = text
+	}
 	out := stderr
 	var early *logfile.Writer // the log file, where it is open from the start
 	if onMac && *logFile != "" {
 		early, out = openMacLog(*logFile, stderr)
 	}
 	boot := slog.New(slog.NewTextHandler(out, nil))
-	prof, err := d.profile(getenv)
+	if warnRoot != "" {
+		boot.Warn(warnRoot)
+	}
 	if err != nil {
 		boot.Error("bad platform or directory", "err", err)
 		return exitConfig
@@ -260,6 +274,22 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 		boot.Error("cannot locate own binary", "err", err)
 		return exitError
 	}
+	// Held from here until the process ends, whatever program it is then.
+	waitCtx, stopWaiting := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	lock, err := single.Hold(waitCtx, prof.RunDir, otherCopyWait, func(pid int) {
+		boot.Warn("another copy runs already; waiting for it to end", "process", pid, "for", otherCopyWait)
+	})
+	stopped := waitCtx.Err() != nil
+	stopWaiting() // a signal ends the process again, until the launcher is done
+	switch {
+	case stopped:
+		return exitOK
+	case errors.Is(err, single.ErrHeld):
+		boot.Error("not starting", "err", err)
+		return exitError
+	case err != nil:
+		boot.Warn("cannot make sure that no other copy runs", "err", err)
+	}
 	// The Docker image's binary has CAP_NET_RAW as a permitted file capability only, and an
 	// upgraded binary has none: CAP_NET_RAW is made effective here and kept as an ambient
 	// capability for the binary the launcher starts.
@@ -268,10 +298,14 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	} else if err != nil {
 		boot.Warn("cannot keep CAP_NET_RAW for an upgraded binary", "err", err)
 	}
+	lock.PassOn(true)
 	if err := upgrade.Launch(prof.BinDir, *pinFile, prof.Platform, self, args, time.Now(), boot); err != nil {
 		boot.Error("cannot start the upgraded binary, continuing with this one", "err", err)
 	}
+	lock.PassOn(false)
 	runtime.UnlockOSThread() // see keepNetRawAcrossExec; a no-op when nothing was locked
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
 	cf := *configFile
 	if cf == "" {
@@ -280,7 +314,7 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	s, err := settings.Load(cf, getenv)
 	if err != nil {
 		boot.Error("invalid settings", "err", err)
-		return exitConfig
+		return badSettings(ctx, prof, self, err, boot, cf)
 	}
 	if early != nil {
 		defer early.Close()
@@ -296,7 +330,12 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	tlsCfg, err := tlsConfig(s.ExtraCAFile, log)
 	if err != nil {
 		log.Error("invalid CMT_EXTRA_CA", "err", err)
-		return exitConfig
+		return badSettings(ctx, prof, self, fmt.Errorf("CMT_EXTRA_CA: %w", err), log, cf, s.ExtraCAFile)
+	}
+	mayGoBack, err := useLine(s.RealLine, self, log)
+	if err != nil {
+		log.Error("invalid "+settings.RealLineKey, "err", err)
+		return badSettings(ctx, prof, self, fmt.Errorf("%s: %w", settings.RealLineKey, err), log, cf)
 	}
 	releaseKey := keys.ReleasePublicKey()
 	if releaseKey == nil {
@@ -306,11 +345,9 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	if !arch.Valid() {
 		log.Warn("build has no canonical arch; upgrades disabled", "arch", version.Arch)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	log.Info("starting", "version", version.String(), "platform", prof.Platform, "arch", arch, "binary", self.Path)
 	if onMac {
-		logClock(log, sysinfo.KernelSynced)
+		go logClock(ctx, log, sysinfo.KernelSynced, clockWait)
 	}
 	// The container the agent runs in, for hello's container_engine and
 	// container_rootless: read once, it does not change while the process runs. Only the container image
@@ -328,7 +365,7 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	setup, recheck := setupMeasurement(prof, s, log, droid)
 	err = agent.Run(ctx, agent.Config{Profile: prof, Settings: s, Setup: setup, Recheck: recheck,
 		Self: self, Arch: arch, ReleaseKey: releaseKey, UpgradeChecker: upgradeChecker(getenv, prof.SettingsDir, log),
-		ReleaseKeyNext: keys.NextReleaseKeyFingerprint(), TLS: tlsCfg, Log: log, PinFile: *pinFile,
+		ReleaseKeyNext: keys.NextReleaseKeyFingerprint(), TLS: tlsCfg, Log: log, PinFile: *pinFile, MayGoBack: mayGoBack,
 		NetType: androidNetType(droid), Emulator: emulator, Awake: androidAwake(droid, getenv, log),
 		PackageVersion: packageVersion(prof.Platform, packageVersionFile), LogCounters: probeCounters,
 		ContainerEngine: containerEngine, ContainerRootless: containerRootless,
@@ -365,6 +402,11 @@ func cmdStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 	if err != nil {
 		fmt.Fprintln(stderr, "no status (agent not running?):", err)
 		return exitNoState
+	}
+	if running, known := single.Look(prof.RunDir); known && !running && st.Phase != "stopped" && st.Phase != agent.PhaseConfigError {
+		// What the file says is of an agent that is gone without a word.
+		fmt.Fprintln(stderr, "the agent is not running; its last status is of", time.UnixMilli(st.UpdatedUnixMs).Format(time.RFC3339))
+		st.Phase, st.Connected, st.GatewayID, st.RunningTasks = agent.PhaseNotRunning, false, "", 0
 	}
 	b, _ := json.MarshalIndent(st, "", "  ")
 	fmt.Fprintln(stdout, string(b))

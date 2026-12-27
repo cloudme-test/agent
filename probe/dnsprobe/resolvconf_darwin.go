@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"go.cloud.me/test-agent/internal/libsystem"
+	"go.cloud.me/test-agent/internal/macdns"
 )
 
 // systemConfiguration in ResolvConfPaths stands for the system's DNS
@@ -14,7 +15,7 @@ import (
 const systemConfiguration = "macOS DNS configuration"
 
 // ResolvConfPaths are read in order by SystemResolver: the configuration the
-// system itself resolves names with (macdns.go), and the file it writes for old
+// system itself resolves names with (package macdns), and the file it writes for old
 // programs only when the configuration cannot be had. When it can and names no
 // default resolver (no network), there is none: a file that is still there would
 // be the last network's.
@@ -33,8 +34,26 @@ func configured(path string) (ap netip.AddrPort, known bool, err error) {
 	if !ok {
 		return ap, false, nil
 	}
-	ap, err = parseMacDNS(b, base, interfaceName)
-	return ap, !errors.Is(err, errMacDNSLayout), err
+	ap, err = macdns.Default(b, base, interfaceName)
+	return ap, !errors.Is(err, macdns.ErrLayout), err
+}
+
+// settingsFile is macdns.SettingsFile; tests replace it.
+var settingsFile = macdns.SettingsFile
+
+// PlainResolver returns the server the system asks for name in the clear, false
+// when it asks another way or when that is not certain: DNS over HTTPS or TLS is
+// set up, the name's domain has a resolver of its own, or there is no resolver.
+func PlainResolver(name string) (netip.AddrPort, bool) {
+	b, base, ok := dnsConfiguration()
+	if !ok {
+		return netip.AddrPort{}, false
+	}
+	if own, err := macdns.OwnResolver(b, base, name); own || err != nil || macdns.Encrypted(settingsFile) {
+		return netip.AddrPort{}, false
+	}
+	ap, err := macdns.Default(b, base, interfaceName)
+	return ap, err == nil
 }
 
 // interfaceName is the zone of a link-local address, as the net package writes

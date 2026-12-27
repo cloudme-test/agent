@@ -5,7 +5,13 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
 
 - **Quiénes somos** — Cloud.me Test está a cargo del equipo de operaciones de Cloud.me Test, que es responsable de tus datos
   personales (el «responsable del tratamiento» según el RGPD).
-- **Direcciones IP de invitados** — Para limitar la frecuencia de las solicitudes solo usamos hashes con sal. Las direcciones IP originales se conservan 7 días en el registro de abusos.
+- **Direcciones IP de invitados** — Para limitar la frecuencia de las solicitudes solo usamos hashes con sal. Las direcciones IP originales se conservan 7 días en el registro de abusos. Las pruebas que inicias antes de confirmar tu dirección de correo electrónico cuentan para la cuota de invitado de tu red. Por eso se guardan con tu cuenta y con ese hash, durante el mismo tiempo que la prueba.
+- **Registros** — En cada alta o cambio de dirección de correo guardamos durante 90 días la hora, el dominio de la dirección (nunca la dirección completa), el país, el operador de red y lo que decidió la comprobación automática, junto con hashes con sal de la dirección IP, de su rango de red y de la dirección de correo.
+  Cuando alguien se registra o cambia su dirección de correo, podemos consultar el dominio de la dirección, nunca la dirección en sí, en el servicio público de DNS de Cloudflare para saber si puede recibir correo.
+- **Correos** — Por cada correo que alguien nos pide (para registrarse, confirmar una dirección o establecer una contraseña nueva) y por cada aviso sobre una cuenta guardamos durante 31 días la hora, el tipo de correo y si nos llegó devuelto, junto con hashes con sal de la dirección de correo y del rango de red desde el que se hizo la solicitud. Solo sirve para limitar cuántos correos se pueden provocar a una misma dirección, desde una misma red y en total. La dirección en sí permanece en estos registros solo hasta que se envía el correo, un día como máximo.
+- **Inicio de sesión con GitHub** — Allí donde se ofrece, solo pedimos a GitHub permiso para leer tus direcciones de correo. Guardamos el ID de tu cuenta de
+  GitHub, su dirección principal verificada y el momento en que se vinculó. La primera vez, un código enviado a esa dirección confirma que es tuya; hasta que lo
+  introduzcas, lo que hemos leído espera 30 minutos como máximo.
 - **Direcciones IP de los nodos** — Se guardan en la tabla de nodos, en el historial de cambios de ubicación del nodo y en nuestros
   registros de verificación. Estos registros conservan la dirección que presenta el nodo al comunicarse con nuestros servidores
   de verificación (consulta el plazo en la tabla de «Qué datos comunica el agente de los nodos alojados» más abajo). Solo el
@@ -30,11 +36,13 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
   invitado, sin cuenta. Podemos eliminar las cuentas creadas por menores de 16 años.
 - **Cookies** — El propio sitio solo establece las cookies siguientes. La cookie de inicio de sesión `__Host-cmt_session` tiene una
   validez de hasta 30 días y deja de ser válida al cerrar sesión. La cookie `__Host-cmt_fresh` se establece junto con
-  la de inicio de sesión cuando inicias sesión. Solo guarda su hora de caducidad y la firma correspondiente a este inicio de sesión, y permite que nuestros
-  servidores de otra región te reconozcan en cuanto inicias sesión. Es válida durante 60 segundos y se elimina al
+  la de inicio de sesión cuando inicias sesión y se renueva cada vez que guardas un cambio o inicias una prueba. Solo guarda su hora de caducidad y la firma correspondiente a este inicio de sesión, y permite que nuestros
+  servidores de otra región te reconozcan en cuanto inicias sesión y te muestren lo que acabas de cambiar. Es válida durante 60 segundos y se elimina al
   cerrar sesión.
-  La cookie `__Host-cmt_oauth` se usa en el proceso de inicio
-  de sesión con Google y es válida durante 10 minutos. La cookie de idioma `cmt_lang` guarda el idioma que elegiste en el menú
+  La cookie `__Host-cmt_oauth` se usa para iniciar sesión
+  con una cuenta externa, como la de Google, y es válida durante 10 minutos. La cookie `__Host-cmt_newcomer` se usa, allí donde se ofrece GitHub, mientras
+  el primer inicio de sesión con GitHub espera a que confirmes tu dirección (un valor aleatorio, válida durante 30 minutos). La cookie `__Host-cmt_pk` se usa para iniciar sesión con una llave de acceso
+  cuando se ofrece (un valor aleatorio, válida durante 10 minutos). La cookie de idioma `cmt_lang` guarda el idioma que elegiste en el menú
   de idiomas del sitio o de la documentación o, mientras tienes la sesión iniciada, el idioma guardado en tu cuenta. Es válida durante
   un año, los scripts de la página pueden leerla y no se usa para ningún otro fin.
   La cookie de tema `cmt_theme` contiene el tema del sitio guardado en tu cuenta (Oscuro, Claro o
@@ -63,6 +71,7 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
 
 | Datos | Plazo de conservación |
 |---|---|
+| Cuentas cuya dirección de correo nadie verifica | 30 días después del registro, salvo que haya un nodo, puntos, una cuenta externa vinculada o algo similar |
 | Pruebas de invitados | El plazo establecido para los invitados, con un máximo de 180 días |
 | Pruebas de miembros | Según el nivel de membresía, con un máximo de 180 días |
 | Lo que envías en una comprobación de API | Cifrado, hasta 24 horas después de terminar la prueba | <!-- api-check: on -->
@@ -81,7 +90,7 @@ oficiales, enlazadas en el pie de página del sitio web, prevalecen sobre este r
 | Registros de recompensas | 2 años (registros financieros, como el registro contable de créditos) |
 | Vínculos de invitación | Mientras exista la cuenta y durante los 2 años posteriores a su eliminación |
 | Estadísticas de demanda (un hash con sal de la IP para los invitados y el ID de la cuenta para los miembros) | 35 días |
-| ID de una cuenta de Google desvinculada (para evitar que se vuelva a vincular automáticamente) | Hasta que vuelvas a vincularla o elimines tu cuenta |
+| ID de una cuenta externa desvinculada, como la de Google (para evitar que se vuelva a vincular automáticamente) | Hasta que vuelvas a vincularla o elimines tu cuenta |
 | Registros de los servidores (con ID de cuenta y direcciones de correo electrónico enmascaradas) | En rotación, normalmente unos días |
 | Conexiones de asistentes de IA (nombre, tipo, permisos, hash de la clave, fechas) | Hasta 90 días después de que terminen | <!-- assistants: on -->
 | Llamadas de asistentes de IA (hora, herramienta, resultado, puntos y número de la prueba; no lo que se preguntó) | 30 días | <!-- assistants: on -->

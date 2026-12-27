@@ -37,7 +37,7 @@ type Options struct {
 	Runner  Runner
 	Traffic func(task proto.Task, r proto.Result) int64 // probe.EstimateBytes; nil = not counted
 	Limits  *limits.Limits
-	Buffer  *resultbuf.Buffer // should use the same clock as Now
+	Buffer  *resultbuf.Buffer
 	Load1   func() float64
 	Now     func() time.Time
 	Log     *slog.Logger
@@ -662,7 +662,8 @@ func (m *Manager) deliver(r proto.Result, deadlineUnixMs int64) {
 	if latest := center.Add(maxDeadlineAhead); base.After(latest) {
 		base = latest // a bogus deadline must not keep the entry for years
 	}
-	expires := now.Add(base.Add(resultGrace).Sub(center))
+	bufNow := m.o.Buffer.Now()
+	expires := bufNow.Add(base.Add(resultGrace).Sub(center))
 	m.mu.Unlock()
 
 	stored, dropped := m.o.Buffer.Add(r.TaskID, payload, expires)
@@ -676,7 +677,7 @@ func (m *Manager) deliver(r proto.Result, deadlineUnixMs int64) {
 	if !stored {
 		if s == nil {
 			reason := "larger than the result buffer"
-			if !expires.After(now) {
+			if !expires.After(bufNow) {
 				reason = "expired (past the task deadline plus 10 minutes)"
 			}
 			m.o.Log.Warn("result lost while disconnected", "task", r.TaskID, "reason", reason)

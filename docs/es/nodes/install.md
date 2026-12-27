@@ -463,6 +463,22 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR
 Solo el instalador necesita permisos de administrador. El nodo se ejecuta sin ellos, con una cuenta propia, y [se actualiza automáticamente](./upgrades)
 mediante paquetes firmados.
 
+### Sin pasar por la VPN {#macos-real-line}
+
+Con este comando, el nodo usa la línea y la dirección IP pública propias del Mac, también con una app de VPN activada. No lo uses con la VPN de tu empresa
+o centro de estudios. Qué VPN puede evitar: [VPN y apps de proxy](./macos#real-line).
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN --real-line
+```
+
+En un Mac que ya aloja un nodo, omite `--token YOUR_TOKEN`. La opción se mantiene cuando vuelves a ejecutar el instalador. Para desactivarla, ejecuta el
+comando siguiente: no requiere token, y el nodo y sus demás ajustes se conservan.
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --no-real-line
+```
+
 ### Comprobar {#macos-check}
 
 El script te avisa cuando el nodo se ha conectado. Más adelante:

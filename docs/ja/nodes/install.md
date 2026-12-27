@@ -458,6 +458,22 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR
 
 管理者権限が必要なのはインストーラーだけです。ノードは管理者権限のない専用アカウントで動作し、署名付きパッケージで[自動的にアップグレード](./upgrades)します。
 
+### VPNを迂回してインストール {#macos-real-line}
+
+このコマンドでインストールすると、VPNアプリの接続中も、ノードはMac本来の回線とパブリックIPアドレスを使います。勤務先や学校のVPNでは使わないでください。
+迂回できるVPNについては、[VPNとプロキシのアプリ](./macos#real-line)を参照してください。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN --real-line
+```
+
+すでにノードを運用しているMacでは、`--token YOUR_TOKEN` を省いて実行してください。この設定は、インストーラーを再度実行しても変わりません。
+設定をオフにするには、次のコマンドを実行します。トークンは不要で、ノードとその他の設定は残ります。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --no-real-line
+```
+
 ### 確認 {#macos-check}
 
 ノードが接続すると、スクリプトがそのことを表示します。その後は次のコマンドで確認できます。

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/probe/icmpx"
 	"go.cloud.me/test-agent/proto"
 )
@@ -30,6 +31,8 @@ type Options struct {
 	DNSTCPProbe []netip.AddrPort
 	// DNSTCPTimeout bounds each TCP connect attempt; 0 = 3 s.
 	DNSTCPTimeout time.Duration
+	// NoAPI leaves the API check out, on a node that must refuse it.
+	NoAPI bool
 }
 
 var (
@@ -92,7 +95,9 @@ func Detect(ctx context.Context, o Options) []proto.Capability {
 		out = append(out, proto.CapHTTP3, proto.CapDoQ)
 		// The API check is in the same builds, the server builds: router builds
 		// leave it out to stay small.
-		out = append(out, proto.CapAPI)
+		if !o.NoAPI {
+			out = append(out, proto.CapAPI)
+		}
 	}
 	probes := o.DNSTCPProbe
 	if len(probes) == 0 {
@@ -105,8 +110,7 @@ func Detect(ctx context.Context, o Options) []proto.Capability {
 	}
 	for _, ap := range probes {
 		cctx, cancel := context.WithTimeout(ctx, o.DNSTCPTimeout)
-		var d net.Dialer
-		c, err := d.DialContext(cctx, "tcp", ap.String())
+		c, err := egress.Dialer(nil).DialContext(cctx, "tcp", ap.String())
 		cancel()
 		if err == nil {
 			c.Close()
@@ -121,7 +125,7 @@ func Detect(ctx context.Context, o Options) []proto.Capability {
 // hasRoute reports whether the kernel has a route to ap from a usable source
 // address. Connecting a UDP socket sends nothing.
 func hasRoute(network string, ap netip.AddrPort) bool {
-	c, err := net.Dial(network, ap.String())
+	c, err := egress.Dialer(nil).Dial(network, ap.String())
 	if err != nil {
 		return false
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/quic-go/quic-go"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/netguard"
 )
 
@@ -52,7 +53,13 @@ func Listen(g netguard.Checker, dst netip.AddrPort) (*PinnedConn, error) {
 	if err := g.Check(dst.Addr()); err != nil {
 		return nil, err
 	}
-	udp, err := net.ListenUDP("udp", nil)
+	// A socket of the target's family: one for both is IPv4 only on a Mac whose
+	// owner has set net.inet6.ip6.v6only.
+	network := "udp4"
+	if dst.Addr().Unmap().Is6() {
+		network = "udp6"
+	}
+	udp, err := egress.ListenUDP(context.Background(), network)
 	if err != nil {
 		return nil, err
 	}

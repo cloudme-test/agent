@@ -9,27 +9,26 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { DOCS_LOCALES } from '../.vitepress/locales.gen.mts'
-import { hasRun, indexWords, queryWords } from '../.vitepress/search-words.ts'
+import { hasRun, searchWords } from '../.vitepress/search-words.ts'
 
 const problems: string[] = []
 
-/** [text, the words of the index, the words of a query]. */
-const WORDS: [string, string, string][] = [
-  ['安装令牌', '安装 装令 令牌 牌', '安装 装令 令牌'],
-  ['一次性安装令牌。', '一次 次性 性安 安装 装令 令牌 牌', '一次 次性 性安 安装 装令 令牌'],
-  ['DNS服务器', 'DNS 服务 务器 器', 'DNS 服务 务器'],
-  ['用 IPv6测速', '用 IPv6 测速 速', '用 IPv6 测速'],
-  ['牌', '牌', '牌'],
-  ['インストール用トークン', 'イン ンス スト トー ール ル用 用ト トー ーク クン ン', 'イン ンス スト トー ール ル用 用ト トー ーク クン'],
-  ['使い方・設定', '使い い方 方 設定 定', '使い い方 設定'],
-  ['install token, node-7', 'install token node 7', 'install token node 7'],
-  ['설치 토큰', '설치 토큰', '설치 토큰'],
-  ['Токен установки', 'Токен установки', 'Токен установки'],
+/** [text, its words]. */
+const WORDS: [string, string][] = [
+  ['安装令牌', '安装 装令 令牌'],
+  ['一次性安装令牌。', '一次 次性 性安 安装 装令 令牌'],
+  ['DNS服务器', 'DNS 服务 务器'],
+  ['用 IPv6测速', '用 IPv6 测速'],
+  ['牌', '牌'],
+  ['インストール用トークン', 'イン ンス スト トー ール ル用 用ト トー ーク クン'],
+  ['使い方・設定', '使い い方 設定'],
+  ['install token, node-7', 'install token node 7'],
+  ['설치 토큰', '설치 토큰'],
+  ['Токен установки', 'Токен установки'],
 ]
-for (const [text, index, query] of WORDS) {
-  const words = (list: string[]) => list.filter(Boolean).join(' ')
-  if (words(indexWords(text)) !== index) problems.push(`${text}: the index's words are ${words(indexWords(text))}, want ${index}`)
-  if (words(queryWords(text)) !== query) problems.push(`${text}: the query's words are ${words(queryWords(text))}, want ${query}`)
+for (const [text, want] of WORDS) {
+  const words = searchWords(text).filter(Boolean).join(' ')
+  if (words !== want) problems.push(`${text}: its words are ${words}, want ${want}`)
 }
 
 /**
@@ -47,19 +46,22 @@ const FOUND: Record<string, [string, string][]> = {
   ru: [['токен установки', 'nodes/install'], ['кредиты', 'nodes/rules']],
   'pt-BR': [['token de instalação', 'nodes/install'], ['créditos', 'nodes/rules']],
 }
-/** The pages of a language whose text has the words, by their address: what a search for them must find, wherever they stand in a clause. */
+/** The pages of a language whose text has the words, but for its blocks of code, by their address: what a search for them must find, wherever they stand in a clause. */
 function pagesWith(typed: string, dir: string, pages: readonly string[]): string[] {
   return pages.filter((f) => {
     const html = readFileSync(join(dist!, dir, f), 'utf8')
     const from = html.indexOf('<main')
-    const text = html.slice(from, html.indexOf('</main>', from)).replace(/<[^>]*>/g, '')
+    const text = html.slice(from, html.indexOf('</main>', from)).replace(/<pre[\s\S]*?<\/pre>/g, '').replace(/<[^>]*>/g, '')
     return from >= 0 && text.includes(typed)
   }).map((f) => `/docs/${dir}${f.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '')}`)
 }
 /** How far down the list the page may be: a reader sees about this many results without scrolling. */
 const FIRST = 5
-/** The most an index may weigh compressed: it is fetched when the search is first opened. */
-const MAX_GZIP_KB = 90
+/**
+ * The most an index may weigh compressed: it is fetched when the search is first opened, never with a page.
+ * 95 since the pages for macOS (Chinese: 91.5); when it is reached, look at what the index holds before raising it again.
+ */
+const MAX_GZIP_KB = 95
 
 const dist = process.argv[2]
 if (process.argv.length > 3) {

@@ -458,6 +458,22 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR
 
 관리자 권한은 설치 스크립트에만 필요합니다. 노드는 관리자 권한이 없는 전용 계정으로 실행되며, 서명된 패키지로 [자동 업그레이드](./upgrades)합니다.
 
+### VPN을 우회하여 설치 {#macos-real-line}
+
+이 명령으로 설치하면 VPN 앱이 켜져 있어도 노드가 Mac 자체의 회선과 공인 IP 주소를 사용합니다. 회사나 학교의 VPN에는 사용하지 마세요.
+우회할 수 있는 VPN은 [VPN 및 프록시 앱](./macos#real-line)을 참조하세요.
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN --real-line
+```
+
+이미 노드를 운영 중인 Mac에서는 `--token YOUR_TOKEN`을 빼고 실행하세요. 설치 프로그램을 다시 실행해도 이 설정은 유지됩니다.
+설정을 끄려면 다음 명령을 실행하세요. 토큰은 필요 없으며 노드와 다른 설정은 그대로 남습니다.
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --no-real-line
+```
+
 ### 확인 {#macos-check}
 
 노드가 연결되면 스크립트가 알려 줍니다. 이후에는 다음 명령으로 확인하세요.

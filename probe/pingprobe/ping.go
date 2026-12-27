@@ -2,10 +2,8 @@ package pingprobe
 
 import (
 	"context"
-	"errors"
 	"net/netip"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"go.cloud.me/test-agent/netguard"
@@ -48,7 +46,7 @@ func (e *icmpEcho) echo(ctx context.Context, seq int, timeout time.Duration) flo
 	defer e.d.Unregister(k)
 	sent, err := e.d.SendEcho(seq, 0, e.payload)
 	if err != nil {
-		if errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) {
+		if core.IsUnreachable(err) {
 			e.unreachable.Add(1)
 		}
 		return core.Lost

@@ -63,6 +63,9 @@ type Pending struct {
 	URL            string `json:"url"`
 	DeadlineUnixMs int64  `json:"deadline_unix_ms"`
 	Starts         int    `json:"starts"`
+	// ExcusedMs is how long this version was without a line to use, which did not count
+	// against it (Upgrader.Excuse). An older launcher that writes the state drops it.
+	ExcusedMs int64 `json:"excused_ms,omitempty"`
 }
 
 // Blocked is a version that must not be installed before UntilUnixMs: from
@@ -298,6 +301,26 @@ func Rollback(s *State, reason string, now time.Time) {
 	s.RollbackUntilUnixMs = 0
 }
 
+// pendingCurrent is Pending when it is about the current binary, else nil.
+func (s *State) pendingCurrent() *Pending {
+	if s.Pending == nil || s.Current == nil || !sameVersion(s.Pending.Version, s.Current.Version) {
+		return nil
+	}
+	return s.Pending
+}
+
+// over is why a version that awaits its welcome is not started once more, ""
+// while it is.
+func (p *Pending) over(now time.Time) string {
+	switch {
+	case p.Starts >= MaxStarts:
+		return reasonCrashLoop
+	case now.UnixMilli() > p.DeadlineUnixMs+graceMs:
+		return reasonHealthTimeout
+	}
+	return ""
+}
+
 // LaunchDecision is the result of DecideLaunch.
 type LaunchDecision struct {
 	Exec    string // binary to exec; "" = keep running self
@@ -320,22 +343,25 @@ func DecideLaunch(s State, self Binary, now time.Time, exists func(string) bool)
 		}
 		newer, err := version.Compare(cur.Version, self.Version)
 		back := newer < 0 && st.TakenBack != "" && sameVersion(st.TakenBack, self.Version)
-		if err != nil || newer <= 0 && !back || !exists(cur.Path) {
+		usable := err == nil && (newer > 0 || back)
+		p := st.pendingCurrent()
+		if usable && p != nil {
+			// Asked before whether the file is there: a rollback that could not be
+			// saved has removed it (saveAndPrune), and is made up for here.
+			if reason := p.over(now); reason != "" {
+				Rollback(st, reason, now)
+				d.Changed = true
+				continue
+			}
+		}
+		if !usable || !exists(cur.Path) {
 			st.Current, st.Previous, st.Pending, st.TakenBack = nil, nil, nil, ""
 			d.Changed = true
 			return d
 		}
-		if p := st.Pending; p != nil && sameVersion(p.Version, cur.Version) {
+		if p != nil {
 			p.Starts++
 			d.Changed = true
-			if p.Starts > MaxStarts || now.UnixMilli() > p.DeadlineUnixMs+graceMs {
-				reason := reasonHealthTimeout
-				if p.Starts > MaxStarts {
-					reason = reasonCrashLoop
-				}
-				Rollback(st, reason, now)
-				continue
-			}
 		}
 		d.Exec = cur.Path
 		return d

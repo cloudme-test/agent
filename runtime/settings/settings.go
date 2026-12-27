@@ -39,6 +39,7 @@ type Settings struct {
 	ClockWait      time.Duration
 	UpgradeHealth  time.Duration
 	LogLevel       slog.Level
+	RealLine       string   // "" off, "1", or the name of an interface (package egress)
 	Warnings       []string // unknown keys in the file, unknown kinds in CMT_ALLOWED_KINDS
 }
 
@@ -46,7 +47,13 @@ var keys = []string{
 	"CMT_TOKEN", "CMT_CENTER", "CMT_FALLBACK_URL", "CMT_EXTRA_CA", "CMT_CHANNEL", "CMT_MAX_CONCURRENCY",
 	"CMT_TRAFFIC_DAY_MB", "CMT_TRAFFIC_MONTH_MB", "CMT_ALLOWED_KINDS", "CMT_ACTIVE_HOURS", "CMT_TZ_OFFSET",
 	"CMT_MEM_LIMIT_MB", "CMT_CLOCK_WAIT_SEC", "CMT_UPGRADE_HEALTH_SEC", "CMT_LOG_LEVEL",
+	RealLineKey,
 }
+
+// RealLineKey is the setting for the option to use a Mac's own line although a VPN
+// is on. A program that knows the option has this text in it: that is how the
+// installer, and an agent asked to go back to an older one, tell.
+const RealLineKey = "CMT_REAL_LINE"
 
 // Load reads confFile (a missing file is fine; "" skips it) and then the
 // environment. Unknown keys in the file and unknown kinds in CMT_ALLOWED_KINDS
@@ -186,6 +193,12 @@ func parse(raw map[string]string) (Settings, error) {
 			*it.dst = time.Duration(n) * time.Second
 		}
 	}
+	if v := raw[RealLineKey]; v != "" && v != "0" {
+		if v != "1" && !macInterface(v) {
+			return bad(RealLineKey, "must be 1, 0 or the name of an Ethernet or Wi-Fi interface such as en0")
+		}
+		s.RealLine = v
+	}
 	if v := raw["CMT_ALLOWED_KINDS"]; v != "" {
 		// From 1.2 on, a kind this agent does not know is skipped with a
 		// warning: a list written for a newer agent (or a LuCI page that
@@ -296,4 +309,14 @@ func ParseOffset(s string) (int, error) {
 		return 0, fmt.Errorf("offset %q out of range", s)
 	}
 	return off, nil
+}
+
+// macInterface reports whether s can be the name of an Ethernet or Wi-Fi interface
+// of a Mac: en and a number.
+func macInterface(s string) bool {
+	n, ok := strings.CutPrefix(s, "en")
+	if !ok || n == "" || len(n) > 3 {
+		return false
+	}
+	return strings.Trim(n, "0123456789") == ""
 }

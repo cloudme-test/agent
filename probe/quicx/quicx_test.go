@@ -187,3 +187,28 @@ func TestListenChecksTheGuard(t *testing.T) {
 		t.Fatalf("another port: %v, want blocked", err)
 	}
 }
+
+// The socket is of the target's family. One for both is IPv4 only on a Mac whose
+// owner has set net.inet6.ip6.v6only, and could not send to an IPv6 target.
+func TestListenTakesTheTargetsFamily(t *testing.T) {
+	allowAll := netguardtest.Allow(netguardtest.Loopback(t), netip.MustParseAddr("127.0.0.1"), netip.IPv6Loopback())
+	for addr, v4 := range map[string]bool{"127.0.0.1": true, "::ffff:127.0.0.1": true, "::1": false} {
+		dst := netip.AddrPortFrom(netip.MustParseAddr(addr), 443)
+		c, err := Listen(allowAll, dst)
+		if !v4 && err != nil {
+			t.Logf("no IPv6 here: %v", err)
+			continue
+		}
+		if err != nil {
+			if dst.Addr().Is4In6() {
+				continue // the guard refuses the form
+			}
+			t.Fatal(err)
+		}
+		local := netip.MustParseAddrPort(c.LocalAddr().String()).Addr()
+		c.Close()
+		if local.Is4() != v4 {
+			t.Errorf("for %s a socket on %s", addr, local)
+		}
+	}
+}

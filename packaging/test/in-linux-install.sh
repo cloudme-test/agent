@@ -50,7 +50,7 @@ same() { [ "$(cksum <"$1")" = "$(cksum <"$2")" ]; }   # cmp is not in every imag
 agent_bin_src="$dist/dl/agent/$ver/cloudme-test-agent-$ver-server-amd64"
 [ -f "$agent_bin_src" ] || fail "no $agent_bin_src (make build)"
 for c in setpriv getent useradd; do command -v "$c" >/dev/null || fail "$c is not installed in the image"; done
-apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null
+apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates openssl python3 procps >/dev/null
 
 # --- helpers ------------------------------------------------------------------------
 ncenter=0
@@ -248,6 +248,35 @@ refuse_manifest esc "size mismatch" < <(awk '$1 == "version" { $2 = $2 "\033[31m
 ! grep -q "$(printf '\033')" "$work/out" || fail "a control character of the manifest reached the terminal"
 step "malformed manifest fields (a fourth field, a glob or upper-case checksum, a size with a unit) are refused; the version is printed without control characters"
 
+# Downloads that must not be trusted: a server that redirects, never stops, or brings nothing, and
+# one that is only slow.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=127.0.0.1 \
+  -addext subjectAltName=IP:127.0.0.1 -keyout "$work/bad.key" -out "$work/bad.pem" 2>/dev/null
+python3 -I "$pk/test/bad-dl-server.py" "$work/bad.pem" "$work/bad.key" "$agent_bin_src" "$work/bad.log" linux stable.txt >"$work/bad.port" 2>/dev/null &
+pids+=("$!"); for _ in $(seq 50); do [ -s "$work/bad.port" ] && break; sleep 0.1; done
+bad="https://127.0.0.1:$(cat "$work/bad.port")"
+used_kb() { { du -sk "$work" 2>/dev/null || true; } | cut -f1; } # a file may go while it is counted
+before_kb=$(used_kb)
+bad_download() { # <case> <text>
+  local rc=0 p n
+  : >"$work/bad.log"
+  CMT_INSTALL_STALL_SEC=2 TMPDIR="$work" timeout 90 sh "$inst" --token tok --base-url "$bad/$1" --extra-ca "$work/bad.pem" >"$work/out" 2>&1 & p=$!
+  while kill -0 "$p" 2>/dev/null; do
+    n=$(used_kb); if [ "${n:-0}" -ge $((before_kb + 60000)) ]; then kill "$p" || true; pkill curl || true; fail "download case $1: it does not stop writing"; fi
+    sleep 0.1
+  done
+  wait "$p" || rc=$?
+  [ "$rc" = 1 ] || fail "download case $1: exit $rc (124: it hung): $(tail -n 5 "$work/out")"
+  grep -q -- "$2" "$work/out" || fail "download case $1: no '$2' in: $(cat "$work/out")"
+  assert_clean "after the download case $1"
+}
+bad_download redirlist "download failed"; ! grep -q '^/good/' "$work/bad.log" || fail "a redirect of the list was followed"
+bad_download redirprog "download failed"; ! grep -q '^/good/' "$work/bad.log" || fail "a redirect of the program was followed"
+for c in endlesslist endlessprog hanglist hangprog; do bad_download "$c" "download failed"; done
+bad_download huge "malformed size"; bad_download big "malformed size"
+bad_download slow "checksum mismatch"
+step "downloads: redirects are not followed, a server that never stops or brings nothing is given up, a slow one is waited for, sizes beyond reason are refused"
+
 # The token from a file: no command has it as an argument at any time, which every user of the
 # machine could read. What runs is written down all the while (the test's own center, which is
 # started with its tokens, left out).
@@ -370,7 +399,12 @@ stale() { # <phase> <connected>
 }
 systemctl stop cloudme-test.service
 stale need_token false
-/usr/local/bin/cloudme-test-agent status --platform linux >"$work/stale.out" 2>&1 && fail "the stale status was not parsed as expected"
+# Beside the lock file of the agent that is gone, status says that nothing runs. The installer looks at
+# a copy of the status alone, which still says need_token.
+/usr/local/bin/cloudme-test-agent status --platform linux >"$work/stale.out" 2>&1 && fail "a stale status counts as connected"
+grep -q '"phase": "not_running"' "$work/stale.out" || fail "status does not say that the agent is gone: $(cat "$work/stale.out")"
+mkdir -p "$work/stale"; cp /run/cloudme-test/status.json "$work/stale/"
+/usr/local/bin/cloudme-test-agent status --platform linux --run-dir "$work/stale" >"$work/stale.out" 2>&1 && fail "the stale status was not parsed as expected"
 grep -q '"phase": "need_token"' "$work/stale.out" || fail "the stale need_token status is not what status reports: $(cat "$work/stale.out")"
 install_ok "$work/out5" "${base[@]}"
 grep -q "connected as node nLinInst1" "$work/out5" || fail "a stale need_token status was believed: $(cat "$work/out5")"

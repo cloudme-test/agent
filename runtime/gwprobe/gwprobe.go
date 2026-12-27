@@ -84,6 +84,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/gwselect"
 	"go.cloud.me/test-agent/runtime/identity"
@@ -110,6 +111,7 @@ var closeWait = 5 * time.Second
 // Config describes the probes of one agent.
 type Config struct {
 	Identity identity.Identity
+	Control  egress.ControlFunc // as session.Config.Control
 	// Hello is the hello the agent would use for a session. Probe sends a copy
 	// without BufferedTasks and LastUpgrade, with ProtocolVersion set, Channel
 	// defaulted to stable and Capabilities nil turned into [] (the same
@@ -257,7 +259,7 @@ func run(ctx context.Context, c Config, gatewayID, target string, tlsCfg *tls.Co
 	// The same transport rules as a session: the WebSocket upgrade needs HTTP/1.1,
 	// and a non-nil TLS config with an empty TLSNextProto keeps net/http from
 	// enabling HTTP/2. The caller's config is used as it is.
-	tr := &http.Transport{TLSClientConfig: tlsCfg,
+	tr := &http.Transport{TLSClientConfig: tlsCfg, DialContext: egress.DialContext(c.Control),
 		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}}
 	defer tr.CloseIdleConnections() // a refused upgrade (HTTP 503) leaves a keep-alive connection behind
 	header := http.Header{}

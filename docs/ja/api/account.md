@@ -62,6 +62,7 @@ curl https://www.cloud.me/api/v1/usage \
 
 | 名前 | 型 | 説明 |
 |---|---|---|
+| `confirm_email` | boolean | The account's email address is not confirmed: until it is, the account tests on the guests' allowance of its network address, shared with everybody there, and takes the captcha. Get-usage only; absent otherwise |
 | `contributor_level` | integer (≥ 0, ≤ 8) | Level of the node contributor tier, 1 to 8; 0: not a node contributor |
 | `credits` | [CreditBalance](#object-creditbalance) | Members only: test credits |
 | `limits` | [UsageLimits](#object-usagelimits) | What the caller's tier allows; the higher value of each item for somebody with several tiers |

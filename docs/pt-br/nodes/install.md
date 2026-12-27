@@ -463,6 +463,22 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR
 Só o instalador precisa de permissões de administrador. O nó é executado sem elas, com uma conta própria, e [se atualiza automaticamente](./upgrades) com
 pacotes assinados.
 
+### Sem passar pela VPN {#macos-real-line}
+
+Com este comando, o nó usa a conexão e o endereço IP público do próprio Mac, mesmo com um app de VPN ligado. Não use com a VPN da sua empresa ou escola.
+Quais VPNs ele consegue evitar: [VPN e apps de proxy](./macos#real-line).
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN --real-line
+```
+
+Em um Mac que já hospeda um nó, omita `--token YOUR_TOKEN`. A opção continua valendo quando você executa o instalador de novo. Para desativá-la, execute o
+comando a seguir: não é preciso um token, e o nó e as outras configurações são mantidos.
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --no-real-line
+```
+
 ### Verificar {#macos-check}
 
 O script avisa quando o nó se conecta. Depois, execute:

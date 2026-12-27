@@ -15,6 +15,7 @@ import (
 	"golang.org/x/net/ipv6"
 	"golang.org/x/sys/unix"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/probe/rxstamp"
 )
 
@@ -71,6 +72,10 @@ func listenSock(fam int, _ string) (sock, error) {
 	syscall.ForkLock.RUnlock()
 	if err != nil {
 		return nil, os.NewSyscallError("socket", err)
+	}
+	if err := egress.Bind(fd, fam == 6); err != nil {
+		unix.Close(fd)
+		return nil, err
 	}
 	if fam == 4 { // messages without the IP header, as IPv6 gives them
 		if err := unix.SetsockoptInt(fd, unix.IPPROTO_IP, unix.IP_STRIPHDR, 1); err != nil {

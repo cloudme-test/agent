@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -91,6 +92,9 @@ type taskTrack struct {
 
 // Center is the fake center plus its gateways.
 type Center struct {
+	traces  atomic.Int32
+	traceIP atomic.Pointer[func(n int) string]
+
 	URL     string
 	CAPEM   []byte
 	RootCAs *x509.CertPool
@@ -172,6 +176,7 @@ func New(o Options) (*Center, error) {
 	mux.HandleFunc("POST "+proto.RegisterPath, c.register)
 	mux.HandleFunc("GET "+proto.BootstrapPath, c.bootstrap)
 	mux.HandleFunc("GET /dl/", c.download)
+	mux.HandleFunc("GET /cdn-cgi/trace", c.trace)
 	mux.Handle("GET /v1/ws", c.fallback)
 	mux.HandleFunc("GET "+proto.RTTProbePath, c.fallbackProbe)
 	if o.ListFallback {
@@ -420,6 +425,21 @@ func (c *Center) Downloads(name string) int {
 	defer c.mu.Unlock()
 	return c.downloads[name]
 }
+
+// trace is the page of the center's web address that says where a request came from.
+func (c *Center) trace(w http.ResponseWriter, r *http.Request) {
+	n := int(c.traces.Add(1))
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if f := c.traceIP.Load(); f != nil {
+		ip = (*f)(n)
+	}
+	_, _ = fmt.Fprintf(w, "fl=1\nh=%s\nip=%s\nts=1\n", r.Host, ip)
+}
+
+// Traces is how often the page /cdn-cgi/trace was asked for. SetTrace has it name the
+// address f gives for the n-th request instead of the real one.
+func (c *Center) Traces() int                   { return int(c.traces.Load()) }
+func (c *Center) SetTrace(f func(n int) string) { c.traceIP.Store(&f) }
 
 // Gateway returns the gateway with id ("fallback" is the center's own /v1/ws).
 func (c *Center) Gateway(id string) *Gateway {

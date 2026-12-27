@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ import (
 )
 
 const (
-	lo0, en0, utun4, ppp0 = 1, 15, 22, 30 // interface indexes of the tables below
+	lo0, en0, en1, utun4, ppp0 = 1, 15, 16, 22, 30 // interface indexes of the tables below
 
 	up     = syscall.RTF_UP
 	gate   = syscall.RTF_UP | syscall.RTF_GATEWAY
@@ -111,6 +112,8 @@ var (
 
 func onLoopback(index int) bool { return index == lo0 }
 
+var tunnels = map[int]bool{utun4: true, ppp0: true}
+
 func fetchOf(t *testing.T, t4, t6 []entry) func(int, route.RIBType, int) ([]byte, error) {
 	return func(af int, typ route.RIBType, _ int) ([]byte, error) {
 		if typ != route.RIBTypeRoute {
@@ -135,7 +138,7 @@ func prefixes(s ...string) (out []netip.Prefix) {
 // the host routes the system makes for each destination are not taken for
 // networks of the machine, which would refuse public targets.
 func TestRIBRoutes(t *testing.T) {
-	gws, onLink, err := ribRoutes(fetchOf(t, table4, table6), onLoopback)
+	gws, onLink, err := ribRoutes(fetchOf(t, table4, table6), onLoopback, pastTunnels(0, tunnels))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,10 +195,12 @@ func TestRIBRoutesFailClosed(t *testing.T) {
 				}
 				return good[a], nil
 			}
-			if gws, onLink, err := ribRoutes(fetch, onLoopback); err == nil {
+			if gws, onLink, err := ribRoutes(fetch, onLoopback, pastTunnels(0, tunnels)); err == nil {
 				t.Errorf("family %d, %s: %v %v, want an error", af, name, gws, onLink)
 			}
-			ln, err := systemLocalNets(func() ([]netip.Addr, []netip.Prefix, error) { return ribRoutes(fetch, onLoopback) })
+			ln, err := systemLocalNets(func() ([]netip.Addr, []netip.Prefix, error) {
+				return ribRoutes(fetch, onLoopback, pastTunnels(0, tunnels))
+			})
 			g, nerr := New(Options{LocalNets: func() (LocalNets, error) { return ln, err }})
 			if nerr != nil {
 				t.Fatal(nerr)
@@ -294,8 +299,8 @@ func TestSystemLocalNets(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, line := range strings.Split(string(out), "\n") {
-			f := strings.Fields(line)
-			if len(f) < 8 || !strings.HasPrefix(f[3], "U") {
+			f := netstatFields(line)
+			if f == nil {
 				continue
 			}
 			gw, _, _ := strings.Cut(f[1], "%")
@@ -323,6 +328,38 @@ func TestSystemLocalNets(t *testing.T) {
 	}
 }
 
+// netstatFields are the columns of a line of "netstat -rnl": Destination, Gateway,
+// RT_IFA, Flags, Refs, Use, Mtu, Netif and perhaps Expire. RT_IFA is blank for a
+// route without an address of its own; nil: no route.
+func netstatFields(line string) []string {
+	f := strings.Fields(line)
+	if len(f) >= 7 && strings.HasPrefix(f[2], "U") && strings.Trim(f[3], "0123456789") == "" {
+		f = slices.Insert(f, 2, "")
+	}
+	if len(f) < 8 || !strings.HasPrefix(f[3], "U") {
+		return nil
+	}
+	return f
+}
+
+func TestNetstatFields(t *testing.T) {
+	for line, want := range map[string]string{
+		"10.1.2/24          link#15            192.0.2.7          UCS                   0        0   1500          en0      !":   "UCS en0",
+		"100.64/10          link#22                               UCS                   0        0   1280        utun4":          "UCS utun4",
+		"default            192.0.2.1          192.0.2.7          UGScg               100        0   1500          en0":          "UGScg en0",
+		"Destination        Gateway            RT_IFA             Flags                Refs      Use    Mtu        Netif Expire": "",
+		"Internet:": "", "": "",
+	} {
+		got := ""
+		if f := netstatFields(line); f != nil {
+			got = f[3] + " " + f[7]
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", line, got, want)
+		}
+	}
+}
+
 // netstatPrefix reads netstat's short forms: "192.168.1" is 192.168.1.0/24,
 // "100.64/10" has a length, a full address without one is a host.
 func netstatPrefix(s string) (netip.Prefix, bool) {
@@ -342,4 +379,105 @@ func netstatPrefix(s string) (netip.Prefix, bool) {
 	}
 	a, err := netip.ParseAddr(addr)
 	return netip.PrefixFrom(a, bits), err == nil
+}
+
+// A refresh that began before the Mac slept ends after the networks were read
+// anew: what it read is of the network the Mac has left.
+func TestLocalCacheDropsARefreshFromBeforeTheSleep(t *testing.T) {
+	start := time.Now()
+	var mu sync.Mutex
+	now, network := start, "45.76.10.0/24"
+	set := func(at time.Time, n string) { mu.Lock(); defer mu.Unlock(); now, network = at, n }
+	hold, reading := make(chan struct{}), make(chan struct{})
+	reads := 0
+	c := NewLocalCache(func() (LocalNets, error) {
+		mu.Lock()
+		reads++
+		n, second := network, reads == 2
+		mu.Unlock()
+		if second { // the refresh: it has read, and the Mac goes to sleep
+			close(reading)
+			<-hold
+		}
+		return LocalNets{Prefixes: prefixes(n)}, nil
+	}, 30*time.Second)
+	c.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	get := func() string {
+		ln, err := c.Get()
+		if err != nil || len(ln.Prefixes) != 1 {
+			t.Fatal(ln, err)
+		}
+		return ln.Prefixes[0].String()
+	}
+	get()
+	set(start.Add(31*time.Second), "45.76.10.0/24")
+	get()
+	<-reading
+	set(start.Round(-1).Add(8*time.Hour), "203.0.114.0/24")
+	if n := get(); n != "203.0.114.0/24" {
+		t.Fatalf("after waking up: %s", n)
+	}
+	close(hold)
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		c.mu.Lock()
+		over := !c.refreshing
+		c.mu.Unlock()
+		if over {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the refresh does not end")
+		}
+	}
+	if n := get(); n != "203.0.114.0/24" {
+		t.Fatalf("after the old refresh: %s", n)
+	}
+	set(start.Round(-1).Add(8*time.Hour+31*time.Second), "198.51.100.0/24") // refreshes go on
+	for end := time.Now().Add(5 * time.Second); get() != "198.51.100.0/24"; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no refresh any more")
+		}
+	}
+}
+
+// With the option to use the Mac's own line a public address a VPN takes to itself
+// is no network of the machine: the tests do not go by the VPN. Everything else
+// stays what it was, and without the option all of it.
+func TestRoutesPastAVPN(t *testing.T) {
+	t4 := append(slices.Clone(table4),
+		entry{"45.76.20.0/24", "", utun4, up},   // a public network the VPN routes
+		entry{"45.76.21.9/32", "", utun4, host}, // one server
+		entry{"45.76.22.0/24", "", en0, up},     // the line's own
+		entry{"45.76.23.0/24", "", en1, up},     // another network the Mac is in
+		entry{"10.20.0.0/16", "", utun4, up},    // a company's, private
+		entry{"0.0.0.0/2", "", utun4, up})       // everything, in pieces
+	t6 := append(slices.Clone(table6), entry{"2606:4700:77::/48", "", utun4, up})
+	nets := func(line int) []netip.Prefix {
+		_, onLink, err := ribRoutes(fetchOf(t, t4, t6), onLoopback, pastTunnels(line, tunnels))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return onLink
+	}
+	off, on := nets(0), nets(en0)
+	var gone []string
+	for _, p := range off {
+		if !slices.Contains(on, p) {
+			gone = append(gone, p.String())
+		}
+	}
+	slices.Sort(gone)
+	if want := []string{"2606:4700:77::/48", "45.76.20.0/24", "45.76.21.9/32"}; !slices.Equal(gone, want) {
+		t.Errorf("open with the option: %v, want %v", gone, want)
+	}
+	for _, p := range on {
+		if !slices.Contains(off, p) {
+			t.Errorf("%s is new with the option", p)
+		}
+	}
+	for _, p := range prefixes("45.76.22.0/24", "45.76.23.0/24", "10.20.0.0/16", "100.100.0.0/16", "fd7a:115c:a1e0::/48", "192.168.1.0/24") {
+		if !slices.Contains(on, p) {
+			t.Errorf("%s is open with the option", p)
+		}
+	}
 }

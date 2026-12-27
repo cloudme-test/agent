@@ -252,6 +252,7 @@ type LocalCache struct {
 	loaded     bool
 	refreshing bool
 	at         time.Time
+	reads      uint64 // times Get has read them itself: a refresh from before that is too old
 	val        LocalNets
 	err        error
 }
@@ -276,18 +277,24 @@ func (c *LocalCache) Get() (LocalNets, error) {
 	case !c.loaded, movesAbout && c.now().Round(-1).Sub(c.at.Round(-1)) >= 2*c.ttl:
 		c.val, c.err = safeLoad(c.fn)
 		c.at, c.loaded = c.now(), true
+		c.reads++
 	case !c.refreshing && c.now().Sub(c.at) >= c.ttl:
 		c.refreshing = true
-		go c.refresh()
+		go c.refresh(c.reads)
 	}
 	return c.val, c.err
 }
 
-func (c *LocalCache) refresh() {
+// refresh reads the networks. What it read is dropped when Get has read them
+// meanwhile: a Mac may sleep between the two lines, and wake in another network.
+func (c *LocalCache) refresh(reads uint64) {
 	val, err := safeLoad(c.fn)
 	c.mu.Lock()
-	c.val, c.err, c.at, c.refreshing = val, err, c.now(), false
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	c.refreshing = false
+	if c.reads == reads {
+		c.val, c.err, c.at = val, err, c.now()
+	}
 }
 
 // safeLoad calls fn; a panic becomes an error (the refresh runs on its own

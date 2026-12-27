@@ -46,6 +46,8 @@ while read -r arch _goarch _env _main server macos; do
     if [ "$fl" = macos ]; then
       case "$arch" in amd64) mach='Mach-O 64-bit (x86_64 executable|executable x86_64)' ;; *) mach='Mach-O 64-bit (arm64 executable|executable arm64)' ;; esac
       printf '%s\n' "$desc" | grep -Eq "^$mach" || bad "WRONG MACHINE $name: $desc"
+      # macos/install.sh --real-line looks for this text to tell a program that knows the option.
+      LC_ALL=C grep -qaF CMT_REAL_LINE "$f" || bad "NO TEXT CMT_REAL_LINE in $name"
       # LC_CODE_SIGNATURE is load command 0x1d; its blob starts with the magic FADE0CC0.
       if [ "$arch" = arm64 ] && ! LC_ALL=C grep -qaP '\xfa\xde\x0c\xc0' "$f"; then bad "NO SIGNATURE $name"; fi
     elif [ "$fl" = router ]; then

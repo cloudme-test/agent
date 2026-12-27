@@ -10,13 +10,27 @@ import (
 // StatusFile is written into the run directory.
 const StatusFile = "status.json"
 
+const (
+	// PhaseConfigError: the settings cannot be used (LastError); the agent does not
+	// run with them.
+	PhaseConfigError = "config_error"
+	phaseRegistering = "registering"
+	// PhaseNoLine: the owner wants the Mac's own line used, and it cannot be
+	// (Status.RealLine). The agent stays offline and never goes by the VPN.
+	PhaseNoLine = "no_real_line"
+	// PhaseNotRunning is never in the file.
+	PhaseNotRunning = "not_running"
+)
+
 // maxStatusBytes bounds what ReadStatus reads; a status file is a few hundred
 // bytes.
 const maxStatusBytes = 256 << 10
 
 // Status is what the LuCI page, `cloudme-test-agent status`, install scripts and
 // tests read. Phase is one of: starting, clock, need_token, registering,
-// token_rejected, identity_error, connecting, connected, waiting, stopped.
+// token_rejected, identity_error, connecting, connected, waiting, stopped,
+// config_error, no_real_line. `status` alone says not_running, of an agent that ended without a
+// word (package single).
 type Status struct {
 	Version           string               `json:"version"`
 	NodeID            string               `json:"node_id,omitempty"`
@@ -31,7 +45,9 @@ type Status struct {
 	LimitedBy         string               `json:"limited_by,omitempty"`
 	LastError         string               `json:"last_error,omitempty"`
 	LastUpgrade       *proto.UpgradeReport `json:"last_upgrade,omitempty"`
-	UpdatedUnixMs     int64                `json:"updated_unix_ms"` // when it was written, which is when something in it had changed
+	RealLine          string               `json:"real_line,omitempty"`      // with the option on: the interface in use, or "unavailable: " and why
+	RealLineNote      string               `json:"real_line_note,omitempty"` // what the comparison of the exits found
+	UpdatedUnixMs     int64                `json:"updated_unix_ms"`          // when it was written, which is when something in it had changed
 }
 
 // texts are s without the time, whole and without the counts that every test

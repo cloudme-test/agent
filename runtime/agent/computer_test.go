@@ -4,6 +4,7 @@ package agent_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -135,5 +136,36 @@ func TestADownloadCutOffByASleepIsTakenUpAgain(t *testing.T) {
 	}
 	if st, _ := upgrade.LoadState(h.cfg.Profile.BinDir); st.Current == nil || st.Current.Version != "v1.1.0" {
 		t.Errorf("state %+v", st)
+	}
+}
+
+// The center does not wait for a result while the computer sleeps: one that was not
+// confirmed before is not sent any more after a night.
+func TestAResultExpiresInASleep(t *testing.T) {
+	pc := awaketest.NewComputer()
+	pc.Sleep(5 * time.Hour)
+	h := newHarness(t, fakegw.Options{NoResultAck: true, Config: proto.NodeConfig{HeartbeatSec: 300}})
+	h.cfg.Awake = pc
+	h.start()
+	s := h.session()
+	if err := s.SendTask(newTask("k1", proto.KindDNS, `{"name":"example.com"}`)); err != nil { // deadline: 1 minute from now
+		t.Fatal(err)
+	}
+	if _, err := s.WaitFor(ctx10(t), proto.TypeResult, "k1"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "result kept", func() bool { return h.status().BufferedResults == 1 })
+	pc.Sleep(5 * time.Minute)
+	s = h.session()
+	if !slices.Equal(s.Hello.BufferedTasks, []string{"k1"}) {
+		t.Fatalf("after a nap: hello.buffered_tasks = %v", s.Hello.BufferedTasks)
+	}
+	pc.Sleep(8 * time.Hour)
+	s = h.session()
+	if len(s.Hello.BufferedTasks) != 0 {
+		t.Fatalf("after a night: hello.buffered_tasks = %v", s.Hello.BufferedTasks)
+	}
+	if err := h.stop(); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -445,6 +445,20 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token 你�
 
 只有安裝指令碼需要管理員權限。節點用自己的專用帳號執行，沒有管理員權限，之後[自動升級](./upgrades)（升級包有簽章驗證）。
 
+### 繞過 VPN 安裝 {#macos-real-line}
+
+用下面的指令安裝，節點走這台 Mac 自己的線路和公網 IP，開著 VPN 軟體也一樣。請不要用來繞過公司或學校的 VPN。能繞過哪些 VPN，見 [VPN 和代理軟體](./macos#real-line)。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token 你的權杖 --real-line
+```
+
+已經裝了節點的 Mac，去掉 `--token 你的權杖` 再執行即可。以後再執行安裝指令碼，這個選擇保持不變。要關掉它，執行下面的指令：不需要權杖，節點和其他設定都保留。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --no-real-line
+```
+
 ### 檢查 {#macos-check}
 
 節點連上後指令碼會提示。以後執行：

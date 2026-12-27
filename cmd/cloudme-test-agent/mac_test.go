@@ -205,11 +205,43 @@ func TestMacCrashLeavesATrace(t *testing.T) {
 	}
 }
 
-// What is wrong before the program is up is in the log file as well.
-func TestMacEarlyErrorIsLogged(t *testing.T) {
-	s := startMacService(t, "CMT_MAX_CONCURRENCY=many")
+// What is wrong before the program is up is in the log file and in the status. The
+// program does not end and start again every ten seconds, which would fill the log,
+// but waits for the owner to change the settings.
+func TestMacWrongSetting(t *testing.T) {
+	s := startMacService(t)
+	s.waitLog("waiting for the node owner")
+	conf := s.dir("db/agent.conf")
+	if err := os.WriteFile(conf, []byte("CMT_MAX_CONCURRENCY=many\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(<-s.pid, syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	s.exit(exitOK)
+	s.waitLog("waiting for the settings to be changed")
+	out, code := status(t, "macos", s.dir("run"))
+	if code != exitNotConn || !strings.Contains(out, `"phase": "config_error"`) || !strings.Contains(out, "CMT_MAX_CONCURRENCY") {
+		t.Errorf("status exits %d: %s", code, out)
+	}
+	select {
+	case code := <-s.exits:
+		t.Fatalf("exit %d although nothing changed", code)
+	case <-time.After(time.Second):
+	}
+	if n := strings.Count(s.log(), "invalid settings"); n != 1 {
+		t.Errorf("%d times in the log", n)
+	}
+	if err := os.WriteFile(conf, []byte("CMT_MAX_CONCURRENCY=2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	s.exit(exitConfig)
-	if l := s.log(); !strings.Contains(l, "invalid settings") {
-		t.Errorf("log %q", l)
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if out, _ = status(t, "macos", s.dir("run")); strings.Contains(out, `"phase": "need_token"`) && !strings.Contains(out, "CMT_MAX_CONCURRENCY") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("with the settings put right: %s", out)
+		}
 	}
 }

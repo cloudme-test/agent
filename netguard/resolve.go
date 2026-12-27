@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"strings"
 	"syscall"
+
+	"go.cloud.me/test-agent/egress"
 )
 
 // Family selects the address family of a probe: 0 = any (IPv4 preferred), 4 or 6.
@@ -329,7 +331,7 @@ func Control(c Checker) func(network, address string, rc syscall.RawConn) error 
 // returned address, as every probe does; code that dials a name directly (such
 // as the agent's self-upgrade download) must do the same.
 func Dialer(c Checker) *net.Dialer {
-	return &net.Dialer{Control: Control(c)}
+	return egress.Dialer(Control(c))
 }
 
 // SystemResolverDialer returns the dialer for a DNS task without a resolver:
@@ -341,7 +343,7 @@ func Dialer(c Checker) *net.Dialer {
 // in the agent.
 func SystemResolverDialer(c Checker, ap netip.AddrPort) *net.Dialer {
 	check := Control(c)
-	return &net.Dialer{Control: func(network, address string, rc syscall.RawConn) error {
+	return egress.Dialer(func(network, address string, rc syscall.RawConn) error {
 		if got, err := netip.ParseAddrPort(address); err == nil && got == ap {
 			switch network {
 			case "udp", "udp4", "udp6", "tcp", "tcp4", "tcp6":
@@ -349,5 +351,5 @@ func SystemResolverDialer(c Checker, ap netip.AddrPort) *net.Dialer {
 			}
 		}
 		return check(network, address, rc)
-	}}
+	})
 }

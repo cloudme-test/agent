@@ -332,7 +332,8 @@ func Classify(ctx context.Context, err error, fallback proto.ErrorCode) (proto.S
 //	task deadline (status timeout)  → the timeout of the phase in progress:
 //	                                  dns_timeout, connect_timeout, tls_timeout, http_timeout
 //	ECONNREFUSED                    → connect_refused
-//	EHOSTUNREACH, ENETUNREACH       → host_unreachable
+//	EHOSTUNREACH, ENETUNREACH,      → host_unreachable
+//	     EHOSTDOWN
 //	network timeout                 → the timeout of its phase (a dial: connect_timeout)
 //	DNS: ErrNoAddress, not found,   → dns_no_address, dns_not_found, dns_failed
 //	     any other *net.DNSError
@@ -379,7 +380,7 @@ func reasonOf(st proto.Status, code proto.ErrorCode, err error) proto.FailReason
 	switch {
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return proto.ReasonConnectRefused
-	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
+	case IsUnreachable(err):
 		return proto.ReasonHostUnreachable
 	case isTimeout(err):
 		return timeoutIn(phase, err)
@@ -495,6 +496,13 @@ func isDNSError(err error) bool {
 // EPIPE / ECONNABORTED from writing to a connection that was reset meanwhile.
 func isReset(err error) bool {
 	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) || errors.Is(err, syscall.EPIPE)
+}
+
+// IsUnreachable reports that no way leads to the host, by an answer from the
+// network or by the system itself. macOS says EHOSTDOWN for a neighbour that does
+// not answer and for some of the answers of routers (host unknown, host isolated).
+func IsUnreachable(err error) bool {
+	return errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTDOWN)
 }
 
 // isCertError reports a certificate that did not verify.

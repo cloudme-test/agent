@@ -6,6 +6,20 @@ website footer and take precedence.
 - **Who we are**: Cloud.me Test is run by the Cloud.me Test Operations Team, which is responsible for your personal
   information (the "controller" in GDPR terms).
 - **Guest IPs**: rate limiting uses salted hashes only; raw IPs stay in the abuse log for 7 days.
+  A test that you start before you confirm your email address counts toward the guest allowance of your network, so it is kept with your account and with
+  this hash, for as long as the test itself.
+- **Sign-ups**: for each sign-up or change of email address we keep the time, the domain of the address (never the whole
+  address), country, network operator and what the automatic check decided, with salted hashes of the IP address, its network
+  range and the email address, for 90 days.
+  When somebody signs up or changes their email address, we may look up the domain of the address, never the address itself,
+  through Cloudflare's public DNS resolver, to see whether it can receive email.
+- **Emails**: for each email somebody asks us for (to sign up, to confirm an address, to set a new password) and each notice about
+  an account we keep the time, the kind of email and whether it came back, with salted hashes of the email address and of the network
+  range the request came from, for 31 days, only to limit how many emails can be caused to one address,
+  from one network and in total. The address itself stays in these records only until the email is sent, for a day at most.
+- **Signing in with GitHub**, where it is offered: we ask GitHub only to read your email addresses. We keep your GitHub account's ID, its verified
+  primary address and when it was linked. The first time, a code sent to that address confirms that it is yours; until you enter it, what we read
+  waits for at most 30 minutes.
 - **Node IPs**: stored in the node table, in the node's history of location changes and in our verification records,
   which keep the address a node shows when it reaches our verification servers (for how long: the table under
   "Hosted nodes: what the agent reports" below); a node's addresses are visible to its owner and the administrators only.
@@ -27,9 +41,10 @@ website footer and take precedence.
 - **Age**: you must be at least 16 to create an account; testing as a guest, without an account, is not affected. We may
   delete accounts created by people under 16.
 - **Cookies**: the site itself sets only these cookies: the sign-in cookie `__Host-cmt_session` (valid for up to 30
-  days, ended when you sign out), `__Host-cmt_fresh`, set with it when you sign in, which holds only its expiry time
-  and the signature for this sign-in and lets our servers in another region recognise you right after you sign in (valid for 60 seconds,
-  removed when you sign out), `__Host-cmt_oauth` for the Google sign-in flow (valid for 10 minutes), the language
+  days, ended when you sign out), `__Host-cmt_fresh`, set with it when you sign in and again each time you save a change or start a test,
+  which holds only its expiry time and the signature for this sign-in and lets our servers in another region recognise you right after you sign in
+  and show you what you have just changed (valid for 60 seconds,
+  removed when you sign out), `__Host-cmt_oauth` for signing in with an outside account such as Google (valid for 10 minutes), `__Host-cmt_newcomer`, where signing in with GitHub is offered, while your first such sign-in waits for you to confirm your address (a random value, valid for 30 minutes), `__Host-cmt_pk` for signing in with a passkey where it is offered (a random value, valid for 10 minutes), the language
   cookie `cmt_lang`, which holds the language you chose with the language menu of the site or of the docs or, while you are signed in,
   the language saved in your account (valid for one year, readable by scripts on the page, not used for anything else),
   and the theme cookie `cmt_theme`, which holds the site theme saved in your account (Dark, Light or Match
@@ -55,6 +70,7 @@ website footer and take precedence.
 
 | Data | Kept for |
 |---|---|
+| Accounts whose email address nobody verifies | 30 days after the sign-up, unless there is a node, points, a linked outside account or the like |
 | Guest tests | the period set for guests, at most 180 days |
 | Member tests | by membership tier, at most 180 days |
 | What you send in an API check | encrypted, until 24 hours after the test has ended | <!-- api-check: on -->
@@ -73,7 +89,7 @@ website footer and take precedence.
 | Reward records | 2 years (financial records, like the credit ledger) |
 | Referral relationships | while the account exists and 2 years after it is deleted |
 | Demand statistics (a salted IP hash for guests, the account ID for members) | 35 days |
-| ID of an unlinked Google account (so it is not linked back automatically) | until you link it again or delete your account |
+| ID of an unlinked outside account, such as Google (so it is not linked back automatically) | until you link it again or delete your account |
 | Server logs (with account IDs and masked email addresses) | rolling, usually a few days |
 | Connections of AI assistants (name, kind, permissions, a hash of the key, times) | until 90 days after they end | <!-- assistants: on -->
 | Calls of AI assistants (time, tool, how it ended, points, the test's number; not what was asked) | 30 days | <!-- assistants: on -->

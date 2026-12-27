@@ -26,7 +26,8 @@
 #   --uninstall      stop the agent and delete every file and the boot hook it made
 # Exit status: 0 done (also when the agent is installed but has not connected yet),
 # 1 failed, 2 bad usage. CMT_INSTALL_WAIT_SEC (default 90) is how many seconds to wait for
-# the agent to connect.
+# the agent to connect, CMT_INSTALL_STALL_SEC (default 60) after how many seconds a download that
+# stands still is given up.
 #
 # Asuswrt has no separate user for services: the agent runs as root, as everything else
 # does. Nothing is followed through a link that the installer did not create when it
@@ -46,6 +47,10 @@ TOKEN_FILE=""
 EXTRA_CA=""
 ACTION=install
 WAIT_SEC=${CMT_INSTALL_WAIT_SEC:-90}
+STALL_SEC=${CMT_INSTALL_STALL_SEC:-60}
+# The largest files that are downloaded: the list (4 KB) and the program (about 9 MB).
+MAX_LIST=65536
+MAX_AGENT=104857600
 ADDON=/jffs/addons/cloudme-test
 RUN=/tmp/cloudme-test
 CONF=$ADDON/agent.conf
@@ -120,6 +125,7 @@ parse_args() {
 		bad_usage "--base-url has characters that are not allowed" ;;
 	esac
 	case "$WAIT_SEC" in "" | *[!0-9]*) WAIT_SEC=90 ;; esac
+	case "$STALL_SEC" in "" | *[!0-9]*) STALL_SEC=60 ;; esac
 	if [ -n "$TOKEN_FILE" ]; then
 		[ -z "$TOKEN" ] || bad_usage "--token and --token-file: use one of them"
 		read_token_file "$TOKEN_FILE"
@@ -172,14 +178,25 @@ check_paths() {
 	fi
 }
 
-fetch() { # URL FILE
-	curl -fsSL --retry 3 --connect-timeout 20 --proto '=https' --proto-redir '=https' \
-		--cacert "${EXTRA_CA:-$CA_BUNDLE}" -o "$2" "$1" < /dev/null
+# fetch URL FILE MAX downloads at most about MAX bytes. Redirects are not followed: /dl/ has none,
+# and one would lead past the check of the address. The limit of the shell (ulimit, in blocks of
+# 512 or 1024 bytes) holds also when the server does not say how much is coming. There is no limit
+# of the whole time: a slow line may take long. A connection that brings less than 1000 bytes a
+# second for a minute stands still and is given up.
+fetch() {
+	code=$(
+		ulimit -f $(($3 / 512 + 2))
+		url=$1 file=$2 max=$3
+		set -- --cacert "${EXTRA_CA:-$CA_BUNDLE}"
+		curl -fsS "$@" --proto '=https' --connect-timeout 20 --speed-limit 1000 --speed-time "$STALL_SEC" \
+			--retry 3 --retry-max-time 600 --max-filesize "$max" -w '%{http_code}' -o "$file" "$url" </dev/null
+	) || return 1
+	[ "$code" = 200 ]
 }
 
 # download_agent leaves the verified build in $tmp/agent and its version in $VERSION.
 download_agent() {
-	fetch "$DL/agent/stable.txt" "$tmp/stable.txt" || die "download failed: $DL/agent/stable.txt"
+	fetch "$DL/agent/stable.txt" "$tmp/stable.txt" "$MAX_LIST" || die "download failed: $DL/agent/stable.txt"
 	VERSION=$(awk '$1 == "version" { print $2; exit }' "$tmp/stable.txt" | tr -cd 'A-Za-z0-9._-')
 	entry=$(awk -v a="$ARCH" '$1 == "merlin" && $2 == a { print $3, $4, $5; exit }' "$tmp/stable.txt")
 	{ [ -n "$VERSION" ] && [ -n "$entry" ]; } || die "no stable Merlin build for $ARCH in $DL/agent/stable.txt"
@@ -197,9 +214,10 @@ download_agent() {
 	esac
 	case "$want_sha" in *[!0-9a-f]*) die "malformed checksum for $ARCH in $DL/agent/stable.txt" ;; esac
 	[ "${#want_sha}" = 64 ] || die "malformed checksum for $ARCH in $DL/agent/stable.txt"
-	case "$want_size" in "" | *[!0-9]*) die "malformed size for $ARCH in $DL/agent/stable.txt" ;; esac
+	case "$want_size" in "" | *[!0-9]* | ??????????*) die "malformed size for $ARCH in $DL/agent/stable.txt" ;; esac
+	[ "$want_size" -le "$MAX_AGENT" ] || die "malformed size for $ARCH in $DL/agent/stable.txt"
 	echo "cloudme-test: downloading $VERSION for $ARCH"
-	fetch "$url" "$tmp/agent" || die "download failed: $url"
+	fetch "$url" "$tmp/agent" "$want_size" || die "download failed: $url"
 	[ "$(wc -c < "$tmp/agent" | tr -d ' ')" = "$want_size" ] || die "size mismatch for the $ARCH binary"
 	[ "$(sha256sum "$tmp/agent" | cut -d' ' -f1)" = "$want_sha" ] || die "checksum mismatch for the $ARCH binary"
 }

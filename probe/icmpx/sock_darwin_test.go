@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"go.cloud.me/test-agent/egress"
 	"golang.org/x/sys/unix"
 )
 
@@ -255,5 +256,49 @@ func TestTTL(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatalf("v%d: no answer", fam)
 		}
+	}
+}
+
+// With the option to use the Mac's own line both ICMP sockets are bound to its
+// interface before anything is sent, and without a line there is none. Without the
+// option they are not bound.
+func TestTheICMPSocketIsBound(t *testing.T) {
+	bound := func(fam int) int {
+		t.Helper()
+		s, err := listenSock(fam, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.close()
+		n := -1
+		if err := s.(*darwinSock).rc.Control(func(fd uintptr) {
+			if fam == 6 {
+				n, err = unix.GetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_BOUND_IF)
+			} else {
+				n, err = unix.GetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if a, b := bound(4), bound(6); a != 0 || b != 0 {
+		t.Errorf("without the option: bound to %d and %d", a, b)
+	}
+	t.Cleanup(func() { egress.UseForTest(nil) })
+	if err := egress.Use("1", nil); err != nil {
+		t.Fatal(err)
+	}
+	l, err := egress.Current()
+	if err != nil {
+		t.Skip(err)
+	}
+	if a, b := bound(4), bound(6); a != l.Index || b != l.Index {
+		t.Errorf("bound to %d and %d, want %d", a, b, l.Index)
+	}
+	egress.UseForTest(func() (egress.Line, error) { return egress.Line{}, errors.New("gone") })
+	var none *egress.NoLineError
+	if _, err := listenSock(4, ""); !errors.As(err, &none) {
+		t.Errorf("without a line: %v", err)
 	}
 }

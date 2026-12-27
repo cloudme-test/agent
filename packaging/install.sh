@@ -24,7 +24,8 @@
 #   --uninstall      stop the agent and delete every file and the user it created
 # Exit status: 0 done (also when the agent is installed but has not connected
 # yet), 1 failed, 2 bad usage. CMT_INSTALL_WAIT_SEC (default 60) is how many
-# seconds to wait for the agent to connect.
+# seconds to wait for the agent to connect, CMT_INSTALL_STALL_SEC (default 60) after how many
+# seconds a download that stands still is given up.
 #
 # The script is a set of functions and one last call, in braces, so a download that
 # stops early (curl | sh) runs nothing: a cut inside the braces is a syntax error.
@@ -40,6 +41,10 @@ TOKEN_FILE=""
 EXTRA_CA=""
 ACTION=install
 WAIT_SEC=${CMT_INSTALL_WAIT_SEC:-60}
+STALL_SEC=${CMT_INSTALL_STALL_SEC:-60}
+# The largest files that are downloaded: the list (4 KB) and the program (about 11 MB).
+MAX_LIST=65536
+MAX_AGENT=104857600
 BINDIR=/usr/local/bin
 SERVICE=cloudme-test.service
 UNIT=/etc/systemd/system/$SERVICE
@@ -118,6 +123,7 @@ parse_args() {
 		bad_usage "--base-url has characters that are not allowed" ;;
 	esac
 	case "$WAIT_SEC" in "" | *[!0-9]*) WAIT_SEC=60 ;; esac
+	case "$STALL_SEC" in "" | *[!0-9]*) STALL_SEC=60 ;; esac
 	if [ -n "$TOKEN_FILE" ]; then
 		[ -z "$TOKEN" ] || bad_usage "--token and --token-file: use one of them"
 		read_token_file "$TOKEN_FILE"
@@ -182,12 +188,21 @@ detect_arch() {
 	esac
 }
 
-fetch() { # URL FILE
-	if [ -n "$EXTRA_CA" ]; then
-		curl -fsSL --retry 3 --connect-timeout 20 --proto '=https' --proto-redir '=https' --cacert "$EXTRA_CA" -o "$2" "$1"
-	else
-		curl -fsSL --retry 3 --connect-timeout 20 --proto '=https' --proto-redir '=https' -o "$2" "$1"
-	fi
+# fetch URL FILE MAX downloads at most about MAX bytes. Redirects are not followed: /dl/ has none,
+# and one would lead past the check of the address. The limit of the shell (ulimit, in blocks of
+# 512 or 1024 bytes) holds also when the server does not say how much is coming. There is no limit
+# of the whole time: a slow line may take long. A connection that brings less than 1000 bytes a
+# second for a minute stands still and is given up.
+fetch() {
+	code=$(
+		ulimit -f $(($3 / 512 + 2))
+		url=$1 file=$2 max=$3
+		set --
+		if [ -n "$EXTRA_CA" ]; then set -- --cacert "$EXTRA_CA"; fi
+		curl -fsS "$@" --proto '=https' --connect-timeout 20 --speed-limit 1000 --speed-time "$STALL_SEC" \
+			--retry 3 --retry-max-time 600 --max-filesize "$max" -w '%{http_code}' -o "$file" "$url" </dev/null
+	) || return 1
+	[ "$code" = 200 ]
 }
 
 # download_agent leaves the verified build in $tmp/agent and its version in $VERSION. Every
@@ -196,7 +211,7 @@ fetch() { # URL FILE
 # exactly three fields, the checksum is 64 hex digits and the size a number.
 download_agent() {
 	tmp=$(mktemp -d)
-	fetch "$DL/agent/stable.txt" "$tmp/stable.txt" || die "download failed: $DL/agent/stable.txt"
+	fetch "$DL/agent/stable.txt" "$tmp/stable.txt" "$MAX_LIST" || die "download failed: $DL/agent/stable.txt"
 	VERSION=$(awk '$1 == "version" { print $2; exit }' "$tmp/stable.txt" | tr -cd 'A-Za-z0-9._-')
 	entry=$(awk -v a="$ARCH" '$1 == "linux" && $2 == a { print $3, $4, $5, $6; exit }' "$tmp/stable.txt")
 	{ [ -n "$VERSION" ] && [ -n "$entry" ]; } || die "no stable linux build for $ARCH in $DL/agent/stable.txt"
@@ -210,7 +225,8 @@ download_agent() {
 	url=$3
 	case "$want_sha" in *[!0-9a-f]*) die "malformed checksum for $ARCH in $DL/agent/stable.txt" ;; esac
 	[ "${#want_sha}" = 64 ] || die "malformed checksum for $ARCH in $DL/agent/stable.txt"
-	case "$want_size" in "" | *[!0-9]*) die "malformed size for $ARCH in $DL/agent/stable.txt" ;; esac
+	case "$want_size" in "" | *[!0-9]* | ??????????*) die "malformed size for $ARCH in $DL/agent/stable.txt" ;; esac
+	[ "$want_size" -le "$MAX_AGENT" ] || die "malformed size for $ARCH in $DL/agent/stable.txt"
 	# Nothing is downloaded from outside <base>/dl/, and from there only a plain file.
 	case "$url" in
 	*..* | *\?* | *\#*) die "unexpected download URL $url (not a plain file under $DL/)" ;;
@@ -218,7 +234,7 @@ download_agent() {
 	*) die "unexpected download URL $url (not under $DL/)" ;;
 	esac
 	echo "cloudme-test: downloading $VERSION for $ARCH"
-	fetch "$url" "$tmp/agent" || die "download failed: $url"
+	fetch "$url" "$tmp/agent" "$want_size" || die "download failed: $url"
 	[ "$(wc -c < "$tmp/agent" | tr -d ' ')" = "$want_size" ] || die "size mismatch for the $ARCH binary"
 	[ "$(sha256sum "$tmp/agent" | cut -d' ' -f1)" = "$want_sha" ] || die "checksum mismatch for the $ARCH binary"
 }

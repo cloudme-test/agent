@@ -3,6 +3,7 @@ package netguard
 import (
 	"encoding/binary"
 	"io/fs"
+	"net"
 	"net/netip"
 	"slices"
 	"testing"
@@ -184,5 +185,29 @@ func TestRoutesFailClosed(t *testing.T) {
 	files[procRoute] = "h\neth0 00000000 zz 0003\n"
 	if _, _, err := routesFrom(read); err == nil {
 		t.Fatal("unparsable /proc/net/route must be an error")
+	}
+}
+
+// A mask without a length is an error: as a length of 0 it would make the whole
+// Internet the node's own network.
+func TestNetworkOf(t *testing.T) {
+	for _, c := range []struct {
+		addr string
+		mask net.IPMask
+		want string
+	}{
+		{"192.0.2.7", net.CIDRMask(24, 32), "192.0.2.0/24"},
+		{"192.0.2.7", net.CIDRMask(120, 128), "192.0.2.0/24"},
+		{"192.0.2.7", net.CIDRMask(32, 32), "192.0.2.7/32"},
+		{"192.0.2.7", net.CIDRMask(0, 32), "0.0.0.0/0"}, // as it was set
+		{"2001:db8::7", net.CIDRMask(64, 128), "2001:db8::/64"},
+		{"192.0.2.7", net.IPv4Mask(255, 0, 255, 0), ""},
+		{"192.0.2.7", nil, ""},
+		{"2001:db8::7", nil, ""},
+	} {
+		p, err := networkOf(netip.MustParseAddr(c.addr), c.mask)
+		if (err != nil) != (c.want == "") || err == nil && p.String() != c.want {
+			t.Errorf("%s with the mask %v: %v, %v; want %q", c.addr, c.mask, p, err, c.want)
+		}
 	}
 }

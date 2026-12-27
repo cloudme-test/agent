@@ -36,6 +36,7 @@ STARTTLS, que se comunica com servidores de e-mail, é executada apenas nos noss
 
 - Nas verificações automáticas, o sistema identifica o tipo de rede (de data center, residencial ou móvel) e verifica se a saída para a internet usa VPNs ou proxies (nesses casos, os testes não medem a
   rede local). Saídas suspeitas passam por análise manual. O sistema aplica o limite de um nó por IPv4 público (exceto endereços IP de redes móveis, veja abaixo), com contagem por /64 no IPv6, e verifica o relógio e os recursos do nó.
+  Em um Mac, o nó pode [não passar pela VPN](./macos#real-line).
 - Na fase experimental de 1 hora (contada a partir da primeira vez que o nó fica online), o nó só executa tarefas de comparação, cujos resultados não são exibidos aos
   usuários. Esses resultados são comparados com os de nós confiáveis nas proximidades enquanto o sistema avalia a disponibilidade, a taxa de sucesso, a precisão do relógio e os resultados das verificações.
   Em seguida, o sistema analisa automaticamente o desempenho do nó.

@@ -62,7 +62,7 @@ same() { cmp -s "$1" "$2"; }
 agent_v1="$dist/dl/agent/$t1/cloudme-test-agent-$t1-router-amd64"
 [ -f "$agent_v1" ] || fail "no $agent_v1 (make build)"
 grep -q '^merlin amd64 ' "$dist/dl/agent/stable.txt" || fail "the test manifest has no merlin amd64 line"
-apk add --no-cache curl >/dev/null
+apk add --no-cache curl openssl python3 >/dev/null
 [ -s "$CA_SYS" ] || fail "no CA bundle at $CA_SYS after installing curl"
 
 # --- helpers ------------------------------------------------------------------------
@@ -295,6 +295,36 @@ refuse_manifest query "unexpected download URL" "$work/m-query"
 ! grep -q "download failed" "$work/out" || fail "a URL with a query was fetched: $(cat "$work/out")"
 step "a wrong checksum or size, no build for this CPU and URLs outside <base>/dl/ (a foreign host, .., a query) are refused; nothing is installed"
 
+# Downloads that must not be trusted: a server that redirects, never stops, or brings nothing, and
+# one that is only slow. On a router they go to RAM.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=127.0.0.1 \
+	-addext subjectAltName=IP:127.0.0.1 -keyout "$work/bad.key" -out "$work/bad.pem" 2>/dev/null
+python3 -I "$pk/test/bad-dl-server.py" "$work/bad.pem" "$work/bad.key" "$agent_v1" "$work/bad.log" merlin stable.txt >"$work/bad.port" 2>/dev/null &
+pids="$pids $!"; n=0; while [ ! -s "$work/bad.port" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+bad="https://127.0.0.1:$(cat "$work/bad.port")"
+used_kb() { { du -sk "$work" 2>/dev/null || true; } | cut -f1; } # a file may go while it is counted
+before_kb=$(used_kb)
+bad_download() { # <case> <text>
+	: >"$work/bad.log"
+	CMT_INSTALL_STALL_SEC=2 TMPDIR="$work" timeout 90 sh "$inst" --token tok --base-url "$bad/$1" --extra-ca "$work/bad.pem" >"$work/out" 2>&1 &
+	p=$!
+	while kill -0 "$p" 2>/dev/null; do
+		n=$(used_kb)
+		if [ "${n:-0}" -ge $((before_kb + 60000)) ]; then kill "$p" || true; pkill curl || true; fail "download case $1: it does not stop writing"; fi
+		sleep 0.1
+	done
+	rc=0; wait "$p" || rc=$?
+	[ "$rc" = 1 ] || fail "download case $1: exit $rc (143: it hung): $(tail -n 5 "$work/out")"
+	grep -q -- "$2" "$work/out" || fail "download case $1: no '$2' in: $(cat "$work/out")"
+	assert_clean "after the download case $1"
+}
+bad_download redirlist "download failed"; ! grep -q '^/good/' "$work/bad.log" || fail "a redirect of the list was followed"
+bad_download redirprog "download failed"; ! grep -q '^/good/' "$work/bad.log" || fail "a redirect of the program was followed"
+for c in endlesslist endlessprog hanglist hangprog; do bad_download "$c" "download failed"; done
+bad_download huge "malformed size"; bad_download big "malformed size"
+bad_download slow "checksum mismatch"
+step "downloads: redirects are not followed, a server that never stops or brings nothing is given up, a slow one is waited for, sizes beyond reason are refused"
+
 # --- 2. the supervisor script with a stand-in agent -------------------------------------
 # The stand-in records when it starts, what it inherited and where its stderr goes, and
 # exits with the code in /tmp/stub-rc.
@@ -526,8 +556,9 @@ stale() { # <phase> <connected>
 }
 wsv stop
 stale need_token false
-"$ADDON/cloudme-test-agent" status --platform merlin >"$work/stale.out" 2>&1 && fail "the stale status was not parsed as expected"
-grep -q '"phase": "need_token"' "$work/stale.out" || fail "the stale need_token status is not what status reports: $(cat "$work/stale.out")"
+# Beside the lock file of the agent that is gone, status says that nothing runs.
+"$ADDON/cloudme-test-agent" status --platform merlin >"$work/stale.out" 2>&1 && fail "a stale status counts as connected"
+grep -q '"phase": "not_running"' "$work/stale.out" || fail "status does not say that the agent is gone: $(cat "$work/stale.out")"
 install_ok "$work/out5"
 grep -q "connected as node nMerlin1" "$work/out5" || fail "a stale need_token status was believed: $(cat "$work/out5")"
 wsv stop

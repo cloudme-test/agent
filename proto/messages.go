@@ -215,6 +215,20 @@ type Hello struct {
 	// does for rootless Podman, which has no raw_socket). Sent with
 	// ContainerEngine; omitted with it, and when a Podman agent could not tell.
 	ContainerRootless *bool `json:"container_rootless,omitempty"`
+	// RealLineOut is why the node was offline before this session, when that was
+	// for want of the Mac's own line (platform macos, only with the owner's option
+	// to use that line although a VPN is on): no_line (no Ethernet or Wi-Fi with a
+	// way to the Internet), covered (a VPN's routes cover it), blocked (our
+	// servers answer by the VPN and not by the line: a kill switch, a firewall or
+	// the provider), no_resolver (the line has no name
+	// server of its own), managed (an organisation manages the Mac), unchecked
+	// (that could not be told) or old_program (the installed program does not know
+	// the option). It names neither the line
+	// nor the VPN. Sent in every hello until a session reaches welcome, then
+	// forgotten; omitted otherwise. A receiver treats a value it does not know as
+	// absent and keeps the session; a gateway that does not know the field ignores
+	// it (it decodes the hello without DisallowUnknownFields).
+	RealLineOut string `json:"real_line_out,omitempty" jsonschema:"enum=no_line,enum=covered,enum=blocked,enum=no_resolver,enum=managed,enum=unchecked,enum=old_program"`
 }
 
 // MaxPackageVersionBytes bounds Hello.PackageVersion; hello.json says the

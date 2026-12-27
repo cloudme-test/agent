@@ -36,6 +36,7 @@ STARTTLS variant, which talks to mail servers, runs on our official nodes only, 
 
 - Automatic checks: network type (data center, home, mobile); exits are checked for VPNs and proxies (they do not measure the
   local network) and suspicious ones go to manual review; one node per public IPv4 (addresses of a mobile network aside, see below), IPv6 counted per /64; clock and capabilities.
+  On a Mac the node can [go around a VPN](./macos#real-line).
 - 1-hour trial (counted from the node's first time online): the node only runs comparison tasks whose results are not shown to
   users; they are compared with trusted nodes nearby while availability, success rate, clock and verification results are
   measured. Then the trial is reviewed automatically:

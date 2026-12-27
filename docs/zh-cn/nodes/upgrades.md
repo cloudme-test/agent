@@ -20,6 +20,18 @@
 用软件包装的节点同样自己升级（有签名校验）：新版本下载到 `/var/lib/cloudme-test/bin` 并从那里运行，不经过 apt / dnf，
 所以同样要求 `/var/lib` 不挂 `noexec`。apt / dnf 升级软件包时换掉的是 `/usr/bin/cloudme-test-agent`，启动时运行两者中较新的那个。
 
+<!-- macos: on -->
+## macOS：哪些改进要重新安装才有 {#macos-install-again}
+
+升级换的是节点正在运行的程序，换不了安装脚本放在 `/Library/cloudme-test/bin` 里的那个：只有管理员能改它。所以，用 2.2.0 版安装的 Mac，要[重新运行安装脚本](./install#macos-install)（不需要令牌），才能用上 2.3.0 版的下面三项。节点和设置都保留。
+
+- 选项 [`--real-line`](./macos#real-line)。
+- 磁盘满了、无法记录新版本的启动时，不启动新版本，先继续运行原来的版本。没有重新安装的话，万一新版本有问题，节点可能一直离线，直到磁盘腾出空间。
+- 手动运行的命令 `/Library/cloudme-test/bin/cloudme-test-agent`：程序没有运行时，`status` 会说明；`run` 拒绝以 root 身份启动。
+
+其余的都随升级自动更新。
+<!-- macos: end -->
+
 ## 版本有问题时 {#rollback}
 
 某个版本有问题时，我们只能让 7 天内装上它的节点回滚到之前的版本；超过 7 天的不再回滚，而是发布修复后的新版本，节点照常自动升级。

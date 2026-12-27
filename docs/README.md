@@ -58,7 +58,9 @@ VitePress site published at https://www.cloud.me/docs/ (Apache-2.0, like the age
   single line, such as a row of a table, has `<!-- assistants: on -->` or `<!-- assistants: off -->` at its end. To open it, set the switch to true, run
   `pnpm run gen` and commit what it writes, then build and publish. The guide for AI assistants (`guide/assistants.md`) is such a page.
   `scripts/check-assistant-tools.ts` compares the tools it names with those the service offers (`server/api/mcp-tools.json`).
-- The search splits Chinese and Japanese into pairs of characters, in the index and in what the reader types
+- The search has the pages' text without their blocks of code (`config.mts`): the index is fetched when the search is first opened, and
+  `scripts/check-search.ts` limits its size.
+- It splits Chinese and Japanese into pairs of characters, in the index and in what the reader types
   (`.vitepress/search-words.ts`); every other language has MiniSearch's own words. The index gets them in `config.mts`, the search
   box through `.vitepress/theme/minisearch.ts`: functions in VitePress's own search options would reach the browser through
   `new Function`, which the `Content-Security-Policy` refuses. `scripts/check-search.ts` looks for everyday words in the built

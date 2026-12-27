@@ -63,9 +63,10 @@ type Conn struct {
 	s    sock
 	fam  int
 	mode Mode
-	id   int
+	id   int // see takeID
 
-	mu sync.Mutex // serializes TTL changes with the write they apply to
+	freeID sync.Once
+	mu     sync.Mutex // serializes TTL changes with the write they apply to
 }
 
 // sock is the socket under a Conn (sock_linux.go, sock_other.go).
@@ -176,7 +177,30 @@ func Listen(fam int, allowPing bool) (*Conn, error) {
 func ListenRaw(fam int) (*Conn, error) { return Listen(fam, false) }
 
 func newConn(s sock, fam int, mode Mode) *Conn {
-	return &Conn{s: s, fam: fam, mode: mode, id: 1 + rand.IntN(0xfffe)}
+	return &Conn{s: s, fam: fam, mode: mode, id: takeID(rand.IntN)}
+}
+
+// ids are the echo identifiers of the open Conns. Every raw socket, and on a Mac
+// every ICMP socket, is given every reply: two Conns with one identifier would
+// take each other's for theirs.
+var ids = struct {
+	sync.Mutex
+	used map[int]bool
+}{used: map[int]bool{}}
+
+// takeID returns an identifier no open Conn has, by random numbers below n.
+func takeID(random func(n int) int) int {
+	ids.Lock()
+	defer ids.Unlock()
+	id := 1 + random(0xfffe)
+	for range 0xfffe {
+		if !ids.used[id] {
+			break
+		}
+		id = 1 + id%0xfffe // the next one; there are never as many Conns as that
+	}
+	ids.used[id] = true
+	return id
 }
 
 // EnableRxStamps asks the kernel to stamp every message this Conn receives
@@ -195,7 +219,15 @@ func (c *Conn) Family() int { return c.fam }
 func (c *Conn) ID() int { return c.id }
 
 // Close closes the socket.
-func (c *Conn) Close() error { return c.s.close() }
+func (c *Conn) Close() error {
+	err := c.s.close()
+	c.freeID.Do(func() {
+		ids.Lock()
+		delete(ids.used, c.id)
+		ids.Unlock()
+	})
+	return err
+}
 
 // sendEcho sends one echo request to dst. Only Demux.SendEcho calls it, with
 // the Demux's checked target. ttl > 0 sets the IPv4 TTL / IPv6 hop limit for
@@ -335,6 +367,9 @@ func Parse(fam int, b []byte, from netip.Addr, at time.Time) (Packet, bool) {
 	return p, true
 }
 
+// ipv6Fragment is the number of IPv6's fragment header.
+const ipv6Fragment = 44
+
 // parseQuoted reads the original IP header and the first 8 bytes of its
 // payload, which every ICMP error quotes.
 func parseQuoted(fam int, d []byte, p *Packet) bool {
@@ -357,6 +392,14 @@ func parseQuoted(fam int, d []byte, p *Packet) bool {
 		p.Proto = int(d[6])
 		p.Dst = netip.AddrFrom16([16]byte(d[24:40]))
 		payload = d[40:]
+		if p.Proto == ipv6Fragment {
+			// The first piece of a request that was too long for the way: the probe's
+			// header follows that of the fragment. The others hold none.
+			if len(payload) < 16 || binary.BigEndian.Uint16(payload[2:4])&0xfff8 != 0 {
+				return false
+			}
+			p.Proto, payload = int(payload[0]), payload[8:]
+		}
 	}
 	switch p.Proto {
 	case ProtoICMP, ProtoICMPv6:

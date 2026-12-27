@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -222,6 +223,15 @@ func wssURL(s string) bool {
 	return err == nil && u.Scheme == "wss" && u.Hostname() != "" && u.User == nil
 }
 
+// gatewayPath reports whether s, a wssURL, is an address gateways have: its path ends
+// in /v1/ws and nothing follows. The agent sends its request there; what the center
+// names must not be a request of the center's choice to somebody else's server.
+func gatewayPath(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && strings.HasSuffix(u.EscapedPath(), "/v1/ws") && path.Clean(u.Path) == u.Path &&
+		u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
+}
+
 // gatewayID reports whether s is usable as a gateway ID: 1-32 bytes of
 // [0-9A-Za-z_-]. IDs end up as map keys, log fields and file names.
 func gatewayID(s string) bool {
@@ -267,7 +277,8 @@ func validateDirect(g proto.GatewayInfo) error {
 //
 // An invalid upgrade offer (a rollback, or one proto.ValidateUpgrade refuses)
 // or an unparsable min_agent_version is only dropped: the returned bootstrap
-// has Upgrade nil or MinAgentVersion "" and warnings says what was dropped.
+// has Upgrade nil or MinAgentVersion "" and warnings says what was dropped. So is a
+// gateway, or a fallback, whose path is not that of a gateway (gatewayPath).
 // One bad release record must not take the gateway list (and the following of
 // the registry) with it. b itself is not modified.
 func ValidateBootstrap(b proto.Bootstrap) (_ proto.Bootstrap, warnings []string, _ error) {
@@ -275,6 +286,7 @@ func ValidateBootstrap(b proto.Bootstrap) (_ proto.Bootstrap, warnings []string,
 		return proto.Bootstrap{}, nil, errors.New("center: too many gateways in bootstrap")
 	}
 	seen := make(map[string]bool, len(b.Gateways))
+	kept := make([]proto.GatewayInfo, 0, len(b.Gateways))
 	for _, g := range b.Gateways {
 		if !gatewayID(g.ID) || !wssURL(g.URL) {
 			return proto.Bootstrap{}, nil, fmt.Errorf("center: invalid gateway %+v", g)
@@ -286,9 +298,19 @@ func ValidateBootstrap(b proto.Bootstrap) (_ proto.Bootstrap, warnings []string,
 		if err := validateDirect(g); err != nil {
 			return proto.Bootstrap{}, nil, err
 		}
+		if !gatewayPath(g.URL) {
+			warnings = append(warnings, fmt.Sprintf("center: ignoring gateway %q: %s is not the address of a gateway", g.ID, g.URL))
+			continue
+		}
+		kept = append(kept, g)
 	}
+	b.Gateways = kept
 	if b.FallbackURL != "" && !wssURL(b.FallbackURL) {
 		return proto.Bootstrap{}, nil, fmt.Errorf("center: invalid fallback URL %q", b.FallbackURL)
+	}
+	if b.FallbackURL != "" && !gatewayPath(b.FallbackURL) {
+		warnings = append(warnings, fmt.Sprintf("center: ignoring the fallback %s: it is not the address of a gateway", b.FallbackURL))
+		b.FallbackURL = ""
 	}
 	if b.MinAgentVersion != "" {
 		if _, err := version.Parse(b.MinAgentVersion); err != nil {
@@ -356,10 +378,22 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 
 // SaveCache stores the last good bootstrap so the agent can start while
 // www.cloud.me is unreachable.
-func SaveCache(path string, b proto.Bootstrap) error {
+func SaveCache(path string, b proto.Bootstrap) error { return SaveCacheFrom(path, b, false) }
+
+// centerKey is a key of the cache beside those of a Bootstrap: the center that sent it
+// is in a private network (SaveCacheFrom). An older agent ignores it.
+const centerKey = "center_inside"
+
+// SaveCacheFrom is SaveCache and keeps with the list whether the center that sent it
+// is in a private network: the agent then connects to gateways there, also after a
+// restart while the center cannot be reached.
+func SaveCacheFrom(path string, b proto.Bootstrap, inside bool) error {
 	data, err := json.Marshal(b.Normalized())
 	if err != nil {
 		return err
+	}
+	if inside {
+		data = append(bytes.TrimSuffix(data, []byte("}")), `,"`+centerKey+`":true}`...)
 	}
 	return fsutil.WriteFileAtomic(path, data, 0o600)
 }
@@ -369,17 +403,26 @@ func SaveCache(path string, b proto.Bootstrap) error {
 // used by mistake. Parts that ValidateBootstrap drops are dropped silently: the
 // agent never takes an upgrade offer from the cache.
 func LoadCache(path string) (proto.Bootstrap, error) {
+	b, _, err := LoadCacheFrom(path)
+	return b, err
+}
+
+// LoadCacheFrom is LoadCache and returns what SaveCacheFrom kept with the list.
+func LoadCacheFrom(path string) (b proto.Bootstrap, inside bool, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return proto.Bootstrap{}, err
+		return proto.Bootstrap{}, false, err
 	}
-	var b proto.Bootstrap
 	if err := json.Unmarshal(data, &b); err != nil {
-		return proto.Bootstrap{}, err
+		return proto.Bootstrap{}, false, err
+	}
+	var more map[string]json.RawMessage
+	if err := json.Unmarshal(data, &more); err != nil {
+		return proto.Bootstrap{}, false, err
 	}
 	b, _, err = ValidateBootstrap(b)
 	if err != nil {
-		return proto.Bootstrap{}, err
+		return proto.Bootstrap{}, false, err
 	}
-	return b, nil
+	return b, string(more[centerKey]) == "true", nil
 }

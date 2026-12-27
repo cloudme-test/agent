@@ -2,7 +2,9 @@ package sysinfo
 
 import (
 	"math"
+	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,4 +84,23 @@ func TestClockKept(t *testing.T) {
 	}
 	kept, err := KernelSynced()
 	t.Logf("this Mac: kept %v, %v", kept, err)
+}
+
+// The counts of pages are multiplied by the system's page size, as its own program
+// has it, also in a program for Intel on Apple silicon, whose own pages are smaller.
+func TestPageSizeOnAMac(t *testing.T) {
+	out, err := exec.Command("/usr/bin/arch", "-arm64", "/usr/bin/vm_stat").Output()
+	if err != nil { // a Mac with Intel
+		if out, err = exec.Command("/usr/bin/vm_stat").Output(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := regexp.MustCompile(`page size of (\d+) bytes`).FindStringSubmatch(string(out))
+	if m == nil {
+		t.Fatalf("no page size in %s", out)
+	}
+	if size, ok := pageSize(); !ok || strconv.FormatUint(size, 10) != m[1] {
+		t.Errorf("pages of %d (%v), the system's are of %s", size, ok, m[1])
+	}
+	t.Logf("the system's pages: %s, this program's: %d", m[1], os.Getpagesize())
 }

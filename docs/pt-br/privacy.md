@@ -5,7 +5,13 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
 
 - **Quem somos** — O Cloud.me Test é operado pela Equipe de Operações do Cloud.me Test, responsável pelos seus dados
   pessoais ("controlador" na terminologia do GDPR).
-- **IPs de visitantes** — A limitação da taxa de requisições usa apenas hashes com sal. Os IPs originais ficam no registro de abusos por 7 dias.
+- **IPs de visitantes** — A limitação da taxa de requisições usa apenas hashes com sal. Os IPs originais ficam no registro de abusos por 7 dias. Os testes que você inicia antes de confirmar seu endereço de e-mail contam para a cota de visitante da sua rede. Por isso, são guardados com a sua conta e com esse hash, pelo mesmo tempo que o teste.
+- **Cadastros** — A cada cadastro ou troca de endereço de e-mail, guardamos por 90 dias o horário, o domínio do endereço (nunca o endereço completo), o país, a operadora de rede e o que a verificação automática decidiu, com hashes com sal do endereço IP, da faixa de rede e do endereço de e-mail.
+  Quando alguém se cadastra ou troca de endereço de e-mail, podemos consultar o domínio do endereço, nunca o endereço em si, no serviço público de DNS da Cloudflare para saber se ele recebe e-mail.
+- **E-mails** — A cada e-mail que alguém nos pede (para se cadastrar, confirmar um endereço ou definir uma senha nova) e a cada aviso sobre uma conta, guardamos por 31 dias o horário, o tipo de e-mail e se ele voltou, com hashes com sal do endereço de e-mail e da faixa de rede de onde veio o pedido. Serve apenas para limitar quantos e-mails podem ser provocados para um mesmo endereço, a partir de uma mesma rede e no total. O endereço em si fica nesses registros só até o e-mail ser enviado, por no máximo um dia.
+- **Entrar com o GitHub** — Onde essa opção é oferecida, pedimos ao GitHub apenas permissão para ler seus endereços de e-mail. Guardamos o ID da sua conta do
+  GitHub, o endereço principal verificado e o momento em que ela foi vinculada. Na primeira vez, um código enviado a esse endereço confirma que ele é seu; até
+  você digitá-lo, o que lemos aguarda por no máximo 30 minutos.
 - **IPs dos nós** — São armazenados na tabela de nós, no histórico de alterações de localização do nó e nos nossos
   registros de verificação, que guardam o endereço que o nó apresenta ao acessar nossos servidores de verificação (o prazo de retenção
   está na tabela da seção "Nós hospedados — o que o agente informa", abaixo). Só o proprietário do nó e os administradores podem ver os endereços do nó.
@@ -28,10 +34,12 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
   sem conta. Podemos excluir contas criadas por menores de 16 anos.
 - **Cookies** — O próprio site define apenas os cookies a seguir. O `__Host-cmt_session` é o cookie de sessão (válido por até 30
   dias e invalidado quando você sai da conta). O `__Host-cmt_fresh` é definido junto com o cookie de sessão quando
-  você entra na conta. Ele guarda apenas o seu horário de expiração e a assinatura correspondente a esta entrada na conta e permite que nossos servidores em
-  outra região reconheçam você assim que você entra na conta (válido por 60 segundos e removido quando você sai da
+  você entra na conta e renovado sempre que você salva uma alteração ou inicia um teste. Ele guarda apenas o seu horário de expiração e a assinatura correspondente a esta entrada na conta e permite que nossos servidores em
+  outra região reconheçam você assim que você entra na conta e mostrem o que você acabou de alterar (válido por 60 segundos e removido quando você sai da
   conta).
-  O `__Host-cmt_oauth` é usado no processo para entrar com o Google (válido por 10 minutos).
+  O `__Host-cmt_oauth` é usado para entrar com uma conta externa, como a do Google (válido por 10 minutos).
+  O `__Host-cmt_newcomer` é usado, onde o GitHub é oferecido, enquanto o primeiro acesso com ele espera que você confirme seu endereço (um valor aleatório, válido por 30 minutos).
+  O `__Host-cmt_pk` é usado para entrar com uma chave de acesso quando essa opção é oferecida (um valor aleatório, válido por 10 minutos).
   O `cmt_lang` é o cookie que guarda o idioma que você escolheu no menu de idiomas do site ou da documentação ou, enquanto sua sessão estiver ativa,
   o idioma salvo na sua conta (válido por um ano, pode ser lido por scripts da página e não é usado para outros fins).
   O `cmt_theme` é o cookie que guarda o tema do site salvo na sua conta (Escuro, Claro ou Seguir o sistema)
@@ -56,6 +64,7 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
 
 | Dados | Prazo de retenção |
 |---|---|
+| Contas cujo endereço de e-mail ninguém verifica | 30 dias após o cadastro, a menos que haja um nó, pontos, uma conta externa vinculada ou algo semelhante |
 | Testes de visitantes | prazo definido para visitantes, de até 180 dias |
 | Testes de membros | conforme o nível do membro, até 180 dias |
 | O que você envia em uma verificação de API | com criptografia, até 24 horas depois do fim do teste | <!-- api-check: on -->
@@ -74,7 +83,7 @@ estão disponíveis por meio de links no rodapé do site e prevalecem sobre este
 | Registros de recompensas | 2 anos (registros financeiros, assim como o livro-razão de créditos) |
 | Vínculos de indicação | enquanto a conta existir e por 2 anos após sua exclusão |
 | Estatísticas de demanda (um hash com sal do IP para visitantes e o ID da conta para membros) | 35 dias |
-| ID de uma conta do Google desvinculada (para impedir que ela seja vinculada novamente de forma automática) | até você vinculá-la novamente ou excluir sua conta |
+| ID de uma conta externa desvinculada, como a do Google (para impedir que ela seja vinculada novamente de forma automática) | até você vinculá-la novamente ou excluir sua conta |
 | Logs dos servidores (com IDs de contas e endereços de e-mail mascarados) | com rotação, geralmente por alguns dias |
 | Conexões de assistentes de IA (nome, tipo, permissões, hash da chave, datas) | até 90 dias após o término | <!-- assistants: on -->
 | Chamadas de assistentes de IA (horário, ferramenta, resultado, pontos e número do teste; não o que foi perguntado) | 30 dias | <!-- assistants: on -->

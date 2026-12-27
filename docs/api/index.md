@@ -179,6 +179,8 @@ Errors carry `code`, `message_key` and `details`; the website shows the text in 
 
 `busy` (503): a page of a list took too long to read and was ended. Try again after `details.retry_after_sec` seconds, also sent as `Retry-After`, or ask for a shorter time span.
 
+A change is complete once its request has been answered, but a `GET` with an API key sent right after it may reach another center and show the state from before the change for a few seconds; send it again then.
+
 `invalid_request` names the input in `details.field`. A query parameter is `query.<name>` when the schema check or a time parameter's range refuses it (`query.limit`, `query.from`), and its bare name when the server's own check refuses a cursor or another filter (`cursor`); a path parameter likewise `path.<name>` or its bare name. When a request is refused because two time parameters are in the wrong order, it names the later one (a monitor's chart with `from` not before `to`: `query.to`). A field of the request body is its path in the body without a `body.` prefix (`expires_at`, `selection.node_ids`, `targets[0]`), and `body` is the body as a whole. Times, in parameters and in bodies, run from `0001-01-01T00:00:00Z` to `9999-12-31T23:59:59Z` (since v1.5; outside that, `invalid_request` naming the field).
 
 ## Busy nodes

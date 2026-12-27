@@ -405,8 +405,13 @@ curl https://www.cloud.me/api/v1/site \
 |---|---|---|
 | `api_check` | `off`, `admins`, `all` | The API check tool (kind api): off; admins: open to administrators' accounts only; all: open to members |
 | `api_check_writes` | boolean | API checks may send POST, PUT, PATCH and DELETE (to proven domains) |
+| `apple_sign_in` | `off`, `admins`, `all` | The same for Apple; the page offers it when it is opened with apple=1 |
 | `default_theme` | `auto`, `b-light`, `b-dark` | Theme for visitors who have not chosen one; set by the site administrators |
+| `github_sign_in` | `off`, `admins`, `all` | Signing in with GitHub. all: open; admins: to administrators' accounts only, the page offers it when it is opened with github=1; off or absent: closed |
+| `macos_node` | boolean | true: a Mac can run a node, and the pages offer it among the devices. Absent otherwise |
 | `open` | boolean | false = pre-open mode: the site is viewable, write operations are refused with 503 not_open for non-admin callers, and pages show 「即将开放」 and hide community node recruitment; set by the site administrators |
+| `passkey_offer` | boolean | true: members without a passkey may be asked after signing in whether they want one. Absent: do not ask |
+| `passkey_sign_in` | `off`, `admins`, `all` | Signing in with a passkey alone. all: open; admins: to administrators' accounts only, the page offers it when it is opened with passkey=1; off or absent: closed |
 | `turnstile_site_key` | string | Site key of Cloudflare Turnstile; the widget is hidden when it is empty, and on an https origin the server then refuses the actions that need a captcha, so production must configure it |
 
 ## Objects {#objects}

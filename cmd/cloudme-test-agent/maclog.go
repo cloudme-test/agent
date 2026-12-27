@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"go.cloud.me/test-agent/runtime/logfile"
 )
@@ -42,11 +44,28 @@ func openMacLog(path string, stderr io.Writer) (w *logfile.Writer, out io.Writer
 	return w, out
 }
 
+// clockWait is how long after its start the agent asks once more whether the system
+// keeps the clock right.
+const clockWait = 15 * time.Minute
+
 // logClock says once whether the system keeps this Mac's clock right. The agent
 // measures with a clock of its own; the time of day decides whether a certificate
 // is valid. The center is not told: hello has no field for it.
-func logClock(log *slog.Logger, kept func() (bool, error)) {
-	switch ok, err := kept(); {
+//
+// After the Mac has started, its time service first needs a network, while the agent
+// is there already. So a clock nobody has corrected yet is no news before wait is
+// over. It returns early when ctx ends.
+func logClock(ctx context.Context, log *slog.Logger, kept func() (bool, error), wait time.Duration) {
+	ok, err := kept()
+	if err == nil && !ok {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		ok, err = kept()
+	}
+	switch {
 	case err != nil:
 		log.Warn("it is not known whether the system keeps the clock right", "err", err)
 	case !ok:

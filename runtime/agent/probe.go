@@ -158,7 +158,7 @@ func (a *agent) postponeProbes(gws []proto.GatewayInfo, d time.Duration) {
 // when the node got busy (the rest is put off by ProbeBusyRetry) or when the
 // session ended (the rest stays due for the next session).
 func (a *agent) probeRound(l *live, due []proto.GatewayInfo) {
-	cfg := gwprobe.Config{Identity: a.id, Hello: a.baseHello(), TLS: a.c.TLS, UserAgent: a.userAgent(), Log: a.log}
+	cfg := gwprobe.Config{Identity: a.id, Control: a.gatewayControl, Hello: a.baseHello(), TLS: a.c.TLS, UserAgent: a.userAgent(), Log: a.log}
 	probed, ok := 0, 0
 	for i, g := range due {
 		if probed > 0 && !sleepOn(l.ctx, a.probePause()) {

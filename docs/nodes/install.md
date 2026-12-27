@@ -462,6 +462,22 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR
 Only the installer needs administrator rights. The node runs as an account of its own without them and [upgrades itself](./upgrades) (signed
 packages).
 
+### Around a VPN {#macos-real-line}
+
+With this command the node uses the Mac's own line and public IP address, also while a VPN app is on. Do not use it with a VPN of your employer or
+school. Which VPNs it gets around: [VPN and proxy apps](./macos#real-line).
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token YOUR_TOKEN --real-line
+```
+
+On a Mac that already runs a node, leave out `--token YOUR_TOKEN`. The choice stays when you run the installer again. This turns it off; it needs no
+token, and the node and its other settings stay:
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --no-real-line
+```
+
 ### Check {#macos-check}
 
 The script says so when the node has connected. Later:

@@ -280,3 +280,19 @@ func TestQuotedLinesReadBackExactly(t *testing.T) {
 		}
 	}
 }
+
+// The option to use a Mac's own line: off, on, or a certain interface. Anything else
+// is an error, not off: the node would measure by the VPN.
+func TestRealLine(t *testing.T) {
+	for v, want := range map[string]string{"": "", "0": "", "1": "1", "en0": "en0", "en12": "en12"} {
+		s, err := Load("", env(map[string]string{RealLineKey: v}))
+		if err != nil || s.RealLine != want || len(s.Warnings) != 0 {
+			t.Errorf("%q: %q, %v, %v", v, s.RealLine, err, s.Warnings)
+		}
+	}
+	for _, v := range []string{"yes", "true", "on", "2", "utun4", "en", "en0x", "en-1", "en1234", "EN0", "en0,en1"} {
+		if s, err := Load("", env(map[string]string{RealLineKey: v})); err == nil {
+			t.Errorf("%q is accepted as %q", v, s.RealLine)
+		}
+	}
+}

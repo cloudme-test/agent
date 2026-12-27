@@ -182,6 +182,8 @@ Los errores incluyen `code`, `message_key` y `details`. El sitio web muestra el 
 
 `busy` (503): la lectura de una página de una lista tardó demasiado y se interrumpió. Inténtalo de nuevo pasados `details.retry_after_sec` segundos, valor que también se envía en `Retry-After`, o pide un intervalo de tiempo más corto.
 
+Un cambio queda hecho en cuanto se responde a su solicitud, pero un `GET` con una clave de API enviado justo después puede llegar a otro centro y mostrar durante unos segundos el estado anterior; en ese caso, repítelo.
+
 En `invalid_request`, `details.field` indica la entrada. Un parámetro de consulta es `query.<nombre>` cuando lo rechaza la validación del esquema o el rango de un parámetro de fecha y hora (`query.limit`, `query.from`), y su nombre tal cual cuando la comprobación propia del servidor rechaza un cursor u otro filtro (`cursor`); un parámetro de ruta, igualmente, `path.<nombre>` o su nombre tal cual. Cuando una solicitud se rechaza porque dos parámetros de fecha y hora están en el orden equivocado, indica el posterior (el gráfico de un monitor con `from` no anterior a `to`: `query.to`). Un campo del cuerpo de la solicitud es su ruta dentro del cuerpo sin el prefijo `body.` (`expires_at`, `selection.node_ids`, `targets[0]`), y `body` es el cuerpo completo. Las fechas y horas, en parámetros y en el cuerpo, van de `0001-01-01T00:00:00Z` a `9999-12-31T23:59:59Z` (desde v1.5; fuera de ese rango, `invalid_request` con ese campo).
 
 ## Nodos ocupados {#busy-nodes}

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -631,5 +632,39 @@ func TestCheckClock(t *testing.T) {
 	plain := &Client{BaseURL: strings.Replace(srv.URL, "https://", "http://", 1), HTTP: srv.Client(), UserAgent: "t"}
 	if err := plain.CheckClock(context.Background(), q, now); err == nil {
 		t.Error("plain http confirmed the clock")
+	}
+}
+
+// What the center names as a gateway is asked for /v1/ws and nothing else. An entry
+// with another path or a query is left out, and the rest of the list counts.
+func TestGatewaysHaveTheirPath(t *testing.T) {
+	list := func(urls ...string) proto.Bootstrap {
+		b := proto.Bootstrap{FallbackURL: "wss://agent.example.com/v1/ws"}
+		for i, u := range urls {
+			b.Gateways = append(b.Gateways, proto.GatewayInfo{ID: fmt.Sprintf("gw%d", i), URL: u})
+		}
+		return b
+	}
+	in := list("wss://gw0.example.com/v1/ws", "wss://gw1.example.com/admin/reboot", "wss://gw2.example.com/v1/ws?do=reboot",
+		"wss://gw3.example.com:8443/center/v1/ws", "wss://gw4.example.com/x/../v1/ws", "wss://gw5.example.com/v1/ws#x", "wss://gw6.example.com",
+		"wss://gw7.example.com/a%2f..%2fv1/ws", "wss://gw8.example.com/v1/ws?")
+	got, warnings, err := ValidateBootstrap(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, g := range got.Gateways {
+		ids = append(ids, g.ID)
+	}
+	if !slices.Equal(ids, []string{"gw0", "gw3"}) || len(warnings) != 7 || got.FallbackURL != in.FallbackURL {
+		t.Errorf("kept %v, fallback %q, warnings %q", ids, got.FallbackURL, warnings)
+	}
+	if len(in.Gateways) != 9 {
+		t.Error("the list that was given is changed")
+	}
+	in = list("wss://gw0.example.com/v1/ws")
+	in.FallbackURL = "wss://agent.example.com/api/delete"
+	if got, warnings, err = ValidateBootstrap(in); err != nil || got.FallbackURL != "" || len(warnings) != 1 || len(got.Gateways) != 1 {
+		t.Errorf("another fallback: %+v, %q, %v", got, warnings, err)
 	}
 }

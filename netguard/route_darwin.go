@@ -12,6 +12,8 @@ import (
 	"syscall"
 
 	"golang.org/x/net/route"
+
+	"go.cloud.me/test-agent/egress"
 )
 
 // movesAbout: a Mac may be in another network than a while ago, and may have
@@ -23,13 +25,28 @@ func systemRoutes() ([]netip.Addr, []netip.Prefix, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("netguard: list interfaces: %w", err)
 	}
-	loop := map[int]bool{}
+	loop, tunnel := map[int]bool{}, map[int]bool{}
 	for _, ifc := range ifs {
-		if ifc.Flags&net.FlagLoopback != 0 {
-			loop[ifc.Index] = true
-		}
+		loop[ifc.Index] = ifc.Flags&net.FlagLoopback != 0
+		tunnel[ifc.Index] = ifc.Flags&net.FlagPointToPoint != 0
 	}
-	return ribRoutes(route.FetchRIB, func(index int) bool { return loop[index] })
+	line := 0
+	if l, err := egress.Current(); err == nil {
+		line = l.Index
+	}
+	return ribRoutes(route.FetchRIB, func(index int) bool { return loop[index] }, pastTunnels(line, tunnel))
+}
+
+// pastTunnels tells the routes that say nothing about the node's own networks: with
+// the option to use the Mac's own line (the interface with this index; 0: it is off)
+// no test goes by a VPN's interface. A public address the VPN takes to itself is
+// reached by the line then, as from any other house. What is not public stays
+// blocked, and so do the addresses and networks of the interface itself
+// (systemLocalNets).
+func pastTunnels(line int, tunnel map[int]bool) func(index int, to netip.Prefix) bool {
+	return func(index int, to netip.Prefix) bool {
+		return line != 0 && index != line && tunnel[index] && Static(to.Addr()) == ""
+	}
 }
 
 // SystemLocalNetsAllTables is SystemLocalNets: macOS has one table, which holds
@@ -41,7 +58,7 @@ func SystemLocalNetsAllTables() (LocalNets, error) { return SystemLocalNets() }
 // that does not parse or is empty is an error: lo0 always has routes of both
 // families, so an empty table was kept from the program, and the node must not
 // take that for a machine without local networks.
-func ribRoutes(fetch func(af int, typ route.RIBType, arg int) ([]byte, error), loopback func(index int) bool) ([]netip.Addr, []netip.Prefix, error) {
+func ribRoutes(fetch func(af int, typ route.RIBType, arg int) ([]byte, error), loopback func(index int) bool, past func(index int, to netip.Prefix) bool) ([]netip.Addr, []netip.Prefix, error) {
 	var gws []netip.Addr
 	var onLink []netip.Prefix
 	for _, f := range []struct {
@@ -56,7 +73,7 @@ func ribRoutes(fetch func(af int, typ route.RIBType, arg int) ([]byte, error), l
 		if err != nil {
 			return nil, nil, fmt.Errorf("netguard: parse the %s routes: %w", f.name, err)
 		}
-		g, o, n, err := parseRouteMessages(msgs, loopback)
+		g, o, n, err := parseRouteMessages(msgs, loopback, past)
 		if err != nil {
 			return nil, nil, fmt.Errorf("netguard: parse the %s routes: %w", f.name, err)
 		}
@@ -79,8 +96,9 @@ func ribRoutes(fetch func(af int, typ route.RIBType, arg int) ([]byte, error), l
 // A route the system cloned from another one for a single destination
 // (RTF_WASCLONED) is no on-link network: the route it came from is in the table
 // as well, and where that is a VPN's default route without a gateway (utun)
-// every address the machine has talked to has such a host route.
-func parseRouteMessages(msgs []route.Message, loopback func(index int) bool) (gws []netip.Addr, onLink []netip.Prefix, n int, err error) {
+// every address the machine has talked to has such a host route. past are the ones
+// to leave out besides (pastTunnels).
+func parseRouteMessages(msgs []route.Message, loopback func(index int) bool, past func(index int, to netip.Prefix) bool) (gws []netip.Addr, onLink []netip.Prefix, n int, err error) {
 	for _, m := range msgs {
 		rm, ok := m.(*route.RouteMessage)
 		if !ok {
@@ -112,6 +130,9 @@ func parseRouteMessages(msgs []route.Message, loopback func(index int) bool) (gw
 		}
 		p := netip.PrefixFrom(dst, length).Masked()
 		if length < minOnLink(p) || dst.IsMulticast() || dst == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
+			continue
+		}
+		if past(rm.Index, p) {
 			continue
 		}
 		onLink = append(onLink, p)

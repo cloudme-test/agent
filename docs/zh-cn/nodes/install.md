@@ -444,6 +444,20 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token 你�
 
 只有安装脚本需要管理员权限。节点用自己的专用账号运行，没有管理员权限，之后[自动升级](./upgrades)（升级包有签名校验）。
 
+### 绕过 VPN 安装 {#macos-real-line}
+
+用下面的命令安装，节点走这台 Mac 自己的线路和公网 IP，开着 VPN 软件也一样。请不要用来绕过单位或学校的 VPN。能绕过哪些 VPN，见 [VPN 和代理软件](./macos#real-line)。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --token 你的令牌 --real-line
+```
+
+已经装了节点的 Mac，去掉 `--token 你的令牌` 再运行即可。以后再运行安装脚本，这个选择保持不变。要关掉它，运行下面的命令：不需要令牌，节点和其他设置都保留。
+
+```sh
+curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --no-real-line
+```
+
 ### 检查 {#macos-check}
 
 节点连上后脚本会提示。以后运行：

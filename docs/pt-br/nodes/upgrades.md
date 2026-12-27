@@ -37,6 +37,21 @@ O agente instalado por pacote também se atualiza automaticamente, com verifica�
 e executadas de lá, sem passar pelo apt / dnf. Por isso, aqui também é preciso montar `/var/lib` sem `noexec`. Uma atualização do pacote via apt / dnf
 substitui `/usr/bin/cloudme-test-agent`. O agente inicia a mais recente das duas versões.
 
+<!-- macos: on -->
+## macOS: o que exige uma nova instalação {#macos-install-again}
+
+Uma atualização substitui o programa que o nó executa, mas não o que o instalador colocou em `/Library/cloudme-test/bin`, que só um administrador pode alterar. Por
+isso, em um Mac instalado com a versão 2.2.0, três novidades da versão 2.3.0 só chegam quando você [executa o instalador de novo](./install#macos-install), sem token.
+O nó e suas configurações são mantidos.
+
+- A opção [`--real-line`](./macos#real-line).
+- Uma nova versão não é iniciada enquanto não for possível registrar o início dela porque o disco está cheio; nesse meio-tempo, a anterior continua em execução. Com a
+  instalação antiga, uma nova versão com defeito pode deixar o nó offline até haver espaço no disco de novo.
+- O comando `/Library/cloudme-test/bin/cloudme-test-agent`: `status` informa quando o programa não está em execução, e `run` se recusa a iniciar como root.
+
+Todo o resto chega com a atualização.
+<!-- macos: end -->
+
 ## Quando uma versão tem um problema {#rollback}
 
 Se uma versão apresentar um problema, só podemos reverter a atualização nos nós que instalaram essa versão há menos de 7 dias. Para os demais,

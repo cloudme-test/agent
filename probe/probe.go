@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
-	"net"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -80,7 +79,8 @@ type Options struct {
 	Caps []proto.Capability
 	// LocalNets overrides netguard.SystemLocalNets.
 	LocalNets func() (netguard.LocalNets, error)
-	// Resolver overrides net.DefaultResolver. With the default resolver
+	// Resolver overrides systemLookups, which is net.DefaultResolver (on macOS
+	// with a second look at "no such host"). With the default resolver
 	// (StrictErrors off) a failed AAAA lookup is dropped when the A lookup
 	// answers, so the rule that a name with any blocked answer is refused
 	// as a whole (see netguard.Resolve) is best effort in that case: the
@@ -118,7 +118,7 @@ var _ Runner = (*Executor)(nil)
 // New returns an Executor.
 func New(o Options) *Executor {
 	if o.Resolver == nil {
-		o.Resolver = net.DefaultResolver
+		o.Resolver = systemLookups()
 	}
 	o.Resolver = netguard.PublicNames(o.Resolver)
 	return &Executor{o: o, local: netguard.NewLocalCache(o.LocalNets, 0)}

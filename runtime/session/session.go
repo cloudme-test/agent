@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/awake"
 	"go.cloud.me/test-agent/runtime/identity"
@@ -90,6 +91,9 @@ type Handler interface {
 // Config describes one connection attempt.
 type Config struct {
 	URL string
+	// Control checks the address of the gateway before the connection is made (nil:
+	// none does). A refusal fails the dial.
+	Control egress.ControlFunc
 	// TLS is used for the WebSocket dial as it is: the caller passes the config for
 	// the candidate (gwselect.TLSFor). The dial never uses HTTP/2. Nil means the
 	// defaults (system roots, host name check).
@@ -149,7 +153,10 @@ var (
 // before welcome: a dial or upgrade error (a draining gateway answers HTTP 503),
 // a TLS or pin failure, a timeout, a protocol error or a *RemoteError.
 type Result struct {
-	Welcomed  bool
+	Welcomed bool
+	// Answered: the gateway was reached, whatever it said: a refusal of the upgrade by
+	// any HTTP status or an error frame too.
+	Answered  bool
 	Connected time.Duration // time between welcome and the end of the session
 	// Parked is how long the gateway held the handshake with park frames (v1.5),
 	// on success and on failure alike: the round's park budget counts it.
@@ -417,7 +424,7 @@ func Run(ctx context.Context, c Config) (Result, error) {
 	if tlsCfg == nil {
 		tlsCfg = &tls.Config{}
 	}
-	tr := &http.Transport{TLSClientConfig: tlsCfg,
+	tr := &http.Transport{TLSClientConfig: tlsCfg, DialContext: egress.DialContext(c.Control),
 		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}}
 	defer tr.CloseIdleConnections() // a refused upgrade (HTTP 503) leaves a keep-alive connection behind
 	header := http.Header{}
@@ -434,6 +441,7 @@ func Run(ctx context.Context, c Config) (Result, error) {
 		HTTPHeader:      header,
 		CompressionMode: websocket.CompressionDisabled,
 	})
+	h.answered = err == nil || resp != nil
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusServiceUnavailable {
 			err = fmt.Errorf("%w: %w", ErrTryLater, err)
@@ -459,7 +467,7 @@ func Run(ctx context.Context, c Config) (Result, error) {
 		return h.fail(errors.New("session: invalid welcome: session_id or gateway_id too long"))
 	}
 	welcomedAt := time.Now()
-	res := Result{Welcomed: true, Parked: h.parkedAt(welcomedAt)}
+	res := Result{Welcomed: true, Answered: true, Parked: h.parkedAt(welcomedAt)}
 	s.setInterval(w.Config.HeartbeatSec)
 	c.Handler.Welcome(s, w, clk)
 	release()
@@ -634,6 +642,7 @@ func (s *Session) heartbeats(ctx context.Context, health func() proto.Heartbeat,
 // handshake is the state of one handshake after the hello: the deadline, and
 // what parking there was.
 type handshake struct {
+	answered bool // Result.Answered
 	c        Config
 	deadline time.Time
 
@@ -653,7 +662,7 @@ func (h *handshake) parkedAt(now time.Time) time.Duration {
 }
 
 func (h *handshake) fail(err error) (Result, error) {
-	return Result{Parked: h.parkedAt(time.Now())}, err
+	return Result{Parked: h.parkedAt(time.Now()), Answered: h.answered}, err
 }
 
 // park applies a park frame received at now (proto.Park): it checks max_ms and

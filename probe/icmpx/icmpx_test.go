@@ -224,3 +224,64 @@ func TestListenBadFamily(t *testing.T) {
 		t.Fatal("family 5 must fail")
 	}
 }
+
+// An IPv6 request that was too long for the way travels in pieces, and an error
+// quotes the first one: the header of the fragment stands before the probe's.
+func TestParseV6Fragment(t *testing.T) {
+	dst, router := netip.MustParseAddr("2606:4700:4700::1111"), netip.MustParseAddr("2001:db8::1")
+	piece := func(next byte, offset uint16, payload []byte) []byte {
+		b := make([]byte, 8, 8+len(payload))
+		b[0] = next
+		binary.BigEndian.PutUint16(b[2:4], offset<<3|1) // more pieces follow
+		return append(b, payload...)
+	}
+	for _, c := range []struct {
+		name  string
+		quote []byte
+		want  Key // zero: no probe's
+	}{
+		{"an echo request", quotedV6(ipv6Fragment, dst, piece(ProtoICMPv6, 0, echoHdr6(9, 300))), Key{ProtoICMPv6, 9, 300}},
+		{"a later piece", quotedV6(ipv6Fragment, dst, piece(ProtoICMPv6, 154, echoHdr6(9, 300))), Key{}},
+		{"cut short", quotedV6(ipv6Fragment, dst, piece(ProtoICMPv6, 0, echoHdr6(9, 300)[:7])), Key{}},
+		{"an echo reply", quotedV6(ipv6Fragment, dst, piece(ProtoICMPv6, 0, append([]byte{129}, echoHdr6(9, 300)[1:]...))), Key{}},
+		{"a fragment in a fragment", quotedV6(ipv6Fragment, dst, piece(ipv6Fragment, 0, piece(ProtoICMPv6, 0, echoHdr6(9, 300)))), Key{}},
+	} {
+		b := marshal(t, icmp.Message{Type: ipv6.ICMPTypeDestinationUnreachable, Body: &icmp.DstUnreach{Data: c.quote}})
+		p, ok := Parse(6, b, router, time.Now())
+		if ok != (c.want != Key{}) || ok && (p.Key() != c.want || p.Dst != dst || p.Kind != KindUnreachable) {
+			t.Errorf("%s: %+v, %v; want %+v", c.name, p, ok, c.want)
+		}
+	}
+}
+
+// Two open Conns never have one identifier, whatever the dice say, and that of a
+// closed one is free again.
+func TestIDsAreUnique(t *testing.T) {
+	const n = 0xfffd // the highest: the next one after it is 1
+	same := func(int) int { return n }
+	a, b, c := takeID(same), takeID(same), takeID(same)
+	free := func(ids_ ...int) {
+		ids.Lock()
+		defer ids.Unlock()
+		for _, id := range ids_ {
+			delete(ids.used, id)
+		}
+	}
+	defer free(a, b, c)
+	if a != 0xfffe || b == a || c == a || c == b || min(a, b, c) < 1 || max(a, b, c) > 0xfffe {
+		t.Fatalf("%d, %d, %d", a, b, c)
+	}
+	free(a)
+	if again := takeID(same); again != a {
+		t.Errorf("%d after %d was free again", again, a)
+	}
+	conn := newConn(&idleSock{closed: make(chan struct{})}, 4, ModeRaw)
+	used := func() bool { ids.Lock(); defer ids.Unlock(); return ids.used[conn.ID()] }
+	if !used() {
+		t.Error("the identifier of an open Conn is free")
+	}
+	_ = conn.Close()
+	if used() {
+		t.Error("the identifier of a closed Conn is not free")
+	}
+}

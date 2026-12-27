@@ -52,6 +52,9 @@ func New(maxBytes int, now func() time.Time) *Buffer {
 	return &Buffer{max: maxBytes, now: now, byID: map[string]*entry{}}
 }
 
+// Now is the buffer's clock, from which an expiry is to be derived.
+func (b *Buffer) Now() time.Time { return b.now() }
+
 // purge drops every expired entry. The caller holds b.mu. Every method calls it
 // first, so no reader ever sees an expired result.
 func (b *Buffer) purge() {
@@ -87,8 +90,8 @@ func (b *Buffer) purge() {
 // sends it once, best effort. A task that is already buffered is left
 // unchanged, payload and expiry included, and reports true, 0.
 //
-// Derive expires from the same clock as the buffer's now (for example
-// time.Now().Add(d), which keeps the monotonic reading), never from
+// Derive expires from the buffer's clock (Now().Add(d), which keeps the monotonic
+// reading), never from
 // time.UnixMilli(...): an instant built from a wall-clock value carries no
 // monotonic reading and would be compared on the wall clock instead.
 //

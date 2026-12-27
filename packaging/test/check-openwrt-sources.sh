@@ -176,7 +176,9 @@ agent|fsutil.ReplaceFile|path|-
 logfile|fsutil.OpenAppend|w.path|-
 logfile|fsutil.OpenAppend|path|-
 limits|os.WriteFile|path|-
-awake|os.OpenFile|file|-'
+awake|os.OpenFile|file|-
+single|os.OpenFile|path|-
+single|fsutil.OpenAppend|path|-'
 # agent_writes DIR...: "<package>|<function>|<first argument>" of every call that can make or change a file:
 # every function of fsutil but the two that only read, and those of os (an os.OpenFile with O_RDONLY left
 # out). Tests, generators and fsutil itself are left out.

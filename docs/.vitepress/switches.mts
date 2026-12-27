@@ -10,7 +10,7 @@ export const OPEN: Readonly<Record<Switch, boolean>> = {
   'api-check': true,
   assistants: true,
   // On with the first release that has builds for macOS.
-  macos: false,
+  macos: true,
 }
 const PAGE_OF: Readonly<Record<Switch, string>> = {
   'api-check': 'guide/api-check',

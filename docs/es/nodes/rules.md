@@ -36,6 +36,7 @@ variante STARTTLS, que se comunica con servidores de correo, solo se ejecuta en 
 
 - Se comprueba automáticamente el tipo de red (de centro de datos, doméstica o móvil) y si la salida a Internet pasa por una VPN o un proxy (en ese caso, las pruebas no miden la red
   local). Las salidas sospechosas pasan a revisión manual. También se comprueba que se respete el límite de un nodo por dirección IPv4 pública (salvo si la dirección IP pertenece a una red móvil, ver más abajo) (por bloque /64 en IPv6) y se verifican el reloj y las capacidades del nodo.
+  En un Mac, el nodo puede [no pasar por la VPN](./macos#real-line).
 - El período de prueba dura 1 hora a partir de la primera conexión del nodo. Durante ese tiempo, el nodo solo ejecuta tareas de comparación cuyos resultados no se muestran a
   los usuarios. Esos resultados se comparan con los de nodos cercanos de confianza mientras se miden la disponibilidad, la tasa de éxito y la precisión del reloj y se evalúan los resultados de
   verificación. Después, el sistema evalúa automáticamente la prueba.

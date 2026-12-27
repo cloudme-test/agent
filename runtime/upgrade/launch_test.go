@@ -12,7 +12,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -25,10 +27,22 @@ var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 // subprocess: Launch execs, so it must not run inside the test process itself.
 const helperEnv = "CMT_TEST_LAUNCH_DIR"
 
+// fullEnv makes that many saves of the helper fail as on a full disk.
+const fullEnv = "CMT_TEST_LAUNCH_FULL"
+
 func TestLaunchHelper(t *testing.T) {
 	dir := os.Getenv(helperEnv)
 	if dir == "" {
 		t.Skip("subprocess helper of TestLaunchExecsTheCurrentBinary")
+	}
+	if n := os.Getenv(fullEnv); n != "" { // the disk is full for the first n saves
+		left, _ := strconv.Atoi(n)
+		save = func(dir string, st State) error {
+			if left--; left >= 0 {
+				return syscall.ENOSPC
+			}
+			return SaveState(dir, st)
+		}
 	}
 	err := Launch(dir, "", proto.PlatformLinux, Binary{Version: "v1.0.0", Path: "/usr/bin/cloudme-test-agent"}, []string{"agent", "run", "--x=1"}, now, discard)
 	fmt.Fprintln(os.Stderr, "Launch returned:", err)
@@ -78,6 +92,90 @@ func TestLaunchExecsTheCurrentBinary(t *testing.T) {
 	saved, err := LoadState(dir)
 	if err != nil || saved.Pending == nil || saved.Pending.Starts != 1 {
 		t.Fatalf("starts must be recorded before the exec: %+v %v", saved, err)
+	}
+}
+
+// A disk that is full when the launcher runs: what it can make room for it saves,
+// and a version whose start it cannot count it does not start. The version before
+// runs instead, and Behind says that something is left to do.
+func TestLaunchOnAFullDisk(t *testing.T) {
+	package1 := Binary{Version: "v1.0.0", Path: "/usr/bin/cloudme-test-agent"} // the helper's
+	const always = "1000"
+	for _, c := range []struct {
+		name     string
+		full     string // failing saves
+		starts   int
+		previous bool   // v1.5.0 was there before, else the package's binary
+		confirm  bool   // v2.0.0 has reached its welcome
+		runs     string // "" the launcher goes on itself
+		left     int    // starts in the file afterwards; -1: rolled back in it
+		behind   bool
+	}{
+		{"room", "", 0, false, false, "v2.0.0", 1, false},
+		{"room at the second try", "1", 0, false, false, "v2.0.0", 1, false},
+		{"never room", always, 0, false, false, "", 0, true},
+		{"never room, another version before", always, 0, true, false, "v1.5.0", 0, true},
+		{"never room, a version that works", always, 0, false, true, "v2.0.0", 0, false},
+		{"a crash loop, the binary makes room", "1", MaxStarts, true, false, "v1.5.0", -1, false},
+		{"a crash loop, never room", always, MaxStarts, true, false, "v1.5.0", MaxStarts, true},
+		{"a crash loop, never room, the package before", always, MaxStarts, false, false, "", MaxStarts, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := func(v string) string { return filepath.Join(dir, BinaryPrefix+v) }
+			for _, v := range []string{"v1.5.0", "v2.0.0"} {
+				if err := os.WriteFile(path(v), []byte("#!/bin/sh\necho "+v+"\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := package1
+			if c.previous {
+				before = Binary{Version: "v1.5.0", Path: path("v1.5.0")}
+			}
+			st := State{Current: &Binary{Version: "v2.0.0", Path: path("v2.0.0")}, Previous: &before}
+			if !c.confirm {
+				st.Pending = &Pending{Version: "v2.0.0", FromVersion: before.Version, DeadlineUnixMs: now.Add(time.Hour).UnixMilli(), Starts: c.starts}
+			}
+			if err := SaveState(dir, st); err != nil {
+				t.Fatal(err)
+			}
+			exe, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestLaunchHelper$")
+			cmd.Env = append(os.Environ(), helperEnv+"="+dir, fullEnv+"="+c.full, EnvLaunched+"=0")
+			out, err := cmd.Output()
+			if ran := strings.TrimSpace(string(out)); ran != c.runs || (err == nil) != (c.runs != "") {
+				t.Fatalf("runs %q (%v), want %q", ran, err, c.runs)
+			}
+			got, err := LoadState(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch {
+			case c.left < 0:
+				if got.Pending != nil || got.Current.Version != before.Version || !got.IsBlocked("v2.0.0", now) || got.Report == nil {
+					t.Errorf("not rolled back in the file: %+v", got)
+				}
+			case !c.confirm && (got.Pending == nil || got.Pending.Starts != c.left):
+				t.Errorf("pending %+v, want %d starts", got.Pending, c.left)
+			}
+			self := package1
+			if c.runs != "" {
+				self = Binary{Version: c.runs, Path: path(c.runs)}
+			}
+			u := New(Options{BinDir: dir, Self: self, Platform: proto.PlatformLinux, Now: func() time.Time { return now }})
+			if u.Behind() != c.behind {
+				t.Errorf("Behind = %v", !c.behind)
+			}
+			if c.starts == MaxStarts {
+				// The next start, when nobody has caught up until then.
+				if d := DecideLaunch(got, package1, now, exists); !d.State.IsBlocked("v2.0.0", now) || d.State.Report == nil || d.State.Pending != nil {
+					t.Errorf("the next start forgets the rollback: %+v", d.State)
+				}
+			}
+		})
 	}
 }
 

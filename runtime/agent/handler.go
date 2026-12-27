@@ -30,6 +30,7 @@ func (h *handler) Welcome(s *session.Session, w proto.Welcome, clk session.Clock
 	// first is what lets the pushed offer through.
 	if a.upg.PendingForSelf() {
 		if err := a.upg.Confirm(); err != nil {
+			a.welcomed.Store(true) // healthWatch goes on trying
 			a.log.Warn("cannot confirm upgrade", "err", err)
 		} else {
 			a.confirmed.Store(true)
@@ -40,6 +41,7 @@ func (h *handler) Welcome(s *session.Session, w proto.Welcome, clk session.Clock
 		// upgrade download (applyUpgrade): that one comes back here every time.
 		st.Connected, st.GatewayID, st.Phase, st.LastError = true, w.GatewayID, "connected", a.blockNote
 	})
+	a.lineWorks()
 	// Before the sender: resumes a manager paused by a migration, then follows
 	// the gateway registry for this session.
 	a.startFollowing(h.live, w.Config.GatewaysRev)

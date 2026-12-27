@@ -21,6 +21,18 @@
 用套件裝的節點同樣自己升級（有簽章驗證）：新版本下載到 `/var/lib/cloudme-test/bin` 並從那裡執行，不經過 apt / dnf，
 所以同樣要求 `/var/lib` 不掛 `noexec`。apt / dnf 升級套件時換掉的是 `/usr/bin/cloudme-test-agent`，啟動時執行兩者中較新的那個。
 
+<!-- macos: on -->
+## macOS：哪些改進要重新安裝才有 {#macos-install-again}
+
+升級換的是節點正在執行的程式，換不了安裝指令碼放在 `/Library/cloudme-test/bin` 裡的那個：只有管理員能改它。所以，用 2.2.0 版安裝的 Mac，要[重新執行安裝指令碼](./install#macos-install)（不需要權杖），才能用上 2.3.0 版的下面三項。節點和設定都保留。
+
+- 選項 [`--real-line`](./macos#real-line)。
+- 磁碟滿了、無法記錄新版本的啟動時，不啟動新版本，先繼續執行原來的版本。沒有重新安裝的話，萬一新版本有問題，節點可能一直離線，直到磁碟騰出空間。
+- 手動執行的指令 `/Library/cloudme-test/bin/cloudme-test-agent`：程式沒有執行時，`status` 會說明；`run` 拒絕以 root 身份啟動。
+
+其餘的都隨升級自動更新。
+<!-- macos: end -->
+
 ## 版本有問題時 {#rollback}
 
 某個版本有問題時，我們只能讓 7 天內裝上它的節點回滾到之前的版本；超過 7 天的不再回滾，而是發布修復後的新版本，節點照常自動升級。

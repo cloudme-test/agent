@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/fsutil"
@@ -49,6 +50,7 @@ const (
 
 	// Outcome rolled_back: the upgrade was installed and then undone.
 	reasonRequested     = "requested"      // a rollback frame
+	reasonOldProgram    = "old_program"    // not gone back: the older version does not know a setting of the owner's (Options.MayGoBack)
 	reasonNoWelcome     = "no_welcome"     // Expire: no welcome within the health window
 	reasonHealthTimeout = "health_timeout" // the launcher: deadline passed before a welcome
 	reasonCrashLoop     = "crash_loop"     // the launcher: too many starts without a welcome
@@ -105,7 +107,7 @@ type Options struct {
 	// client alone (tests of the upgrader itself).
 	Checker netguard.Checker
 	// Resolver looks up the host names of Checker's guarded downloads; nil is
-	// net.DefaultResolver.
+	// the system's (egress.Resolver).
 	Resolver netguard.Resolver
 	// PinFile is the pin file of OpenWrt /tmp mode (--pin-file), "" elsewhere. In
 	// that mode there is no package binary: the init script starts the version
@@ -123,6 +125,12 @@ type Options struct {
 	Now        func() time.Time
 	Log        *slog.Logger
 	RunVersion func(ctx context.Context, path string) (string, error)
+	// MayGoBack, when set, is asked before this program goes back to the older
+	// binary at path; an error keeps this one running. The owner may have chosen
+	// something the older one does not know.
+	MayGoBack func(path string) error
+	// Save is SaveState; tests replace it.
+	Save func(dir string, st State) error
 }
 
 // Upgrader installs, confirms and rolls back upgrades. Safe for concurrent use.
@@ -146,6 +154,9 @@ type Upgrader struct {
 	soft *proto.UpgradeReport
 	// unread is why the state could not be read last, as it was logged (under mu).
 	unread string
+	// unsaved is the state while the file says something older: a rollback of the
+	// launcher that it could not save (loadLocked; under mu).
+	unsaved *State
 	// chain is the release key chain state (chain.go); it has a lock of its
 	// own, never held together with mu.
 	chain chainState
@@ -165,6 +176,9 @@ func New(o Options) *Upgrader {
 	}
 	if o.RunVersion == nil {
 		o.RunVersion = runVersion
+	}
+	if o.Save == nil {
+		o.Save = SaveState
 	}
 	if real, err := filepath.EvalSymlinks(o.BinDir); err == nil {
 		o.BinDir = real
@@ -222,12 +236,23 @@ func (u *Upgrader) saveState(st State) error {
 	if _, err := u.binDir(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return SaveState(u.o.BinDir, st)
+	err := u.o.Save(u.o.BinDir, st)
+	if err == nil {
+		u.unsaved = nil
+	}
+	return err
 }
 
 // loadLocked reads the state (u.mu held). Blocks recorded at an implausible
 // clock are anchored as soon as the clock can be trusted, and saved.
+//
+// A state that names a version which is not to be started again and whose file is
+// gone is a rollback the launcher could not save. It counts as rolled back here
+// too: the version would else be installed once more.
 func (u *Upgrader) loadLocked() State {
+	if u.unsaved != nil {
+		return u.unsaved.clone()
+	}
 	st := State{Format: 1}
 	dir, err := u.binDir()
 	if err == nil {
@@ -246,7 +271,42 @@ func (u *Upgrader) loadLocked() State {
 			u.o.Log.Warn("cannot save anchored upgrade blocks", "err", err)
 		}
 	}
+	if p := st.pendingCurrent(); p != nil && !fsutil.Exists(st.Current.Path) {
+		if reason := p.over(u.o.Now()); reason != "" {
+			Rollback(&st, reason, u.o.Now())
+			c := st.clone()
+			u.unsaved = &c
+		}
+	}
 	return st
+}
+
+// Behind reports whether the launcher that started this process could not save
+// what it decided (Launch): it rolled a version back, or did not start a new one.
+// It is asked once, before anything is installed: a new version that waits for a
+// restart looks the same afterwards.
+func (u *Upgrader) Behind() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.held(u.loadLocked()) || u.unsaved != nil
+}
+
+// held reports whether st names a new version that awaits its welcome and is not
+// this process.
+func (u *Upgrader) held(st State) bool {
+	return st.pendingCurrent() != nil && !samePath(st.Current.Path, u.o.Self.Path) && fsutil.Exists(st.Current.Path)
+}
+
+// CatchUp saves what the launcher could not (Behind). restart is true when a new
+// version now waits only for the launcher.
+func (u *Upgrader) CatchUp() (restart bool, err error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	st := u.loadLocked()
+	if err := u.saveState(st); err != nil {
+		return false, err
+	}
+	return u.held(st), nil
 }
 
 // pruneLocked is Prune for the Upgrader (u.mu held): it spares the files of an
@@ -345,6 +405,23 @@ func (u *Upgrader) Stopped() error {
 	})
 }
 
+// Excuse adds d to the time that this version, which awaits its welcome, was without a
+// line to use, and returns it all. With 0 it only asks.
+func (u *Upgrader) Excuse(d time.Duration) (total time.Duration, err error) {
+	err = u.changePending(func(p *Pending) bool {
+		total = time.Duration(p.ExcusedMs) * time.Millisecond
+		if d <= 0 {
+			return false
+		}
+		p.ExcusedMs += d.Milliseconds()
+		return true
+	})
+	if err == nil {
+		total += max(d, 0)
+	}
+	return total, err
+}
+
 // changePending saves the state when change says that it changed the pending
 // upgrade of this very binary; without one it does nothing.
 func (u *Upgrader) changePending(change func(*Pending) bool) error {
@@ -439,14 +516,38 @@ func (u *Upgrader) Expire() (bool, error) {
 	if st.Pending == nil || st.Current == nil || !sameVersion(st.Pending.Version, u.o.Self.Version) {
 		return false, nil
 	}
+	if st.Previous != nil {
+		if err := u.mayGoBack(*st.Previous); err != nil {
+			return false, nil
+		}
+	}
+	before := st.clone()
 	Rollback(&st, reasonNoWelcome, u.o.Now())
 	if err := u.saveState(st); err != nil {
-		return false, err
+		u.pruneLocked(before) // may make room; this binary stays while the file names it
+		if err := u.saveState(st); err != nil {
+			return false, err
+		}
 	}
 	u.removePin(st.Report.ToVersion)
 	u.pruneLocked(st)
 	u.o.Log.Warn("upgrade did not reach the center in time, rolled back", "version", u.o.Self.Version)
 	return true, nil
+}
+
+// mayGoBack asks Options.MayGoBack (u.mu held). A refusal is logged and reported with
+// the next hello.
+func (u *Upgrader) mayGoBack(to Binary) error {
+	if u.o.MayGoBack == nil {
+		return nil
+	}
+	err := u.o.MayGoBack(to.Path)
+	if err != nil {
+		u.o.Log.Error("not going back to the older version", "version", to.Version, "err", err)
+		u.soft = &proto.UpgradeReport{FromVersion: u.o.Self.Version, ToVersion: to.Version, Outcome: proto.UpgradeFailed,
+			Reason: reasonOldProgram, AtUnixMs: u.o.Now().UnixMilli()}
+	}
+	return err
 }
 
 // ApplyFromCenter is Apply for the offer of a fresh bootstrap answer, which
@@ -744,7 +845,7 @@ func (u *Upgrader) guardedDial(ctx context.Context, network, addr string) (net.C
 	if err != nil {
 		return nil, err
 	}
-	var r netguard.Resolver = net.DefaultResolver
+	var r netguard.Resolver = egress.Resolver()
 	if u.o.Resolver != nil {
 		r = u.o.Resolver
 	}
@@ -893,6 +994,9 @@ func (u *Upgrader) rollbackLocked(ver string) (restart, kept bool, err error) {
 	if prev == nil || !sameVersion(prev.Version, ver) || !fsutil.Exists(prev.Path) {
 		u.o.Log.Info("no kept binary with the version to go back to", "version", ver)
 		return false, false, nil
+	}
+	if err := u.mayGoBack(*prev); err != nil {
+		return false, true, nil
 	}
 	if st.Current == nil {
 		self := u.o.Self

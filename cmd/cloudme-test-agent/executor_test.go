@@ -16,6 +16,7 @@ import (
 	"go.cloud.me/test-agent/internal/fakegw"
 	"go.cloud.me/test-agent/netguard/netguardtest"
 	"go.cloud.me/test-agent/probe"
+	"go.cloud.me/test-agent/probe/caps"
 	"go.cloud.me/test-agent/probe/traceprobe"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/agent"
@@ -249,5 +250,25 @@ func TestRecheckTellsTheExecutor(t *testing.T) {
 	}
 	if code, msg := m.runner.Check(ping, cfg); code != "" {
 		t.Fatalf("Check = %q %q after the recheck", code, msg)
+	}
+}
+
+// What only people run at home refuses the API check, also when the center allows
+// the kind and sends such a task; hello does not offer it. On servers it stays.
+func TestTheAPICheckIsRefusedAtHome(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ctx, stop := context.WithCancel(t.Context())
+	stop() // no connects to name servers
+	for p, runs := range map[proto.Platform]bool{proto.PlatformMacOS: false, proto.PlatformAndroid: false, proto.PlatformOpenWrt: false,
+		proto.PlatformMerlin: false, proto.PlatformLinux: caps.HTTP3, proto.PlatformDocker: caps.HTTP3} {
+		m := newMeasurement(ctx, platform.Profile{Platform: p}, settings.Settings{}, log, nil)
+		if got := slices.Contains(m.caps, proto.CapAPI); got != runs {
+			t.Errorf("%s: offered %v, want %v", p, got, runs)
+		}
+		code, msg := m.runner.Check(proto.Task{TaskID: "k", TestID: "t", Kind: proto.KindAPI, Ref: "r", DeadlineUnixMs: time.Now().Add(time.Minute).UnixMilli(),
+			Params: []byte(`{"url":"https://api.example.com/"}`)}, proto.NodeConfig{AllowedKinds: proto.AllKinds()}.Normalized())
+		if (code == proto.CodeUnsupported) == runs {
+			t.Errorf("%s: %q, %s", p, code, msg)
+		}
 	}
 }

@@ -120,6 +120,18 @@
     },
     "container_rootless": {
       "type": "boolean"
+    },
+    "real_line_out": {
+      "type": "string",
+      "enum": [
+        "no_line",
+        "covered",
+        "blocked",
+        "no_resolver",
+        "managed",
+        "unchecked",
+        "old_program"
+      ]
     }
   },
   "additionalProperties": false,

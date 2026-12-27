@@ -38,6 +38,18 @@ tipo de teste custa por nó e alvo (`points`).
 Se você se qualificar para mais de um plano, vale o maior valor de cada item.
 Como os colaboradores de nós alcançam cada nível está na página [Níveis, medalhas e ranking](./levels).
 
+**Até você confirmar seu endereço de e-mail**, sua conta testa com a cota de visitante do endereço de rede: 200 pontos em 5 horas e um teste por
+vez, compartilhados com todos que usam esse endereço sem conta ou com uma conta não confirmada, e com a verificação humana antes de cada teste. Mesmo assim, os testes
+aparecem no seu histórico. Chaves de API, assistentes de IA, verificações de API, monitores e hospedagem de nós exigem um endereço confirmado. Sua cota de membro vale <!-- api-check: on -->
+aparecem no seu histórico. Chaves de API, assistentes de IA, monitores e hospedagem de nós exigem um endereço confirmado. Sua cota de membro vale <!-- api-check: off -->
+a partir do primeiro teste depois da confirmação.
+
+**Algumas contas novas começam com uma cota reduzida**, por exemplo quando muitas contas são criadas com um mesmo domínio de e-mail ou a partir de uma mesma rede em
+pouco tempo. Uma conta assim tem uma cota própria, do tamanho da de um visitante: 200 pontos em 5 horas, um teste por vez e 30 hosts diferentes por hora, sem a
+verificação humana. Ela pode hospedar um nó novo, mas ainda não pode criar chaves de API, assistentes de IA, monitores nem canais de notificação. "Minha conta"
+mostra até quando; vincular uma conta do Google com endereço do Gmail encerra isso na hora. Com um endereço de e-mail descartável, a cota continua reduzida até você trocar o endereço ou
+vincular uma conta do Google desse tipo.
+
 **Para proteger os sites testados**, cada alvo pode receber, por padrão, até 3.000 tarefas de nós por minuto e 600 simultaneamente,
 independentemente de quem inicia os testes. O Ping contínuo tem um limite menor.
 

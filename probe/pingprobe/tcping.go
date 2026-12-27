@@ -77,7 +77,7 @@ func (e *tcpEcho) echo(ctx context.Context, seq int, timeout time.Duration) floa
 			}
 		case errors.Is(err, syscall.ECONNREFUSED):
 			e.refused.Add(1)
-		case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
+		case core.IsUnreachable(err):
 			e.unreachable.Add(1)
 		case isTimeout(err):
 			e.timedOut.Add(1)

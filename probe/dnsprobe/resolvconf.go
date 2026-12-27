@@ -7,13 +7,21 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+
+	"go.cloud.me/test-agent/egress"
 )
 
 // SystemResolver returns the first resolver of the first readable, trusted
 // file in ResolvConfPaths, on port 53. A file that cannot be read or trusted
 // is skipped. On macOS the system's DNS configuration comes before the files
 // (resolvconf_darwin.go). Nothing is kept: the next call sees a change.
+//
+// With the option to use a Mac's own line it is that line's, whatever a VPN has
+// set for the others.
 func SystemResolver() (netip.AddrPort, error) {
+	if egress.On() {
+		return egress.NameServer()
+	}
 	for _, p := range ResolvConfPaths {
 		if ap, known, err := configured(p); known {
 			return ap, err

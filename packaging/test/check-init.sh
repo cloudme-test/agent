@@ -137,9 +137,9 @@ lines "$p/chgrp.log" "cloudme-test $t/jail.conf.new"
 has "$p/chmod.log" "0640 $t/jail.conf.new"
 has "$p/agent.env" "CMT_ALLOWED_KINDS=ping,dns,http"
 lacks "$p/agent.env" "CMT_LAUNCHED="
-# ... and these are all the variables the agent reads from settings (CMT_TZ_OFFSET comes from date)
+# ... and these are all the variables the agent reads from settings (CMT_TZ_OFFSET comes from date, CMT_REAL_LINE is for Macs only)
 want="$(for o in $opts allowed_kinds; do echo "CMT_$o" | tr '[:lower:]' '[:upper:]'; done | sort)"
-have="$(grep -o '"CMT_[A-Z_]*"' "$here/../runtime/settings/settings.go" | tr -d '"' | grep -vx CMT_TZ_OFFSET | sort -u)"
+have="$(grep -o '"CMT_[A-Z_]*"' "$here/../runtime/settings/settings.go" | tr -d '"' | grep -vxE 'CMT_TZ_OFFSET|CMT_REAL_LINE' | sort -u)"
 [ "$want" = "$have" ] || bad "settings.go reads $(echo "$have" | tr '\n' ' '), the init script maps $(echo "$want" | tr '\n' ' ')"
 # the options of the default config file are known ones
 while read -r o; do

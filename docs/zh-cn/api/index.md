@@ -121,6 +121,8 @@ curl -fsS -X POST https://www.cloud.me/api/v1/account/node-tokens \
 
 `busy`（503）：列表的一页读取用时过长，已被中止。请在 `details.retry_after_sec` 秒后重试（`Retry-After` 头也会给出），或缩短时间范围。
 
+修改请求收到答复，就已经生效；但紧接着用 API Key 发送的 `GET` 可能到达另一个中心，几秒内仍显示修改前的内容，这时请稍后再读一次。
+
 `invalid_request` 用 `details.field` 指出是哪个输入。查询参数被格式检查或时间范围拒绝时写作 `query.<名称>`（如 `query.limit`、`query.from`），游标和其他筛选参数被服务器自己的检查拒绝时写参数名本身（如 `cursor`）；路径参数同理，写作 `path.<名称>` 或参数名本身。因两个时间参数先后关系不对而被拒绝时，写后一个参数（如监控图表的 `from` 不早于 `to`，写 `query.to`）。请求体字段写它在请求体里的路径，不带 `body.` 前缀（如 `expires_at`、`selection.node_ids`、`targets[0]`），整个请求体有问题时是 `body`。参数和请求体里的时间只接受 `0001-01-01T00:00:00Z` 至 `9999-12-31T23:59:59Z`（v1.5 起；超出时返回 `invalid_request`，`details.field` 指向该字段）。
 
 ## 节点忙

@@ -23,12 +23,12 @@ export const JA_RANGE = '〜～'
  *  - 単位|および and および|1時間: the privacy table's label 「5分単位および1時間単位の集計」 was one stretch of 12 characters, which no column
  *    of 272 px (a phone at 320 px) holds;
  *  - アドレスから|判定した: the next table's label ended in one stretch of 14;
- *  - 解除した|Google: the same page's 「連携を解除したGoogleアカウントのID」, one stretch of about 13 since the names in Latin letters are written without a space.
+ *  - 解除した|外部: the same page's 「連携を解除した外部アカウント（Googleなど）のID」, one stretch of 11 before the bracket.
  * jaPhrases breaks a text wherever the two parts meet; the audit (e2e/audit/docs-audit.spec.ts) takes the same list, so the generator and the
  * audit cannot differ. What does not fit a narrow column is added here: the audit measures the footer, the sidebar's labels, the pager, the home
  * page and the tables' first cells strict at every width and fails on it.
  */
-export const JA_COMPOUNDS: [string, string][] = [['コミュニティ', 'レポート'], ['ノード', 'ソフトウェア'], ['共有リンクの', 'いずれにも'], ['単位', 'および'], ['および', '1時間'], ['アドレスから', '判定した'], ['解除した', 'Google']]
+export const JA_COMPOUNDS: [string, string][] = [['コミュニティ', 'レポート'], ['ノード', 'ソフトウェア'], ['共有リンクの', 'いずれにも'], ['単位', 'および'], ['および', '1時間'], ['アドレスから', '判定した'], ['解除した', '外部']]
 /**
  * What must not start a line (JIS X 4051's line-start prohibitions): punctuation, closing brackets, the prolonged sound mark ー, the small
  * kana (ゕゖ and the katakana phonetic extensions ㇰ-ㇿ included) and the iteration marks ゝゞヽヾ々. The body of a character class; the

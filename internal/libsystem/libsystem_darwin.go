@@ -105,9 +105,14 @@ type Timex struct {
 // set, which changes nothing and needs no rights) and returns it with the
 // call's answer (TIME_OK, TIME_ERROR, ...).
 func NTPAdjtime() (state int, tx Timex, err error) {
-	r, _, errno := syscall_syscallX(ntpAdjtime, uintptr(unsafe.Pointer(&tx)), 0, 0, 0, 0, 0)
+	return ntpAdjtimeInto(unsafe.Pointer(&tx), &tx)
+}
+
+// ntpAdjtimeInto has the kernel write to at; tests give it an address that is none.
+func ntpAdjtimeInto(at unsafe.Pointer, tx *Timex) (int, Timex, error) {
+	r, _, errno := syscall_syscallX(ntpAdjtime, uintptr(at), 0, 0, 0, 0, 0)
 	if int32(r) == -1 {
 		return 0, Timex{}, errno
 	}
-	return int(int32(r)), tx, nil
+	return int(int32(r)), *tx, nil
 }

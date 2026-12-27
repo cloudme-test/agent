@@ -37,6 +37,21 @@ A package install upgrades itself as well (signature-checked): new versions are 
 and run from there, not through apt / dnf, so here too `/var/lib` must not be mounted `noexec`. An apt / dnf upgrade of the
 package replaces `/usr/bin/cloudme-test-agent`; the agent starts whichever of the two is newer.
 
+<!-- macos: on -->
+## macOS: what needs a new installation {#macos-install-again}
+
+An upgrade replaces the program the node runs, but not the one the installer has put into `/Library/cloudme-test/bin`: only an administrator can change that
+one. Three things of version 2.3.0 therefore reach a Mac that was installed with version 2.2.0 only when you [run the installer again](./install#macos-install),
+without a token. The node and its settings stay.
+
+- The option [`--real-line`](./macos#real-line).
+- A new version is not started while its start cannot be saved because the disk is full; the version before runs in the meantime. With the old installation, a
+  faulty new version can keep the node offline until there is room on the disk again.
+- The command `/Library/cloudme-test/bin/cloudme-test-agent`: `status` says when the program is not running, and `run` refuses to start as root.
+
+Everything else comes with the upgrade.
+<!-- macos: end -->
+
 ## When a version has a problem {#rollback}
 
 If a version has a problem, we can roll back only the nodes that installed it less than 7 days ago; for the others we

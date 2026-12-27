@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/probe"
 	"go.cloud.me/test-agent/probe/caps"
 	"go.cloud.me/test-agent/probe/traceprobe"
@@ -35,11 +36,23 @@ type measurement struct {
 // droid is the phone's setup on the android platform (nil elsewhere): see
 // androidProbeOptions.
 func newMeasurement(ctx context.Context, p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime) measurement {
-	w := caps.NewWatch(ctx, caps.Options{}, androidNetID(droid))
+	netID := androidNetID(droid)
+	if onMac {
+		netID = egress.NetworkID
+	}
+	w := caps.NewWatch(ctx, caps.Options{NoAPI: !runsAPI(p.Platform)}, netID)
 	log.Info("capabilities", "caps", w.List())
 	m := measurementFor(w.List(), androidProbeOptions(droid))
 	m.watch = w
 	return m
+}
+
+// runsAPI reports whether the API check may run here at all. It sends requests of
+// any kind to an address the center names and is for the center's own nodes, which
+// are servers. What only people run at home, a Mac, a phone or a router, refuses
+// it whoever asks: without the capability neither hello nor the executor knows it.
+func runsAPI(p proto.Platform) bool {
+	return p == proto.PlatformLinux || p == proto.PlatformDocker
 }
 
 // setupMeasurement returns the agent.Config.Setup and Recheck of the real

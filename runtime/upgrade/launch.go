@@ -10,6 +10,7 @@ import (
 
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/fsutil"
+	"go.cloud.me/test-agent/version"
 )
 
 // Launch runs first in `cloudme-test-agent run`. It decides which binary should
@@ -36,6 +37,11 @@ import (
 // process goes on as itself, and a state that still named the other binary
 // would make the upgrader turn down every later offer. Then the launcher
 // decides once more (the previous binary may be another upgrade).
+//
+// The state may not be saved: the disk is full. Room is made then (saveAndPrune).
+// When that does not help, a version that awaits its welcome is not started: a
+// start that is not counted would be repeated without end. The version before it
+// runs, which goes on trying to save (Upgrader.CatchUp).
 func Launch(binDir, pinFile string, platform proto.Platform, self Binary, args []string, now time.Time, log *slog.Logger) error {
 	if os.Getenv(EnvLaunched) == "1" {
 		return nil
@@ -59,12 +65,7 @@ func Launch(binDir, pinFile string, platform proto.Platform, self Binary, args [
 	var execErr error
 	for range 2 {
 		d := DecideLaunch(st, self, now, fsutil.Exists)
-		if d.Changed {
-			if err := SaveState(dir, d.State); err != nil {
-				log.Warn("cannot save upgrade state", "err", err)
-			}
-			Prune(dir, d.State)
-		}
+		saved := !d.Changed || saveAndPrune(dir, d.State, log)
 		// DecideLaunch returns a copy, so compare the report by value.
 		if r := d.State.Report; r != nil && (st.Report == nil || *r != *st.Report) {
 			log.Warn("upgrade rolled back by the launcher", "to", r.ToVersion, "reason", r.Reason)
@@ -73,6 +74,22 @@ func Launch(binDir, pinFile string, platform proto.Platform, self Binary, args [
 		st = d.State
 		if d.Exec == "" {
 			return execErr
+		}
+		if !saved && d.State.pendingCurrent() != nil {
+			log.Error("not starting the new version: its start cannot be counted", "version", d.State.Current.Version)
+			prev := d.State.Previous
+			if prev == nil || prev.Path == self.Path {
+				return execErr
+			}
+			if newer, err := version.Compare(prev.Version, self.Version); err != nil || newer <= 0 {
+				return execErr
+			}
+			path, err := safeExec(dir, prev.Path)
+			if err != nil {
+				return err
+			}
+			log.Info("starting the version before it", "path", path)
+			return execve(path, args, launchEnv(os.Environ()))
 		}
 		path, err := safeExec(dir, d.Exec)
 		if err == nil {
@@ -83,13 +100,27 @@ func Launch(binDir, pinFile string, platform proto.Platform, self Binary, args [
 		// Still here: the binary cannot be started.
 		log.Error("cannot start the upgraded binary, rolling it back", "path", d.Exec, "err", err)
 		Rollback(&st, reasonCrashLoop, now)
-		if err := SaveState(dir, st); err != nil {
-			log.Warn("cannot save upgrade state", "err", err)
-		}
-		Prune(dir, st)
+		saveAndPrune(dir, st, log)
 		removePinFile(pinFile, st.Report.ToVersion, log)
 	}
 	return execErr
+}
+
+// save is SaveState; tests replace it.
+var save = SaveState
+
+// saveAndPrune saves st and removes the binaries it no longer names. When it
+// cannot be saved, that has made room, and it is tried once more.
+func saveAndPrune(dir string, st State, log *slog.Logger) bool {
+	err := save(dir, st)
+	Prune(dir, st)
+	if err != nil {
+		err = save(dir, st)
+	}
+	if err != nil {
+		log.Warn("cannot save upgrade state", "err", err)
+	}
+	return err == nil
 }
 
 // launchEnv returns environ with exactly one CMT_LAUNCHED=1. Any inherited

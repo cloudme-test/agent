@@ -47,6 +47,8 @@ type SessionInfo struct {
 	// for the Docker and Podman host tests.
 	ContainerEngine   string `json:"container_engine,omitempty"`
 	ContainerRootless *bool  `json:"container_rootless,omitempty"`
+	// Why the node was offline before, with the option to use a Mac's own line.
+	RealLineOut string `json:"real_line_out,omitempty"`
 }
 
 // WaitQuery selects a session; empty fields match anything.
@@ -119,7 +121,7 @@ func info(t *tracked) SessionInfo {
 		Channel: h.Channel, Gateway: t.s.Gateway, Capabilities: h.Capabilities, BufferedTasks: h.BufferedTasks,
 		LastUpgrade: h.LastUpgrade, Connected: t.live, SeenUnixMs: t.seen,
 		NetType: h.NetType, Emulator: h.Emulator, PackageVersion: h.PackageVersion,
-		ContainerEngine: h.ContainerEngine, ContainerRootless: h.ContainerRootless}
+		ContainerEngine: h.ContainerEngine, ContainerRootless: h.ContainerRootless, RealLineOut: h.RealLineOut}
 }
 
 // Sessions lists the latest session of every node, ordered by node ID.

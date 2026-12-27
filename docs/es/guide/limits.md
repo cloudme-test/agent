@@ -38,6 +38,18 @@ cuesta cada tipo de prueba por nodo y destino (`points`).
 Si cumples los requisitos de varios planes, se aplica el valor más alto para cada apartado.
 Cómo se alcanza cada nivel de colaborador se explica en [Niveles, medallas y clasificación](./levels).
 
+**Hasta que confirmes tu dirección de correo electrónico**, tu cuenta hace pruebas con la cuota de invitado de su dirección de red: 200 puntos en
+5 horas y una prueba a la vez, compartidos con todos los que usan esa dirección sin cuenta o con una cuenta sin confirmar, y con la verificación humana antes de cada
+prueba. Aun así, las pruebas aparecen en tu historial. Las claves de API, los asistentes de IA, las comprobaciones de API, los monitores y el alojamiento de nodos <!-- api-check: on -->
+prueba. Aun así, las pruebas aparecen en tu historial. Las claves de API, los asistentes de IA, los monitores y el alojamiento de nodos <!-- api-check: off -->
+requieren una dirección confirmada. Tu cuota de miembro se aplica desde la primera prueba después de confirmarla.
+
+**Algunas cuentas nuevas empiezan con una cuota reducida**, por ejemplo cuando se crean muchas cuentas con un mismo dominio de correo o desde una misma red en poco
+tiempo. Una cuenta así tiene una cuota propia, del tamaño de la de un invitado: 200 puntos en 5 horas, una prueba a la vez y 30 hosts distintos por hora, sin la
+verificación humana. Puede alojar un nodo nuevo, pero todavía no puede crear claves de API, asistentes de IA, monitores ni canales de notificación. «Mi cuenta»
+muestra hasta cuándo; al vincular una cuenta de Google con dirección de Gmail termina de inmediato. Con una dirección de correo desechable, la cuota sigue reducida hasta que cambies
+la dirección o vincules una cuenta de Google de ese tipo.
+
 **Para proteger los sitios que se prueban**, se permiten por defecto hasta 3000 tareas de nodo por minuto y hasta 600 simultáneas por destino,
 independientemente de quién inicie las pruebas. El Ping continuo tiene un límite menor.
 

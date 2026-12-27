@@ -10,7 +10,7 @@ import { llmsTxt, markdownOf, plainPage } from './markdown-pages.mts'
 import { OPEN_SOURCE } from './open-source.mts'
 import { OLD_IDS } from './old-ids.mts'
 import { sections } from './pages.mts'
-import { indexWords } from './search-words.ts'
+import { searchWords } from './search-words.ts'
 import DOCS_WORDS from './docs-words.json' with { type: 'json' }
 import { SITE_WORDS, type SiteWords } from './site.gen.mts'
 import { THEME_BOOT } from './theme-boot.gen.mts'
@@ -179,6 +179,15 @@ function alternates(key: string, keys: ReadonlySet<string>): { hreflang: string;
 const REFERENCE = /(^|\/)api\/(reference|tests|nodes|monitors|account|community)\.md$/
 /** A reference page's title, its operations' headings and the line with the path under each; of the list the title alone, the rest is on the pages. */
 const operationsOf = (src: string): string => src.split(/^## .*\{#objects\}$/m)[0]!.split('\n').filter((l, i, all) => /^# |^`[A-Z]+ \/api\//.test(l) || (l.startsWith('## ') && /^`[A-Z]+ \/api\//.test(all[i + 2] ?? ''))).join('\n\n')
+
+/** A block of code, indented in a list or not, with its fence of backticks (\x60: the checks that read this file take a bare one for a string's). */
+const CODE = /^( *)(\x60{3,}).*\n(?:.*\n)*?\1\2 *$/gm
+/**
+ * What the search's index has of a page: its text without the blocks of code, which are copied and not searched for (a name that matters stands in the text
+ * too); of the reference's pages the operations: their names, paths and permissions, not the hundreds of fields, whose text is the specification's English on
+ * every language's page.
+ */
+const searched = (src: string, page: string): string => (REFERENCE.test(page) ? operationsOf(src) : src).replace(CODE, '')
 
 // Published under https://www.cloud.me/docs/ by the site's edge (OpenResty).
 // The documentation may be indexed, so no noindex here.
@@ -365,16 +374,15 @@ export default defineConfigWithTheme<DocsThemeConfig>({
       // The index is built with the words of search-words.ts. Not enumerable, so that VitePress, which reads the option while it builds, does not write it
       // into the site's data: a function there is made with `new Function` in the browser, and the docs' policy refuses that. The search box has the same
       // words from the theme (vite.plugins above); scripts/check-search.ts fails a build where either is missing.
-      // Of the reference's pages the index has the operations: their names, paths and permissions, not the hundreds of fields, whose text is the
-      // specification's English on every language's page and would double each index.
+      // What it has of a page: searched, above.
       options: Object.defineProperties({
         locales: Object.fromEntries(DOCS_LOCALES.map((l) => {
           const w = words[l.tag]!
           return [l.path || 'root', { translations: { button: { buttonText: w.search, buttonAriaLabel: w.searchName }, modal: w.modal } }]
         })),
       }, {
-        miniSearch: { value: { options: { tokenize: indexWords } }, enumerable: false },
-        _render: { value: (src: string, env: { relativePath: string }, md: { render(src: string, env: object): string }) => md.render(REFERENCE.test(env.relativePath) ? operationsOf(src) : src, env), enumerable: false },
+        miniSearch: { value: { options: { tokenize: searchWords } }, enumerable: false },
+        _render: { value: (src: string, env: { relativePath: string }, md: { render(src: string, env: object): string }) => md.render(searched(src, env.relativePath), env), enumerable: false },
       }),
     },
   },

@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/proto"
 )
 
@@ -161,6 +162,12 @@ func pinCheck(want []byte) func(tls.ConnectionState) error {
 // candidate is probed with the pinned config. A malformed pin fails the probe
 // before any connection is made.
 func TLSProber(cfg *tls.Config, timeout time.Duration, attempts int) Prober {
+	return GuardedTLSProber(cfg, timeout, attempts, nil)
+}
+
+// GuardedTLSProber is TLSProber whose connections control checks before they are
+// made (nil: none does).
+func GuardedTLSProber(cfg *tls.Config, timeout time.Duration, attempts int, control egress.ControlFunc) Prober {
 	if attempts < 1 {
 		attempts = 1
 	}
@@ -184,7 +191,7 @@ func TLSProber(cfg *tls.Config, timeout time.Duration, attempts int) Prober {
 		best := time.Duration(-1)
 		var lastErr error
 		for i := 0; i < attempts; i++ {
-			d, err := handshake(ctx, net.JoinHostPort(host, port), tc, timeout)
+			d, err := handshake(ctx, net.JoinHostPort(host, port), tc, timeout, control)
 			if err != nil {
 				lastErr = err
 				continue
@@ -200,11 +207,11 @@ func TLSProber(cfg *tls.Config, timeout time.Duration, attempts int) Prober {
 	}
 }
 
-func handshake(ctx context.Context, addr string, cfg *tls.Config, timeout time.Duration) (time.Duration, error) {
+func handshake(ctx context.Context, addr string, cfg *tls.Config, timeout time.Duration, control egress.ControlFunc) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := time.Now()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	conn, err := egress.Dialer(control).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return 0, err
 	}

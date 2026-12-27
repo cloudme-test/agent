@@ -584,3 +584,20 @@ func TestTraceAndMTRHideHopsOnTheNodesSide(t *testing.T) {
 		t.Fatalf("mtr = %+v, rounds %+v, %v", mres, rounds, err)
 	}
 }
+
+// The claims hold over tests: each of them has a socket that is given every ICMP
+// message, also one about a port another test has just let go of.
+func TestTCPPortClaimsHoldForEveryTest(t *testing.T) {
+	var a, b tcpProber
+	if !a.claim(40002) {
+		t.Fatal("a free port could not be claimed")
+	}
+	if b.claim(40002) {
+		t.Fatal("two tests have one port")
+	}
+	a.release(40002)
+	if !b.claim(40002) {
+		t.Fatal("not free after its release")
+	}
+	b.release(40002)
+}

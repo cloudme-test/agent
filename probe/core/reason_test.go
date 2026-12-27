@@ -88,6 +88,7 @@ func TestExplain(t *testing.T) {
 		// Connecting.
 		{"refused", bg, InPhase(PhaseConnect, opErr("dial", syscall.ECONNREFUSED)), proto.CodeHTTPFailed, proto.StatusFailed, proto.CodeConnectRefused, proto.ReasonConnectRefused},
 		{"host unreachable", bg, InPhase(PhaseConnect, opErr("dial", syscall.EHOSTUNREACH)), proto.CodeHTTPFailed, proto.StatusFailed, proto.CodeConnectFailed, proto.ReasonHostUnreachable},
+		{"host down", bg, InPhase(PhaseConnect, opErr("dial", syscall.EHOSTDOWN)), proto.CodeHTTPFailed, proto.StatusFailed, proto.CodeConnectFailed, proto.ReasonHostUnreachable},
 		{"net unreachable", bg, opErr("dial", syscall.ENETUNREACH), proto.CodeHTTPFailed, proto.StatusFailed, proto.CodeConnectFailed, proto.ReasonHostUnreachable},
 		{"connect timeout", bg, InPhase(PhaseConnect, &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}), proto.CodeHTTPFailed, proto.StatusFailed, proto.CodeTimeout, proto.ReasonConnectTimeout},
 		{"dial timeout, no phase", bg, &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}, proto.CodeHTTPFailed, proto.StatusFailed, proto.CodeTimeout, proto.ReasonConnectTimeout},
