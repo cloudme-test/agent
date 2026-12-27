@@ -213,6 +213,38 @@ func (m *Monitor) SteerResolver(r *net.Resolver, fallback []netip.AddrPort) {
 	}
 }
 
+// Servers returns the default network's routable resolvers, for package nameservers.
+func (m *Monitor) Servers() (out []netip.AddrPort) {
+	for _, a := range m.usable() {
+		out = append(out, netip.AddrPortFrom(a, 53))
+	}
+	return out
+}
+
+// SteerOwn makes r, which the agent's own lookups use, ask the network's resolvers with
+// dial (package nameservers) as long as one of them has not failed lately, and else go on
+// as SteerResolver does with the public fallback.
+func (m *Monitor) SteerOwn(r *net.Resolver, dial func(ctx context.Context, network, address string) (net.Conn, error)) {
+	m.SteerResolver(r, PublicFallback)
+	alone := r.Dial
+	r.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if good, _ := m.order(m.usable(), 0); len(good) > 0 {
+			return dial(ctx, network, address)
+		}
+		return alone(ctx, network, address)
+	}
+}
+
+// Heard records how a resolver did in a lookup of the agent's own.
+func (m *Monitor) Heard(server netip.AddrPort, ok bool) {
+	if ok {
+		m.noteAnswered(server.Addr())
+		return
+	}
+	m.noteFailed(server.Addr())
+	m.Invalidate()
+}
+
 // noteFallback counts a lookup sent to the fallback and warns at most every
 // fallbackLogEvery: failed says the network names resolvers, which all
 // failed lately, rather than none.

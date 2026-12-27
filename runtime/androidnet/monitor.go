@@ -70,7 +70,8 @@ type Monitor struct {
 	// failed is when each of the network's resolvers last failed a lookup of
 	// the agent's own (resolver.go); cleared when the network
 	// changes.
-	failed map[netip.Addr]time.Time
+	failed   map[netip.Addr]time.Time
+	onChange func() // OnChange
 
 	dialForTest func(ctx context.Context, network, address string) (net.Conn, error) // tests only: where Resolver connects
 }
@@ -118,6 +119,14 @@ func (m *Monitor) Current() (Network, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.cur, m.ok
+}
+
+// OnChange sets what is called, on a goroutine of its own, when the phone has another
+// default network.
+func (m *Monitor) OnChange(f func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onChange = f
 }
 
 // Stats returns the counters.
@@ -170,6 +179,9 @@ func (m *Monitor) Refresh(ctx context.Context) error {
 		changed := !m.ok || !sameNetwork(m.cur, n)
 		if changed {
 			m.failed = nil
+			if m.onChange != nil {
+				go m.onChange()
+			}
 		}
 		m.cur, m.ok = n, true
 		m.stats.LastOK, m.stats.LastError = m.lastRun, ""

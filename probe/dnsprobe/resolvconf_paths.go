@@ -18,4 +18,10 @@ var ResolvConfPaths = []string{
 }
 
 // configured: the files are all there is.
-func configured(string) (ap netip.AddrPort, known bool, err error) { return ap, false, nil }
+func configured(string) (list []netip.AddrPort, known bool, err error) { return nil, false, nil }
+
+// PlainServers returns SystemServers.
+func PlainServers(string) []netip.AddrPort {
+	list, _ := SystemServers()
+	return list
+}

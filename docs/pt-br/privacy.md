@@ -117,7 +117,12 @@ O agente informa apenas os dados necessários para realizar medições e agendar
   O agente informa o número de CPUs e quanto tempo de CPU o cliente gasta em um handshake TLS 1.3 (troca de chaves X25519MLKEM768, verificação de uma assinatura ECDSA P-256
   e verificação de uma cadeia de dois certificados RSA-2048), além do tempo de CPU gasto na análise de um cabeçalho de resposta HTTP. Também informa quanto tempo
   uma tarefa em espera leva para perceber a chegada dos dados (a mediana e os percentis 90 e 99 do atraso de escalonamento, e a proporção de atrasos acima de 1 ms), em quanto uma pausa de 1 ms ultrapassa o tempo solicitado e a carga durante o teste.
+  No início de cada conexão, após cada mudança e cerca de uma vez por hora, o agente (a partir da versão 2.4.0) também informa o estado dos servidores DNS que o nó usa.
+  Para cada um, informa a posição na lista, se está na própria máquina, em uma rede privada ou em uma rede pública, se responde, quantas consultas recebeu na última hora
+  e quantas ficaram sem resposta, e a mediana do tempo de resposta. Não envia os endereços desses servidores nem os nomes consultados.
 - **Cada resultado de teste** — A medição em si e a carga média de 1 minuto ao fim da tarefa.
+  A partir da versão 2.4.0, os resultados também informam quanto tempo o nó esperou pelos próprios servidores DNS e, em um teste de DNS
+  com o resolvedor do próprio nó, qual servidor da lista respondeu quando não foi o primeiro. Eles não contêm o endereço desses servidores.
 <!-- macos: on -->
 - **Em um Mac** com [`--real-line`](./nodes/macos#real-line) ativado — Se o nó ficou offline porque não podia usar a conexão do próprio Mac, ele informa o motivo em uma palavra
   (por exemplo, `blocked`) na conexão seguinte e, com isso, que a opção está ativada. Não informa a conexão nem a VPN, e não armazenamos esse dado.

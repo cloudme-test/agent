@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strconv"
 
+	"go.cloud.me/test-agent/egress"
 	"go.cloud.me/test-agent/internal/libsystem"
 	"go.cloud.me/test-agent/internal/macdns"
 )
@@ -26,16 +27,16 @@ var dnsConfiguration = libsystem.DNSConfiguration
 
 // configured answers for systemConfiguration; known is false when the next path
 // is to be read.
-func configured(path string) (ap netip.AddrPort, known bool, err error) {
+func configured(path string) (list []netip.AddrPort, known bool, err error) {
 	if path != systemConfiguration {
-		return ap, false, nil
+		return nil, false, nil
 	}
 	b, base, ok := dnsConfiguration()
 	if !ok {
-		return ap, false, nil
+		return nil, false, nil
 	}
-	ap, err = macdns.Default(b, base, interfaceName)
-	return ap, !errors.Is(err, macdns.ErrLayout), err
+	list, err = macdns.Defaults(b, base, interfaceName)
+	return list, !errors.Is(err, macdns.ErrLayout), err
 }
 
 // settingsFile is macdns.SettingsFile; tests replace it.
@@ -54,6 +55,18 @@ func PlainResolver(name string) (netip.AddrPort, bool) {
 	}
 	ap, err := macdns.Default(b, base, interfaceName)
 	return ap, err == nil
+}
+
+// PlainServers returns SystemServers when PlainResolver says that the system asks them
+// for name in the clear, else none.
+func PlainServers(name string) []netip.AddrPort {
+	if !egress.On() {
+		if _, ok := PlainResolver(name); !ok {
+			return nil
+		}
+	}
+	list, _ := SystemServers()
+	return list
 }
 
 // interfaceName is the zone of a link-local address, as the net package writes

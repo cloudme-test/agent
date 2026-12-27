@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/probe/tlsx"
 	"go.cloud.me/test-agent/proto"
@@ -23,6 +24,7 @@ type bootstrap struct {
 	looked  bool
 	answers []netip.Addr
 	err     error
+	look    *nameservers.Look // what of its time was waiting
 }
 
 func (b *bootstrap) LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error) {
@@ -161,12 +163,20 @@ func (b *bootstrap) connected(ctx context.Context, res *proto.EncDNSResult, veri
 	}
 }
 
+// settle takes the waiting for the node's own name servers out of t.
+func (b *bootstrap) settle(t *proto.EncDNSTiming) {
+	if b != nil {
+		b.look.Settle().Into(&t.DNSMs, &t.TotalMs, &t.DNSWaitMs, &t.DNSClock)
+	}
+}
+
 // bootstrapFailed is the result of a task whose bootstrap ended it with a
 // class (bootstrap.failed): the server without an address, the lookup's
 // time, and the class.
-func bootstrapFailed(res *proto.EncDNSResult, start time.Time) *proto.EncDNSResult {
+func bootstrapFailed(res *proto.EncDNSResult, start time.Time, b *bootstrap) *proto.EncDNSResult {
 	now := time.Now()
 	res.Server.IP, res.Server.SNI = "", ""
 	res.Timing = proto.EncDNSTiming{DNSMs: span(start, now), TotalMs: span(start, now)}
+	b.settle(&res.Timing)
 	return res
 }

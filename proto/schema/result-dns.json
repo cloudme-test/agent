@@ -93,6 +93,12 @@
     },
     "synthetic": {
       "type": "boolean"
+    },
+    "system_server": {
+      "type": "integer"
+    },
+    "dns_wait_ms": {
+      "type": "number"
     }
   },
   "additionalProperties": false,

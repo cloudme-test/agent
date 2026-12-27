@@ -150,6 +150,8 @@ func program(t *testing.T) (files []string) {
 var harmless = map[string]string{
 	"probe/icmpx/sock_darwin.go: unix.Socket":                    "bound right after it is made (Bind); TestTheICMPSocketIsBound",
 	"probe/lookup_darwin.go: net.Resolver":                       "only without the option, and its Dial is this package's",
+	"cmd/cloudme-test-agent/nameservers.go: net.DefaultResolver": "never on macOS, and its Dial connects by this package",
+	"nameservers/nameservers.go: net.Resolver":                   "its Dial is the Keeper's, which connects by this package",
 	"probe/httpprobe/call_h3.go: http3.Transport without Dial":   "it is given a connection that is made already (quicx)",
 	"probe/rxstamp/hold.go: net.ListenUDP":                       "on the loopback address, and never on macOS",
 	"runtime/upgrade/upgrader.go: exec.CommandContext":           "the new program asked for its version: it opens none",

@@ -47,6 +47,12 @@ A seguir está um resumo do protocolo entre os nós e os gateways.
    enviam esse indicador informam a capacidade `dns_synthetic`. A central só mantém uma resposta desse tipo se ela for idêntica à resposta que
    a própria central deu para um nome de uso único. Como antes, cada uma das demais respostas desse tipo conta como uma falha do nó. Os agentes que
    não enviam esses campos e os receptores que não os reconhecem continuam funcionando como antes.
+   A partir da versão 2.4.0, os tempos que têm `dns_ms` podem trazer mais dois campos. `dns_wait_ms` é o tempo que o nó tinha esperado pelos próprios
+   servidores de nomes antes de fazer a consulta que foi respondida; esse tempo não está nem em `dns_ms` nem em `total_ms`. `dns_clock` diz o que é
+   `dns_ms` quando não é simplesmente o tempo da consulta à resposta: `answer`, a espera foi descontada; `unsure`, pode conter uma espera que não dá para
+   distinguir; `earlier`, não houve consulta, porque uma requisição anterior do mesmo teste já tinha o endereço. Em um teste de DNS com o resolvedor do
+   próprio nó, `dns_wait_ms` fica ao lado de `time_ms`, e `system_server` é a posição do servidor que respondeu: um número a partir de 2,
+   omitido quando foi o primeiro. Os endereços dos servidores de nomes do nó nunca são enviados.
 6. **Sinal de vida** a cada 25 segundos — O agente informa a carga média de 1 minuto, a memória em uso, o número de tarefas em execução, o tamanho dos resultados pendentes de envio,
    há quanto tempo está em execução, o tráfego do dia e do mês atual e o limite em vigor. A partir da versão 1.2, aproximadamente
    uma vez por hora (e uma vez após a inicialização), o sinal de vida também inclui uma medição do desempenho do próprio agente no campo opcional `perf`.
@@ -54,6 +60,11 @@ A seguir está um resumo do protocolo entre os nós e os gateways.
    o tempo que excedeu a duração programada de uma pausa de 1 ms e a carga durante a medição. A central usa esses dados para estimar quanto tempo o processamento
    do próprio nó pode ter acrescentado aos resultados. A versão 2 da medição (`"v": 2`) também informa a cauda da distribuição do atraso de
    escalonamento, com o percentil 99 e a proporção de amostras com atraso superior a 1 ms. A central aceita as versões 1 e 2.
+   A partir da versão 2.4.0, o primeiro sinal de vida de uma sessão, o primeiro após cada mudança e um a cada hora, aproximadamente, trazem no campo
+   opcional `dns` o estado dos servidores de nomes que o nó usa, `{"v": 1, "servers": [...]}`. De cada servidor: a posição na lista (`n`, a partir de 1), onde
+   está (`net`: `loopback`, `private` ou `public`), o estado (`state`: `ok`, responde; `lossy`, 5% ou mais de pelo menos 20 consultas perdidas; `silent`, não
+   responde), as consultas recebidas na última hora (`asked`), quantas ficaram sem resposta (`lost`) e a mediana do tempo de
+   resposta (`ms`, omitida quando não houve nenhuma). Ele não contém endereços nem os nomes consultados. Um gateway que não conhece o campo o ignora.
 7. **Atualizações** — As informações de atualização são assinadas, e o agente verifica a assinatura antes de substituir a própria versão.
 8. **Sondagens de latência** — Uma vez logo após iniciar e depois aproximadamente a cada 6 horas, o agente abre uma conexão breve em `wss://<gateway>/v1/rtt-probe` com cada
    gateway da sua lista, inclusive com aquele ao qual já está conectado. Ele envia `hello` (sem os IDs dos resultados nem o relatório

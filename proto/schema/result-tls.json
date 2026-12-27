@@ -70,6 +70,16 @@
         },
         "total_ms": {
           "type": "number"
+        },
+        "dns_wait_ms": {
+          "type": "number"
+        },
+        "dns_clock": {
+          "type": "string",
+          "enum": [
+            "answer",
+            "unsure"
+          ]
         }
       },
       "additionalProperties": false,

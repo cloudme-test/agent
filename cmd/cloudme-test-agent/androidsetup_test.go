@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -48,8 +50,15 @@ func TestAndroidProbeOptions(t *testing.T) {
 		t.Fatalf("net_type: %q", got)
 	}
 	o := androidProbeOptions(m)
-	if o.Resolver == nil || o.SystemDNS == nil || o.LocalNets == nil {
+	if o.SystemDNS == nil || o.LocalNets == nil {
 		t.Fatalf("options: %+v", o)
+	}
+	goes, dial := net.DefaultResolver.PreferGo, net.DefaultResolver.Dial
+	defer func() { net.DefaultResolver.PreferGo, net.DefaultResolver.Dial = goes, dial }()
+	k := ownServers("https://center.example", m, slog.New(slog.DiscardHandler))
+	if all, ask := k.ForTests(); len(all) == 0 || all[0] != netip.MustParseAddrPort("[2001:db8:34::53]:53") || len(ask) != len(all) ||
+		net.DefaultResolver.Dial == nil {
+		t.Fatalf("the phone's name servers: %v of %v", ask, all)
 	}
 	if ap, err := o.SystemDNS(); err != nil || ap != netip.MustParseAddrPort("[2001:db8:34::53]:53") {
 		t.Fatalf("SystemDNS: %v %v", ap, err)

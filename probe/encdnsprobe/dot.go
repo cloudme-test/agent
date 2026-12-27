@@ -35,10 +35,11 @@ func DoT(ctx context.Context, env Env, p proto.DoTParams) (*proto.EncDNSResult, 
 	ip, boot, err := resolve(ctx, env, p.Host, "")
 	if err != nil {
 		if boot.failed(res, err) {
-			return bootstrapFailed(res, s.start), err
+			return bootstrapFailed(res, s.start, boot), err
 		}
 		return nil, err
 	}
+	s.boot = boot
 	dnsDone := s.start
 	if boot != nil {
 		dnsDone = time.Now()

@@ -89,7 +89,7 @@ func Resolve(ctx context.Context, c Checker, r Resolver, host string, fam Family
 	if a, ok := ParseNumericIPv4(h); ok {
 		return netip.Addr{}, &BlockedError{Host: host, IP: a, Reason: ReasonNumericHost}
 	}
-	answers, err := r.LookupNetIP(ctx, "ip", h)
+	answers, err := r.LookupNetIP(context.WithValue(ctx, familyKey{}, fam), "ip", h)
 	if err != nil {
 		return netip.Addr{}, &ResolveError{Host: host, Err: err}
 	}
@@ -125,6 +125,15 @@ func Resolve(ctx context.Context, c Checker, r Resolver, host string, fam Family
 		}
 	}
 	return netip.Addr{}, &ResolveError{Host: host, Err: ErrNoAddress}
+}
+
+type familyKey struct{}
+
+// WantedFamily is the family Resolve looks for, for a Resolver that may stop
+// asking for the other one's addresses when they do not come; 0 outside Resolve.
+func WantedFamily(ctx context.Context) Family {
+	fam, _ := ctx.Value(familyKey{}).(Family)
+	return fam
 }
 
 // OwnNetworker is a Checker that knows the node's own networks (Guard).

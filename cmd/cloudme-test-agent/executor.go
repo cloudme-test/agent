@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"go.cloud.me/test-agent/egress"
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/probe"
 	"go.cloud.me/test-agent/probe/caps"
 	"go.cloud.me/test-agent/probe/traceprobe"
@@ -35,14 +36,17 @@ type measurement struct {
 //
 // droid is the phone's setup on the android platform (nil elsewhere): see
 // androidProbeOptions.
-func newMeasurement(ctx context.Context, p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime) measurement {
+func newMeasurement(ctx context.Context, p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime,
+	servers *nameservers.Keeper) measurement {
 	netID := androidNetID(droid)
 	if onMac {
 		netID = egress.NetworkID
 	}
 	w := caps.NewWatch(ctx, caps.Options{NoAPI: !runsAPI(p.Platform)}, netID)
 	log.Info("capabilities", "caps", w.List())
-	m := measurementFor(w.List(), androidProbeOptions(droid))
+	o := androidProbeOptions(droid)
+	o.Resolver, o.SystemServers = servers, servers.ForTests
+	m := measurementFor(w.List(), o)
 	m.watch = w
 	return m
 }
@@ -61,11 +65,11 @@ func runsAPI(p proto.Platform) bool {
 // capabilities must be detected when it is. ctx is the agent's: a signal cuts the
 // detection short. It calls recheck every little while after that: the network may
 // come up later, or change.
-func setupMeasurement(p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime) (setup func(context.Context) (tasks.Runner, func(proto.Task, proto.Result) int64, []proto.Capability),
+func setupMeasurement(p platform.Profile, s settings.Settings, log *slog.Logger, droid *androidRuntime, servers *nameservers.Keeper) (setup func(context.Context) (tasks.Runner, func(proto.Task, proto.Result) int64, []proto.Capability),
 	recheck func(context.Context) []proto.Capability) {
 	var m measurement
 	setup = func(ctx context.Context) (tasks.Runner, func(proto.Task, proto.Result) int64, []proto.Capability) {
-		m = newMeasurement(ctx, p, s, log, droid)
+		m = newMeasurement(ctx, p, s, log, droid, servers)
 		return m.runner, m.traffic, m.caps
 	}
 	return setup, func(ctx context.Context) []proto.Capability { return m.recheck(ctx) }

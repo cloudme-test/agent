@@ -470,7 +470,9 @@ func (s *scenario) stepNetwork() error {
 	// The console can answer before the boot is over (an emulated CPU runs the init scripts
 	// slowly, older releases more so): netifd must be up, or the restart below fails ("Command
 	// failed: Not found") and the interface keeps its static address.
-	if _, err := s.sh(`i=0; while [ $i -lt 300 ] && ! { logread 2>/dev/null | grep -q -- '- init complete -' && `+
+	// The log service is asked for first (ubus list log): without it logread itself tries for seconds
+	// each time, and that can use up the time of the wait.
+	if _, err := s.sh(`i=0; while [ $i -lt 300 ] && ! { ubus list log >/dev/null 2>&1 && logread 2>/dev/null | grep -q -- '- init complete -' && `+
 		`ubus list network.interface.lan >/dev/null 2>&1; }; do sleep 1; i=$((i+1)); done; true`, 6*time.Minute); err != nil {
 		return err
 	}
@@ -628,6 +630,12 @@ func (s *scenario) stepJail(program string) error {
 	}
 	if err := s.check("the jail shows the agent /etc/passwd but not /etc/shadow or the settings",
 		`p=$(agent_pid) && [ -e /proc/$p/root/etc/passwd ] && [ ! -e /proc/$p/root/etc/shadow ] && [ ! -e /proc/$p/root/etc/config/cloudme-test ]`); err != nil {
+		return err
+	}
+	if err := s.check("both lock files are in RAM, none in flash, and the program could take them",
+		`ls -la /tmp/cloudme-test/ && test -e /tmp/cloudme-test/agent.lock && test -e /tmp/cloudme-test/agent.own.lock && `+
+			`! find /etc/cloudme-test -name '*.lock' | grep -q . && ! grep 'no other copy runs' /tmp/cloudme-test/agent.log && ! logread | grep 'no other copy runs' && `+
+			`i=$(ls -i /tmp/cloudme-test/agent.own.lock | awk '{print $1}') && grep ":$i " /proc/locks`); err != nil {
 		return err
 	}
 	return s.check("the log is in RAM", "test -s /tmp/cloudme-test/agent.log && test ! -e /etc/cloudme-test/agent.log")

@@ -12,8 +12,8 @@ import (
 	"go.cloud.me/test-agent/probe/dnsprobe"
 )
 
-// systemLookups is what the probes look names up with.
-func systemLookups() netguard.Resolver {
+// SystemLookups is what looks names up the system's way.
+func SystemLookups() netguard.Resolver {
 	if egress.On() {
 		return egress.Resolver() // Go's own, which has the right errors already
 	}

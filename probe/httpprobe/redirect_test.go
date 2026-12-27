@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.cloud.me/test-agent/internal/testcert"
+	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/netguard/netguardtest"
 	"go.cloud.me/test-agent/probe/core"
 	"go.cloud.me/test-agent/proto"
@@ -74,9 +75,14 @@ func TestRedirectChain(t *testing.T) {
 			t.Errorf("hop %d = %+v", i, h)
 		}
 	}
-	// Every hop resolves again (per-hop re-check).
-	if r.count("site.test") != 4 {
-		t.Fatalf("lookups = %d, want 4", r.count("site.test"))
+	// The name is looked up once, and what took no lookup says so.
+	if r.count("site.test") != 1 {
+		t.Fatalf("lookups = %d, want 1", r.count("site.test"))
+	}
+	for i, tm := range []proto.HTTPTiming{res.Hops[0].Timing, res.Hops[1].Timing, res.Hops[2].Timing, res.Timing} {
+		if known := tm.DNSClock == proto.DNSClockEarlier && tm.DNSMs == 0; known != (i > 0) || tm.DNSWaitMs != 0 {
+			t.Errorf("request %d: %+v", i, tm)
+		}
 	}
 	valid(t, "result-http.json", res)
 }
@@ -479,23 +485,74 @@ func TestRedirectToANameInOtherLetters(t *testing.T) {
 }
 
 // TestDNSRebinding: the name answers 127.0.0.1 (allowed here) first and a
-// private address afterwards. One request resolves once and connects to the
-// checked address; a redirect to the same name resolves again and the
-// private answer is refused.
+// private address afterwards. One test looks a name up once and connects to the
+// checked address only, a redirect to the same name included: the second answer
+// is never asked for.
 func TestDNSRebinding(t *testing.T) {
 	_, port, _ := redirectServer(t)
-	r := newResolver(map[string][]string{"rebind.test": {"127.0.0.1", "10.0.0.5"}})
-	res, err := Run(context.Background(), testEnv(t, r, nil), params(fmt.Sprintf("http://rebind.test:%d/r/0", port)))
-	if err != nil || res.RemoteIP != "127.0.0.1" || r.count("rebind.test") != 1 {
-		t.Fatalf("single request: %+v, %v, lookups %d", res, err, r.count("rebind.test"))
+	for n := range 2 {
+		r := newResolver(map[string][]string{"rebind.test": {"127.0.0.1", "10.0.0.5"}})
+		p := params(fmt.Sprintf("http://rebind.test:%d/r/%d", port, n))
+		p.MaxRedirects = 1
+		res, err := Run(context.Background(), testEnv(t, r, nil), p)
+		if err != nil || res.RemoteIP != "127.0.0.1" || len(res.Hops) != n || r.count("rebind.test") != 1 {
+			t.Fatalf("%d redirects: %+v, %v, lookups %d", n, res, err, r.count("rebind.test"))
+		}
 	}
-	r2 := newResolver(map[string][]string{"rebind.test": {"127.0.0.1", "10.0.0.5"}})
-	p := params(fmt.Sprintf("http://rebind.test:%d/r/1", port))
+}
+
+// refuseAfter allows an address the first times it is asked for.
+type refuseAfter struct {
+	netguard.Checker
+	left atomic.Int32
+}
+
+func (g *refuseAfter) Check(a netip.Addr) error {
+	if g.left.Add(-1) < 0 {
+		return &netguard.BlockedError{IP: a, Reason: netguard.ReasonPrivate}
+	}
+	return g.Checker.Check(a)
+}
+
+// The address of a name that was looked up is used for the same name in another way of
+// writing and for another port, not for another name, and is checked each time.
+func TestKnownAddress(t *testing.T) {
+	_, port, _ := redirectServer(t)
+	_, port2, _ := redirectServer(t)
+	for _, c := range []struct {
+		to      string
+		lookups int
+	}{
+		{fmt.Sprintf("http://SITE.test:%d/", port), 1},
+		{fmt.Sprintf("http://site.test.:%d/", port), 1},
+		{fmt.Sprintf("http://site.test:%d/", port2), 1},
+		{fmt.Sprintf("http://www.site.test:%d/", port), 2},
+		{fmt.Sprintf("http://127.0.0.1:%d/", port), 1},
+	} {
+		r := newResolver(map[string][]string{"site.test": {"127.0.0.1"}, "www.site.test": {"127.0.0.1"}})
+		p := params(fmt.Sprintf("http://site.test:%d/to?u=%s", port, url.QueryEscape(c.to)))
+		p.MaxRedirects = 1
+		res, err := Run(context.Background(), testEnv(t, r, nil), p)
+		if err != nil || res.Status != 200 {
+			t.Fatalf("%s: %+v, %v", c.to, res, err)
+		}
+		if n := r.count("site.test") + r.count("www.site.test") + r.count("SITE.test") + r.count("site.test."); n != c.lookups {
+			t.Errorf("%s: %d lookups, want %d", c.to, n, c.lookups)
+		}
+	}
+	// The first request takes two looks at the address, before the dial and at it. The
+	// guard has changed its mind before the second request.
+	r := newResolver(map[string][]string{"site.test": {"127.0.0.1"}})
+	env := testEnv(t, r, nil)
+	g := &refuseAfter{Checker: env.Guard}
+	g.left.Store(2)
+	env.Guard = g
+	p := params(fmt.Sprintf("http://site.test:%d/r/1", port))
 	p.MaxRedirects = 1
-	res, err = Run(context.Background(), testEnv(t, r2, nil), p)
+	res, err := Run(context.Background(), env, p)
 	var f *core.Failure
-	if !errors.As(err, &f) || f.Code != proto.CodeBlockedByPolicy || len(res.Hops) != 1 || r2.count("rebind.test") != 2 {
-		t.Fatalf("redirect after rebind: %+v, %v, lookups %d", res, err, r2.count("rebind.test"))
+	if !errors.As(err, &f) || f.Code != proto.CodeBlockedByPolicy || len(res.Hops) != 1 {
+		t.Fatalf("a refused known address: %+v, %v", res, err)
 	}
 }
 

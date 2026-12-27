@@ -11,30 +11,47 @@ import (
 	"go.cloud.me/test-agent/egress"
 )
 
-// SystemResolver returns the first resolver of the first readable, trusted
-// file in ResolvConfPaths, on port 53. A file that cannot be read or trusted
-// is skipped. On macOS the system's DNS configuration comes before the files
+// SystemResolver returns the first of SystemServers.
+func SystemResolver() (netip.AddrPort, error) {
+	list, err := SystemServers()
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	return list[0], nil
+}
+
+// SystemServers returns the resolvers of the first readable, trusted file in
+// ResolvConfPaths, on port 53: at least one, or an error. A file that cannot be read or
+// trusted is skipped. On macOS the system's DNS configuration comes before the files
 // (resolvconf_darwin.go). Nothing is kept: the next call sees a change.
 //
 // With the option to use a Mac's own line it is that line's, whatever a VPN has
 // set for the others.
-func SystemResolver() (netip.AddrPort, error) {
+func SystemServers() ([]netip.AddrPort, error) {
 	if egress.On() {
-		return egress.NameServer()
+		ap, err := egress.NameServer()
+		if err != nil {
+			return nil, err
+		}
+		return []netip.AddrPort{ap}, nil
 	}
 	for _, p := range ResolvConfPaths {
-		if ap, known, err := configured(p); known {
-			return ap, err
+		if list, known, err := configured(p); known {
+			return list, err
 		}
 		b, err := readResolvFile(p)
 		if err != nil {
 			continue
 		}
-		if addrs := ParseResolvConf(b); len(addrs) > 0 {
-			return netip.AddrPortFrom(addrs[0], 53), nil
+		var list []netip.AddrPort
+		for _, a := range ParseResolvConf(b) {
+			list = append(list, netip.AddrPortFrom(a, 53))
+		}
+		if len(list) > 0 {
+			return list, nil
 		}
 	}
-	return netip.AddrPort{}, errors.New("dnsprobe: no system resolver configured")
+	return nil, errors.New("dnsprobe: no system resolver configured")
 }
 
 // tmpDir is where the router builds keep their resolver files.

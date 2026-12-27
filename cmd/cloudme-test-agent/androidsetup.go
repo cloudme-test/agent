@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/probe"
 	"go.cloud.me/test-agent/proto"
@@ -44,6 +45,17 @@ func startAndroid(ctx context.Context, log *slog.Logger) (*androidnet.Monitor, *
 		log.Warn("this Android build describes itself as an emulator; the center only records that: the node's type and rate follow the class of the network (ASN) of its address, as for every node")
 	}
 	return m, &emu
+}
+
+// androidServers is ownServers on a phone. The servers are those of its default network
+// that can be reached; nothing wakes the phone for a check. The program's own lookups go to
+// the public fallback as before (Monitor.SteerOwn), a test's never do.
+func androidServers(m *androidnet.Monitor, o nameservers.Options) *nameservers.Keeper {
+	o.Lookups, o.NoTimer, o.Heard, o.TimedOut = m.Servers, true, m.Heard, m.Invalidate
+	k := nameservers.New(o)
+	m.SteerOwn(net.DefaultResolver, k.Dial)
+	m.OnChange(k.Changed)
+	return k
 }
 
 // androidNetType is hello's net_type on a phone: the transport of the default
@@ -98,8 +110,9 @@ func androidAwake(m *androidnet.Monitor, getenv func(string) string, log *slog.L
 
 // androidProbeOptions are the measurement executor's options on a phone (the
 // zero Options elsewhere):
-//   - names are resolved by the default network's resolvers, with no fallback:
-//     a measurement never uses a resolver the phone's network did not name;
+//   - names are resolved by the default network's resolvers, with no fallback
+//     (androidServers): a measurement never uses a resolver the phone's network
+//     did not name;
 //   - the system resolver of a DNS task is the network's first routable one
 //     that has not failed lately (Monitor.SystemDNS; netguard still exempts
 //     exactly that address);
@@ -111,7 +124,6 @@ func androidProbeOptions(m *androidnet.Monitor) probe.Options {
 		return probe.Options{}
 	}
 	return probe.Options{
-		Resolver:  m.Resolver(nil),
 		SystemDNS: m.SystemDNS,
 		LocalNets: func() (netguard.LocalNets, error) {
 			ln, err := netguard.SystemLocalNetsAllTables()

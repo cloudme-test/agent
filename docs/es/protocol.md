@@ -47,6 +47,12 @@ Este es un resumen del protocolo entre los nodos y los gateways.
    envían el indicador declaran la capacidad `dns_synthetic`). El centro solo conserva una respuesta de este tipo si coincide exactamente con la que
    él mismo dio para un nombre de un solo uso y, como antes, contabiliza todas las demás como fallos del nodo. Los agentes que omiten estos campos
    y los receptores que los desconocen funcionan como antes.
+   Desde la versión 2.4.0, los tiempos que incluyen `dns_ms` pueden llevar dos campos más. `dns_wait_ms` indica cuánto había esperado el nodo a sus
+   propios servidores de nombres antes de hacer la consulta que obtuvo respuesta; ese tiempo no está ni en `dns_ms` ni en `total_ms`. `dns_clock` explica
+   qué es `dns_ms` cuando no es simplemente el tiempo entre la consulta y la respuesta: `answer`, la espera está descontada; `unsure`, puede contener una
+   espera que no se puede distinguir; `earlier`, no hubo consulta, porque una petición anterior de la misma prueba ya tenía la dirección. En una prueba de
+   DNS con el resolver del propio nodo, `dns_wait_ms` figura junto a `time_ms`, y `system_server` es la posición del servidor que respondió: un número
+   a partir de 2, que se omite si fue el primero. Las direcciones de los servidores de nombres del nodo no se envían nunca.
 6. **Latido**. Cada 25 segundos, el agente informa de la carga media de 1 minuto, la memoria en uso, el número de tareas en ejecución, el tamaño de los resultados pendientes de envío,
    el tiempo que lleva en ejecución, el tráfico de hoy y de este mes y el límite vigente. A partir de la versión 1.2, aproximadamente
    una vez por hora (y una vez después del arranque), un latido también incluye una medición del rendimiento del propio agente en el campo opcional `perf`.
@@ -54,6 +60,11 @@ Este es un resumen del protocolo entre los nodos y los gateways.
    cuánto se prolonga una espera programada de 1 ms y la carga durante la medición. El centro usa estos datos para estimar cuánto tiempo puede haber añadido el
    procesamiento del propio nodo a sus resultados. La versión 2 de esta medición (`"v": 2`) también incluye datos sobre la cola de la distribución del
    retardo de planificación, con su percentil 99 y la proporción de muestras que superan 1 ms. El centro acepta las versiones 1 y 2.
+   Desde la versión 2.4.0, el primer latido de una sesión, el primero después de cada cambio y uno aproximadamente cada hora llevan en el campo opcional
+   `dns` el estado de los servidores de nombres que usa el nodo, `{"v": 1, "servers": [...]}`. De cada servidor: su posición en la lista (`n`, desde 1), dónde está
+   (`net`: `loopback`, `private` o `public`), su estado (`state`: `ok`, responde; `lossy`, se perdió el 5 % o más de al menos 20 consultas; `silent`, no
+   responde), las consultas que recibió en la última hora (`asked`), cuántas quedaron sin respuesta (`lost`) y la mediana del
+   tiempo de respuesta (`ms`, se omite si no hubo ninguna). No contiene direcciones ni los nombres consultados. Una puerta de enlace que no conoce el campo lo ignora.
 7. **Actualizaciones**. La información de actualización va firmada. El agente verifica la firma antes de sustituirse por la nueva versión.
 8. **Sondeos de latencia**. Una vez poco después de iniciarse y luego aproximadamente cada 6 horas, el agente abre una conexión breve mediante `wss://<gateway>/v1/rtt-probe` con cada
    gateway de su lista (incluido aquel al que está conectado). Envía `hello` (sin los identificadores de los resultados ni el informe de

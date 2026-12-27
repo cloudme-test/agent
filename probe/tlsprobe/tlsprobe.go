@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/probe/core"
 	"go.cloud.me/test-agent/probe/tlsx"
@@ -70,7 +71,8 @@ func Run(ctx context.Context, env Env, p proto.TLSParams) (*proto.TLSCheckResult
 	start := time.Now()
 	res := &proto.TLSCheckResult{Server: proto.TLSCheckServer{Host: p.Host, Port: p.Port}, StartTLS: p.StartTLS,
 		Versions: []proto.TLSVersionCheck{}}
-	ip, err := netguard.Resolve(ctx, env.Guard, env.Resolver, p.Host, env.Family)
+	watched, look := nameservers.Watch(ctx)
+	ip, err := netguard.Resolve(watched, env.Guard, env.Resolver, p.Host, env.Family)
 	if err != nil {
 		return nil, core.InPhase(core.PhaseDNS, err)
 	}
@@ -103,7 +105,7 @@ func Run(ctx context.Context, env Env, p proto.TLSParams) (*proto.TLSCheckResult
 	}
 	main.timing(&res.Timing)
 	if main.err != nil {
-		res.Timing.TotalMs = core.Ms(time.Since(start))
+		settle(&res.Timing, start, look)
 		if netguard.IsBlocked(main.err) {
 			res.Server.IP = "" // see httpprobe.Run: the node's side of the network
 		}
@@ -132,8 +134,15 @@ func Run(ctx context.Context, env Env, p proto.TLSParams) (*proto.TLSCheckResult
 			break // cancelled or out of time: the executor reports it
 		}
 	}
-	res.Timing.TotalMs = core.Ms(time.Since(start))
+	settle(&res.Timing, start, look)
 	return res, nil
+}
+
+// settle ends the timing of a task: its whole time, and what of it was waiting for the
+// node's own name servers.
+func settle(t *proto.TLSCheckTiming, start time.Time, look *nameservers.Look) {
+	t.TotalMs = core.Ms(time.Since(start))
+	look.Settle().Into(&t.DNSMs, &t.TotalMs, &t.DNSWaitMs, &t.DNSClock)
 }
 
 // target is the server of one task and what every handshake with it offers.

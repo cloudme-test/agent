@@ -170,6 +170,8 @@ type TLSCheckTiming struct {
 	StartTLSMs float64 `json:"starttls_ms"`
 	TLSMs      float64 `json:"tls_ms"`
 	TotalMs    float64 `json:"total_ms"`
+	DNSWaitMs  float64 `json:"dns_wait_ms,omitempty"` // see DNSClockAnswer
+	DNSClock   string  `json:"dns_clock,omitempty" jsonschema:"enum=answer,enum=unsure"`
 }
 
 // TLSVersionCheck is the answer to a handshake offered only Version.

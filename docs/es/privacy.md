@@ -129,7 +129,12 @@ El agente solo comunica los datos necesarios para realizar las mediciones y prog
   tiempo de CPU empleado en analizar un encabezado de respuesta HTTP, cuánto tarda una tarea en espera en detectar la llegada
   de datos (la mediana y los percentiles 90 y 99 del retraso de planificación, y la proporción de retrasos superiores a 1 ms), en cuánto supera una pausa de 1 ms su duración prevista
   y la carga durante la prueba.
+  Al iniciar cada conexión, tras cada cambio y aproximadamente cada hora, el agente (desde la versión 2.4.0) también comunica el estado de los servidores DNS que usa el nodo.
+  De cada uno indica su posición en la lista, si está en la propia máquina, en una red privada o en una red pública, si responde, cuántas consultas recibió en la última hora
+  y cuántas quedaron sin respuesta, y la mediana de su tiempo de respuesta. No envía las direcciones de esos servidores ni los nombres consultados.
 - **Cada resultado de prueba** incluye la medición en sí y la carga media de 1 minuto al finalizar la tarea.
+  Los resultados de los agentes a partir de la versión 2.4.0 también indican cuánto tiempo esperó el nodo a sus propios servidores DNS
+  y, en una prueba DNS con el resolvedor del propio nodo, qué servidor de la lista respondió cuando no fue el primero. No contienen la dirección de esos servidores.
 <!-- macos: on -->
 - **En un Mac** con [`--real-line`](./nodes/macos#real-line) activado, si el nodo dejó de estar en línea porque no podía usar la línea propia del Mac, comunica el motivo en una
   palabra (por ejemplo, `blocked`) en su siguiente conexión, y con ello que la opción está activada. No indica ni la línea ni la VPN, y no lo guardamos.

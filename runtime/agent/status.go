@@ -2,7 +2,9 @@ package agent
 
 import (
 	"encoding/json"
+	"slices"
 
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/fsutil"
 )
@@ -47,6 +49,7 @@ type Status struct {
 	LastUpgrade       *proto.UpgradeReport `json:"last_upgrade,omitempty"`
 	RealLine          string               `json:"real_line,omitempty"`      // with the option on: the interface in use, or "unavailable: " and why
 	RealLineNote      string               `json:"real_line_note,omitempty"` // what the comparison of the exits found
+	NameServers       []nameservers.Status `json:"name_servers,omitempty"`   // the node's own, with their addresses, which stay on the node
 	UpdatedUnixMs     int64                `json:"updated_unix_ms"`          // when it was written, which is when something in it had changed
 }
 
@@ -57,6 +60,10 @@ func (s Status) texts() (all, rest string) {
 	b, _ := json.Marshal(s)
 	all = string(b)
 	s.RunningTasks, s.BufferedResults, s.TrafficDayBytes, s.TrafficMonthBytes = 0, 0, 0, 0
+	s.NameServers = slices.Clone(s.NameServers)
+	for i := range s.NameServers {
+		s.NameServers[i].Asked, s.NameServers[i].Lost, s.NameServers[i].Ms = 0, 0, 0
+	}
 	b, _ = json.Marshal(s)
 	return all, string(b)
 }

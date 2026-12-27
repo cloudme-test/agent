@@ -9,6 +9,8 @@ package agent
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -68,8 +70,10 @@ func (a *agent) perfIdle(ctx context.Context) bool {
 // heartbeat that is lost with its session is sent again by the next session.
 func (a *agent) sessionHeartbeat() func() proto.Heartbeat {
 	var sent atomic.Uint64 // the measurements up to this one went out in this session
+	servers := a.nameServerNews()
 	return func() proto.Heartbeat {
 		hb := a.heartbeat()
+		hb.DNS = servers()
 		// perfLast is stored before perfGen moves: a heartbeat that reads the
 		// count just before a new measurement lands may send the new values
 		// under the old count, and the next heartbeat sends them again (the
@@ -82,5 +86,37 @@ func (a *agent) sessionHeartbeat() func() proto.Heartbeat {
 			sent.Store(gen)
 		}
 		return hb
+	}
+}
+
+// dnsEvery is how often the state of the name servers is told again when nothing about
+// it has changed.
+const dnsEvery = time.Hour
+
+// nameServerNews returns what the heartbeats of one session say about the node's own
+// name servers: their state in the first one, after each change and once an hour, nil
+// in between and until the program's first check of them is over. A change is one of what
+// is told: the counts and times move all the while and are none, and what stays on the node
+// does not show by a heartbeat that says the same again.
+func (a *agent) nameServerNews() func() *proto.DNSState {
+	var mu sync.Mutex
+	var told []proto.DNSServer
+	var at time.Time
+	return func() *proto.DNSState {
+		if a.c.NameServers == nil {
+			return nil
+		}
+		d, known := a.c.NameServers.State()
+		if !known || len(d.Servers) == 0 { // an empty list would say something else: that a Mac asks its servers encrypted, say
+			return nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		same := slices.EqualFunc(d.Servers, told, func(x, y proto.DNSServer) bool { return x.N == y.N && x.Net == y.Net && x.State == y.State })
+		if !at.IsZero() && same && a.c.Now().Sub(at) < dnsEvery {
+			return nil
+		}
+		told, at = d.Servers, a.c.Now()
+		return &d
 	}
 }

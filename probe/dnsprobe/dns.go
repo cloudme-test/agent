@@ -80,6 +80,10 @@ type Env struct {
 	// servers met during a trace, the pollution probe address — goes through
 	// the fully checked dialer.
 	SystemDNS func() (netip.AddrPort, error)
+	// SystemServers returns all of the node's own resolvers and those of them that
+	// are to be asked, the ones that answer, in the order they are set up in. nil, or
+	// none to ask: SystemDNS alone.
+	SystemServers func() (all, ask []netip.AddrPort)
 	// RootServers replaces the root hints (tests). Port is the DNS port of
 	// every server met during a trace and of the pollution probe; 0 = 53.
 	RootServers []netip.Addr
@@ -125,6 +129,11 @@ func Query(ctx context.Context, env Env, p proto.DNSParams) (*proto.DNSResult, e
 	if p.Trace {
 		return trace(ctx, env, p, qname, qtype)
 	}
+	if p.Resolver == "" && env.SystemServers != nil {
+		if all, ask := env.SystemServers(); len(ask) > 0 {
+			return querySystem(ctx, env, all, ask, newQuery(qname, qtype, true), p.Transport)
+		}
+	}
 	server, dialer, err := pickServer(env, p.Resolver)
 	if err != nil {
 		return nil, err
@@ -138,7 +147,7 @@ func Query(ctx context.Context, env Env, p proto.DNSParams) (*proto.DNSResult, e
 			// A failed query has no DNSResult whose Resolver the result writer
 			// could scrub, so the message is cleaned here; %w-style wrapping keeps
 			// the chain for Classify.
-			err = &core.Redact{Err: err, Addrs: []string{server.String(), server.Addr().String()}, With: "system resolver"}
+			err = withoutServer(err, server)
 		}
 		return nil, core.InPhase(core.PhaseDNS, err)
 	}
@@ -151,21 +160,35 @@ func Query(ctx context.Context, env Env, p proto.DNSParams) (*proto.DNSResult, e
 		RxClock:   clock.Name(),
 	}
 	if p.Resolver == "" {
-		res.Resolver = SystemResolverName
-		// The hoster's resolver may answer from its own network (split-horizon
-		// DNS, the router's leases and hosts file, a sinkhole): such an answer
-		// is withheld, the lookup itself stays ok (a hijack test concludes from
-		// it). A synthetic address is reported as it came, flagged.
-		local, synthetic, err := localAnswer(env.Guard, r)
-		if err != nil {
+		if err := asSystem(res, env.Guard, r); err != nil {
 			return nil, err
-		}
-		res.Synthetic = synthetic
-		if local {
-			res.Answers, res.AnswersBlocked, res.BlockedReason = []proto.DNSRecord{}, true, proto.BlockedLocalAnswer
 		}
 	}
 	return res, nil
+}
+
+// withoutServer is err without the address of one of the node's own resolvers.
+func withoutServer(err error, server netip.AddrPort) error {
+	return &core.Redact{Err: err, Addrs: []string{server.String(), server.Addr().String()}, With: "system resolver"}
+}
+
+// asSystem makes res, of the answer r, the result of the node's own resolver.
+//
+// The hoster's resolver may answer from its own network (split-horizon DNS, the
+// router's leases and hosts file, a sinkhole): such an answer is withheld, the lookup
+// itself stays ok (a hijack test concludes from it). A synthetic address is reported as
+// it came, flagged.
+func asSystem(res *proto.DNSResult, g netguard.Checker, r *dns.Msg) error {
+	res.Resolver = SystemResolverName
+	local, synthetic, err := localAnswer(g, r)
+	if err != nil {
+		return err
+	}
+	res.Synthetic = synthetic
+	if local {
+		res.Answers, res.AnswersBlocked, res.BlockedReason = []proto.DNSRecord{}, true, proto.BlockedLocalAnswer
+	}
+	return nil
 }
 
 // localAnswer reports whether answer r points into the node's own network: an

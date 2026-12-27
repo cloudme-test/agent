@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"go.cloud.me/test-agent/egress"
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/proto"
 	"go.cloud.me/test-agent/runtime/awake"
@@ -289,6 +290,10 @@ type Config struct {
 	PerfEvery       time.Duration
 	PerfBusyRetry   time.Duration
 	PerfMaxPostpone time.Duration
+	// NameServers keeps the node's own name servers (cmd/cloudme-test-agent makes and
+	// runs it): its state goes into heartbeats and, with the addresses, into the status
+	// file. nil: neither.
+	NameServers *nameservers.Keeper
 	// LogCounters, when set, returns counters of the measurement code as
 	// key-value pairs (cmd/cloudme-test-agent: traceprobe's
 	// cmt_icmp_sync_capped_total and cmt_icmp_refused_after_drops_total),
@@ -1618,6 +1623,9 @@ func (a *agent) writeStatus() {
 	s.RunningTasks, s.BufferedResults = a.mgr.Running(), a.buf.Len()
 	s.TrafficDayBytes, s.TrafficMonthBytes, s.LimitedBy = day, month, a.lim.LimitedBy()
 	s.LastUpgrade = helloReport(a.upg.Report())
+	if a.c.NameServers != nil {
+		s.NameServers = a.c.NameServers.Status()
+	}
 	now, path := time.Now(), filepath.Join(a.c.Profile.RunDir, StatusFile)
 	all, rest := s.texts()
 	same := all == a.wrote.all || rest == a.wrote.rest && now.Sub(a.wrote.at) < a.c.Profile.StatusCountsEvery

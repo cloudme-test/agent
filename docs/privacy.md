@@ -123,7 +123,12 @@ The agent reports only what measuring and scheduling need (the fields are define
   the CPU time of the client side of a TLS 1.3 handshake (X25519MLKEM768 key exchange, one ECDSA P-256 signature check,
   and checking a chain of two RSA-2048 certificates) and of parsing an HTTP response header; how late a waiting task notices that data has arrived (the
   scheduling delay: the median, the 90th and 99th percentiles, and the share of delays over 1 ms); how much a 1 ms sleep overshoots; and the load during the test.
+  At the start of a connection, after each change and about every hour, the agent (2.4.0 and later) also reports the state of the name servers the node
+  uses: for each its place in the list, whether it is on the machine itself, in a private network or public, whether it answers, how many questions it
+  was asked and how many got no answer in the last hour, and its median time. It sends neither their addresses nor the names it looked up.
 - **Every test result**: the measurement itself and the 1-minute load average at the end of the task.
+  Results of agents from 2.4.0 on also say how long the node waited for its own name servers and, in a DNS test with the node's own resolver,
+  which server in the list answered when it was not the first. They hold no address of these servers.
 <!-- macos: on -->
 - **On a Mac** with [`--real-line`](./nodes/macos#real-line) on, after the node was offline because it could not use the Mac's own line: the reason in one word, such
   as `blocked`, with its next connection, and with it that the option is on. It names neither the line nor the VPN, and we do not store it.

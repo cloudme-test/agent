@@ -45,7 +45,14 @@ This is a summary of the protocol between the nodes and the gateways:
    64:ff9b:1::/48), and the records are sent as they came (older agents failed such a lookup with `internal`; agents that
    send the flag report the capability `dns_synthetic`). The center keeps such an answer only where it is exactly its
    own answer for a one-time name, and counts every other one as a failure on the node, as before. An agent that does
-   not send them and a receiver that does not know them work as before.
+   not send them and a receiver that does not know them work as before. From version 2.4.0, a timing with a `dns_ms` can
+   have two more fields. `dns_wait_ms` is how long the node had waited for its own name servers before it asked the
+   question that was answered; that time is in neither `dns_ms` nor `total_ms`. `dns_clock` says what `dns_ms` is when it
+   is not simply the time from the question to the answer: `answer`, the waiting is taken out; `unsure`, it may hold
+   waiting that cannot be told apart; `earlier`, there was no lookup, because an earlier request of the same test had the
+   address. In a DNS test with the node's own resolver, `dns_wait_ms` stands beside `time_ms`, and `system_server` is the
+   place of the server that answered, a number from 2, left out when it was the first. The addresses of the node's name
+   servers are never sent.
 6. **Heartbeat** every 25 seconds: 1-minute load, memory in use, tasks running, size of the results waiting to be sent,
    how long the agent has been running, traffic today and this month, and the limit in effect. From version 1.2, about
    once an hour (and once after start) a heartbeat also carries the agent's self-measurement in an optional `perf` field:
@@ -53,6 +60,13 @@ This is a summary of the protocol between the nodes and the gateways:
    overshoot of a 1 ms sleep and the load during the measurement. The center uses it to estimate how much the node's own
    processing may have added to its results. Version 2 of the self-measurement (`"v": 2`) also carries the tail of the
    scheduling delay: its 99th percentile and the share of samples later than 1 ms. The center accepts versions 1 and 2.
+   From version 2.4.0, the first heartbeat of a session, the first after each change and one about every hour carry the
+   state of the name servers the node uses in an optional `dns` field, `{"v": 1, "servers": [...]}`. For each server: its
+   place in the list (`n`, from 1), where it is (`net`: `loopback`, `private` or `public`), its `state` (`ok`, it answers;
+   `lossy`, 5 percent or more of at least 20 questions lost; `silent`, no answer), the questions it
+   was `asked` in the last hour, how many of them were `lost`, and the median time of an answer (`ms`, left out when there
+   was none). It holds no address and none of the names that were looked up. A gateway that does not know the field
+   ignores it.
 7. **Upgrades**: signed upgrade information; the agent verifies the signature before replacing itself.
 8. **Latency probes**: once soon after it starts and then about every 6 hours, the agent opens a short connection `wss://<gateway>/v1/rtt-probe` to every
    gateway of its list (the one it is connected to included): it sends `hello` (without the result ids and the upgrade

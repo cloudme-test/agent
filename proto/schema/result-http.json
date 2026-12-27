@@ -78,6 +78,17 @@
         },
         "tcp_rtt_us": {
           "type": "integer"
+        },
+        "dns_wait_ms": {
+          "type": "number"
+        },
+        "dns_clock": {
+          "type": "string",
+          "enum": [
+            "answer",
+            "unsure",
+            "earlier"
+          ]
         }
       },
       "additionalProperties": false,

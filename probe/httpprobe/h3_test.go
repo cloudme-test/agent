@@ -140,8 +140,8 @@ func TestHTTP3RedirectChain(t *testing.T) {
 		res.URL != fmt.Sprintf("https://site.test:%d/next", port) {
 		t.Fatalf("redirect result = %+v", res)
 	}
-	if r.count("site.test") != 2 {
-		t.Fatalf("lookups = %d, want 2", r.count("site.test"))
+	if r.count("site.test") != 1 || res.Timing.DNSClock != proto.DNSClockEarlier {
+		t.Fatalf("lookups = %d, want 1; %+v", r.count("site.test"), res.Timing)
 	}
 	valid(t, "result-http.json", res)
 }

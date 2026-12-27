@@ -143,7 +143,7 @@ func TestSecondLookOnlyAfterNotFound(t *testing.T) {
 	if _, err := (&secondLook{system: systemSays{err: notFound}, server: no}).LookupNetIP(ctx, "ip", "servfail.example.com."); !errors.Is(err, notFound) {
 		t.Errorf("%v; want the system's error", err)
 	}
-	if _, ok := systemLookups().(*secondLook); !ok {
+	if _, ok := SystemLookups().(*secondLook); !ok {
 		t.Error("the probes do not look twice")
 	}
 	var _ netguard.Resolver = l

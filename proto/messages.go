@@ -533,6 +533,73 @@ type Heartbeat struct {
 	// of a session that follows one, omitted otherwise. Gateways that do not
 	// know it ignore it.
 	Perf *Perf `json:"perf,omitempty"`
+	// DNS is the state of the node's own name servers (agents 2.4.0 and later): sent
+	// in the first heartbeat of a session, after each change and about hourly,
+	// omitted otherwise. Omitted says nothing about the servers. Gateways that do not
+	// know it ignore it.
+	DNS *DNSState `json:"dns,omitempty"`
+}
+
+// DNSStateV1 is the version of DNSState this agent sends.
+const DNSStateV1 = 1
+
+// MaxDNSServers bounds DNSState.Servers.
+const MaxDNSServers = 8
+
+// Words of a DNSServer.
+const (
+	DNSNetLoopback = "loopback"
+	DNSNetPrivate  = "private"
+	DNSNetPublic   = "public"
+
+	DNSStateOK     = "ok"     // it answers
+	DNSStateLossy  = "lossy"  // it answers, but 5 percent or more of at least 20 questions were lost
+	DNSStateSilent = "silent" // it does not answer
+)
+
+// DNSState is the state of the name servers the node uses. The privacy page names
+// everything it holds; whatever is added here has to be named there first. It has no
+// address, not even a public one, and none of the names that were looked up.
+type DNSState struct {
+	Version int         `json:"v"`
+	Servers []DNSServer `json:"servers"`
+}
+
+// DNSServer is one of the name servers. N is its position in the list, from 1; Net
+// says whether it is on the machine itself, in a private network or public. Asked and
+// Lost are the questions of the last hour and those without an answer; Ms is the
+// median time of an answer, omitted when there was none.
+type DNSServer struct {
+	N     int     `json:"n"`
+	Net   string  `json:"net" jsonschema:"enum=loopback,enum=private,enum=public"`
+	State string  `json:"state" jsonschema:"enum=ok,enum=lossy,enum=silent"`
+	Asked int64   `json:"asked"`
+	Lost  int64   `json:"lost"`
+	Ms    float64 `json:"ms,omitempty"`
+}
+
+// Bounds of a believable DNSState (WellFormed).
+const (
+	maxDNSCount = 10_000_000
+	maxDNSMs    = 60_000
+)
+
+// WellFormed reports whether d is a state of a known version: known words, at most
+// MaxDNSServers servers, each at its position, and numbers within bounds. The agent
+// is not trusted: receivers drop a DNSState that is not well formed, never the frame
+// that carries it.
+func (d DNSState) WellFormed() bool {
+	if d.Version != DNSStateV1 || len(d.Servers) > MaxDNSServers {
+		return false
+	}
+	for i, s := range d.Servers {
+		if s.N != i+1 || s.Lost < 0 || s.Lost > s.Asked || s.Asked > maxDNSCount || !(s.Ms >= 0 && s.Ms <= maxDNSMs) || // NaN fails
+			!slices.Contains([]string{DNSNetLoopback, DNSNetPrivate, DNSNetPublic}, s.Net) ||
+			!slices.Contains([]string{DNSStateOK, DNSStateLossy, DNSStateSilent}, s.State) {
+			return false
+		}
+	}
+	return true
 }
 
 // The versions of the self-measurement (Perf.Version). A receiver uses only

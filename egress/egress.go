@@ -371,7 +371,19 @@ func Resolver() *net.Resolver {
 // which names the VPN's; dialResolver puts the line's in their place.
 var lineResolver = &net.Resolver{PreferGo: true, Dial: dialResolver}
 
-func dialResolver(ctx context.Context, network, _ string) (net.Conn, error) {
+// asker is what AskWith set.
+var asker atomic.Pointer[func(ctx context.Context, network, address string) (net.Conn, error)]
+
+// AskWith makes dial the Dial of the line's resolver: package nameservers, which asks
+// NameServer again when it does not answer. It opens its sockets by this package.
+func AskWith(dial func(ctx context.Context, network, address string) (net.Conn, error)) {
+	asker.Store(&dial)
+}
+
+func dialResolver(ctx context.Context, network, address string) (net.Conn, error) {
+	if dial := asker.Load(); dial != nil {
+		return (*dial)(ctx, network, address)
+	}
 	server, err := NameServer()
 	if err != nil {
 		return nil, err

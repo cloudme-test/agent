@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/probe/core"
 	"go.cloud.me/test-agent/probe/rxstamp"
@@ -93,6 +94,8 @@ type marks struct {
 	// tcpRTT is the kernel's round trip of the TCP connect in µs, 0 for none
 	// (timing's tcp_rtt_us).
 	tcpRTT int64
+	// dns says what of the lookup was waiting for the node's own name servers.
+	dns nameservers.Timing
 }
 
 // connected records the kernel's round trip of the connect that made c
@@ -163,7 +166,7 @@ func (m *marks) timing() proto.HTTPTiming {
 	if !m.tlsDone.IsZero() {
 		ready = m.tlsDone
 	}
-	return proto.HTTPTiming{
+	t := proto.HTTPTiming{
 		DNSMs:      span(m.start, m.dnsDone),
 		ConnectMs:  span(m.connStart, m.connDone),
 		TLSMs:      span(m.tlsStart, m.tlsDone),
@@ -173,6 +176,19 @@ func (m *marks) timing() proto.HTTPTiming {
 
 		TCPRTTMicros: m.tcpRTT,
 	}
+	m.dns.Into(&t.DNSMs, &t.TotalMs, &t.DNSWaitMs, &t.DNSClock)
+	return t
+}
+
+// settle asks look, when the request is over, what of its lookup was waiting.
+func (m *marks) settle(look *nameservers.Look) {
+	if look == nil {
+		return
+	}
+	t := look.Settle()
+	m.mu.Lock()
+	m.dns = t
+	m.mu.Unlock()
 }
 
 // hop is one request/response exchange.
@@ -185,8 +201,9 @@ type hop struct {
 	tls      *proto.TLSInfo
 	tlsMu    sync.Mutex
 	verifyEr error
-	noH2     bool // http_version 2 over TLS, but the server did not negotiate h2
-	wire     wire // what went out of a Call's request
+	noH2     bool              // http_version 2 over TLS, but the server did not negotiate h2
+	wire     wire              // what went out of a Call's request
+	look     *nameservers.Look // of the host's lookup; nil: there was none
 }
 
 // errNoH2 ends a task with http_version "2" whose server does not speak
@@ -302,6 +319,10 @@ var fetchH3 func(ctx context.Context, env Env, h *hop, req *http.Request, tlsCfg
 
 // do performs one exchange. pinned, when valid, replaces DNS (resolve_ip).
 // dropCredentials leaves the task's Cookie and Authorization headers out.
+//
+// The address of a host that an earlier request of the test looked up is used again: a
+// redirect to the same name learns nothing by a second lookup. It is checked again, here
+// and at the dial.
 func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip.Addr, dropCredentials bool) (*hop, error) {
 	if p.params.HTTPVersion == "3" && fetchH3 != nil && u.Scheme != "https" {
 		// HTTP/3 exists only over TLS. Every hop passes here, so a redirect to
@@ -321,14 +342,27 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 			return nil, err
 		}
 		h.ip = pinned
+	} else if known, ok := p.known[nameKey(host)]; ok {
+		if err := p.env.Guard.Check(known); err != nil {
+			return nil, core.InPhase(core.PhaseDNS, err)
+		}
+		h.ip, h.m.dns.Clock = known, nameservers.ClockEarlier
 	} else {
-		ip, err := netguard.Resolve(ctx, p.env.Guard, p.env.Resolver, host, p.env.Family)
+		watched, look := nameservers.Watch(ctx)
+		ip, err := netguard.Resolve(watched, p.env.Guard, p.env.Resolver, host, p.env.Family)
 		if err != nil {
 			return nil, core.InPhase(core.PhaseDNS, err)
 		}
 		h.ip = ip
+		if _, err := netip.ParseAddr(host); err != nil {
+			h.look = look
+			if p.known == nil {
+				p.known = map[string]netip.Addr{}
+			}
+			p.known[nameKey(host)] = ip
+		}
 	}
-	if _, err := netip.ParseAddr(host); err == nil || pinned.IsValid() {
+	if h.look == nil {
 		h.m.noDNS() // no lookup happened: DNSMs is 0
 	} else {
 		h.m.set(&h.m.dnsDone)
@@ -497,9 +531,13 @@ func (p *prober) wrapErr(h *hop, err error) error {
 type prober struct {
 	env    Env
 	params proto.HTTPParams
-	call   variant // nil: the http kind
-	last   *hop    // the exchange that ran last
+	call   variant               // nil: the http kind
+	last   *hop                  // the exchange that ran last
+	known  map[string]netip.Addr // the addresses of the names this test has looked up (nameKey)
 }
+
+// nameKey is a host name as names are compared: without case and the final dot.
+func nameKey(host string) string { return lowerASCII(strings.TrimSuffix(host, ".")) }
 
 // variant is what another kind of request (Call) does in its own way. It is an
 // interface so that builds without such a kind do not link the code of it.
@@ -566,8 +604,8 @@ func asciiName(u *url.URL) bool {
 	return true
 }
 
-// Run executes KindHTTP. Every hop resolves its host again and goes through
-// the guard; up to MaxRedirects redirects are followed, and a redirect
+// Run executes KindHTTP. Every hop goes through the guard, and resolves its host
+// unless an earlier one has; up to MaxRedirects redirects are followed, and a redirect
 // beyond the limit is reported as the final response. One whose query names
 // another method is not followed and fails the task. On failure after the
 // first connection attempt a partial result (hops so far, remote IP, timing,
@@ -626,6 +664,7 @@ func (pr *prober) run(ctx context.Context) (*proto.HTTPResult, error) {
 					// and gateways change while a task runs): never reported.
 					res.RemoteIP = h.ip.String()
 				}
+				h.m.settle(h.look)
 				res.Timing = h.m.timing()
 				res.TLS = h.tlsResult()
 			}
@@ -636,6 +675,7 @@ func (pr *prober) run(ctx context.Context) (*proto.HTTPResult, error) {
 		if isRedirect(resp.StatusCode) && loc != "" && n < p.MaxRedirects && (pr.call == nil || pr.call.follows(cur, loc)) {
 			resp.Body.Close()
 			h.m.set(&h.m.bodyEnd)
+			h.m.settle(h.look)
 			res.Hops = append(res.Hops, proto.HTTPHop{URL: cur.String(), Status: resp.StatusCode, RemoteIP: h.ip.String(), Timing: h.m.timing()})
 			if len(loc) > maxURLBytes {
 				// The Location is the server's text and may fill the 64 KB header
@@ -696,6 +736,7 @@ func finish(res *proto.HTTPResult, h *hop, u *url.URL, method string, keywords [
 		b, err = readBody(resp.Body, keywords, func() { h.m.set(&h.m.bodyEnd) })
 	}
 	h.m.set(&h.m.bodyEnd) // no-op when the cap already set it
+	h.m.settle(h.look)
 	res.Timing = h.m.timing()
 	res.TLS = h.tlsResult()
 	res.BodyBytes = b.n

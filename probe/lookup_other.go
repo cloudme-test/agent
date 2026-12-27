@@ -8,5 +8,5 @@ import (
 	"go.cloud.me/test-agent/netguard"
 )
 
-// systemLookups is what the probes look names up with.
-func systemLookups() netguard.Resolver { return net.DefaultResolver }
+// SystemLookups is what looks names up the system's way.
+func SystemLookups() netguard.Resolver { return net.DefaultResolver }

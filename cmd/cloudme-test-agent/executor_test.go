@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.cloud.me/test-agent/internal/fakegw"
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/netguard/netguardtest"
 	"go.cloud.me/test-agent/probe"
 	"go.cloud.me/test-agent/probe/caps"
@@ -31,7 +32,7 @@ import (
 // (fakegw.Start fails the test on any violation).
 func TestRealRunnerThroughTheRuntime(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	m := newMeasurement(context.Background(), platform.Profile{}, settings.Settings{}, log, nil)
+	m := newMeasurement(context.Background(), platform.Profile{}, settings.Settings{}, log, nil, testServers())
 	if _, ok := m.runner.(runnerAdapter); !ok || m.traffic == nil {
 		t.Fatalf("newMeasurement still returns the placeholder: %#v", m)
 	}
@@ -189,7 +190,7 @@ func TestSetupBuildsTheRealExecutorInsideRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	setup, recheck := setupMeasurement(prof, set, log, nil)
+	setup, recheck := setupMeasurement(prof, set, log, nil, testServers())
 	go func() {
 		done <- agent.Run(ctx, agent.Config{Profile: prof, Settings: set, Setup: setup, Recheck: recheck, CapsEvery: 50 * time.Millisecond,
 			Self: upgrade.Binary{Version: "v1.0.0", Path: filepath.Join(root, "self")}, Arch: proto.ArchAMD64,
@@ -234,7 +235,7 @@ func TestProbeCounters(t *testing.T) {
 // When the host can do more, the executor takes what it refused, and the list for the next hello says so: they never differ.
 func TestRecheckTellsTheExecutor(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	m := newMeasurement(t.Context(), platform.Profile{}, settings.Settings{}, log, nil)
+	m := newMeasurement(t.Context(), platform.Profile{}, settings.Settings{}, log, nil, testServers())
 	full := m.caps
 	less := slices.DeleteFunc(slices.Clone(full), func(c proto.Capability) bool { return c == proto.CapICMP4 })
 	ping := proto.Task{TaskID: "k1", TestID: "t1", Kind: proto.KindPing, Params: []byte(`{"host":"example.com","count":1}`), IPVersion: 4,
@@ -261,7 +262,7 @@ func TestTheAPICheckIsRefusedAtHome(t *testing.T) {
 	stop() // no connects to name servers
 	for p, runs := range map[proto.Platform]bool{proto.PlatformMacOS: false, proto.PlatformAndroid: false, proto.PlatformOpenWrt: false,
 		proto.PlatformMerlin: false, proto.PlatformLinux: caps.HTTP3, proto.PlatformDocker: caps.HTTP3} {
-		m := newMeasurement(ctx, platform.Profile{Platform: p}, settings.Settings{}, log, nil)
+		m := newMeasurement(ctx, platform.Profile{Platform: p}, settings.Settings{}, log, nil, testServers())
 		if got := slices.Contains(m.caps, proto.CapAPI); got != runs {
 			t.Errorf("%s: offered %v, want %v", p, got, runs)
 		}
@@ -269,6 +270,20 @@ func TestTheAPICheckIsRefusedAtHome(t *testing.T) {
 			Params: []byte(`{"url":"https://api.example.com/"}`)}, proto.NodeConfig{AllowedKinds: proto.AllKinds()}.Normalized())
 		if (code == proto.CodeUnsupported) == runs {
 			t.Errorf("%s: %q, %s", p, code, msg)
+		}
+	}
+}
+
+// testServers are the name servers of the computer the tests run on.
+func testServers() *nameservers.Keeper {
+	return nameservers.New(nameservers.Options{Lookups: nameservers.FromFile(resolvConf)})
+}
+
+func TestCheckName(t *testing.T) {
+	for in, want := range map[string]string{"https://www.cloud.me": "www.cloud.me", "https://center.example:8443/x": "center.example",
+		"https://192.0.2.1": "", "https://[2001:db8::1]:8443": "", "": "", "::": ""} {
+		if got := checkName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
 }

@@ -112,19 +112,29 @@ func (m macBlock) list(p uint64, n int32, most int32) ([]uint64, bool) {
 // has sorted them (a VPN's resolver for every name comes before the network's).
 // zone names the interface of a scope id. The error is ErrLayout or ErrNone.
 func Default(b []byte, base uint64, zone func(uint32) string) (netip.AddrPort, error) {
+	list, err := Defaults(b, base, zone)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	return list[0], nil
+}
+
+// Defaults returns all name servers of Default's resolver, at least one, in the order
+// the system has them.
+func Defaults(b []byte, base uint64, zone func(uint32) string) ([]netip.AddrPort, error) {
 	m := macBlock{b, base}
 	for r, err := range m.resolvers(0) {
 		if err != nil {
-			return netip.AddrPort{}, err
+			return nil, err
 		}
 		if binary.LittleEndian.Uint64(r) != 0 || flags(r)&macFlagScoped != 0 {
 			continue // for one domain, or for one interface
 		}
-		if ap, ok, err := m.server(r, zone); err != nil || ok {
-			return ap, err
+		if list, err := m.servers(r, zone); err != nil || len(list) > 0 {
+			return list, err
 		}
 	}
-	return netip.AddrPort{}, ErrNone
+	return nil, ErrNone
 }
 
 // OwnResolver reports whether the system asks other servers than Default's for
@@ -239,15 +249,24 @@ func (m macBlock) resolvers(off int) iter.Seq2[[]byte, error] {
 // server is the first usable name server of a resolver's record; ok is false
 // when it has none.
 func (m macBlock) server(r []byte, zone func(uint32) string) (ap netip.AddrPort, ok bool, err error) {
+	list, err := m.servers(r, zone)
+	if err != nil || len(list) == 0 {
+		return ap, false, err
+	}
+	return list[0], true, nil
+}
+
+// servers are the usable name servers of a resolver's record.
+func (m macBlock) servers(r []byte, zone func(uint32) string) (out []netip.AddrPort, err error) {
 	le := binary.LittleEndian
 	servers, in := m.list(le.Uint64(r[12:]), int32(le.Uint32(r[8:])), macMaxServers)
 	if !in {
-		return ap, false, ErrLayout
+		return nil, ErrLayout
 	}
 	for _, s := range servers {
 		ap, ok, err := m.sockaddr(s, zone)
 		if err != nil {
-			return netip.AddrPort{}, false, err
+			return nil, err
 		}
 		if !ok {
 			continue
@@ -258,9 +277,9 @@ func (m macBlock) server(r []byte, zone func(uint32) string) (ap netip.AddrPort,
 		if ap.Port() == 0 {
 			ap = netip.AddrPortFrom(ap.Addr(), 53)
 		}
-		return ap, true, nil
+		out = append(out, ap)
 	}
-	return ap, false, nil
+	return out, nil
 }
 
 // sockaddr reads the struct sockaddr_in or sockaddr_in6 at address p; ok is

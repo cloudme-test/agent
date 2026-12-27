@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/probe"
 	"go.cloud.me/test-agent/runtime/awake"
 )
@@ -38,6 +39,11 @@ func androidNetType(*androidRuntime) func() string { return nil }
 func androidNetID(*androidRuntime) func() string { return nil }
 
 func androidAwake(*androidRuntime, func(string) string, *slog.Logger) awake.Keeper { return nil }
+
+// androidServers is never called: there is no phone's setup.
+func androidServers(_ *androidRuntime, o nameservers.Options) *nameservers.Keeper {
+	return nameservers.New(o)
+}
 
 func androidProbeOptions(*androidRuntime) probe.Options { return probe.Options{} }
 

@@ -361,13 +361,15 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	if err := limits.YieldMemory("/proc/self/oom_score_adj"); err != nil {
 		log.Debug("cannot offer this process first when memory runs out", "err", err)
 	}
+	servers := ownServers(s.CenterURL, droid, log)
+	go servers.Run(ctx)
 	// The measurement executor is built inside Run, after the router clock wait.
-	setup, recheck := setupMeasurement(prof, s, log, droid)
+	setup, recheck := setupMeasurement(prof, s, log, droid, servers)
 	err = agent.Run(ctx, agent.Config{Profile: prof, Settings: s, Setup: setup, Recheck: recheck,
 		Self: self, Arch: arch, ReleaseKey: releaseKey, UpgradeChecker: upgradeChecker(getenv, prof.SettingsDir, log),
 		ReleaseKeyNext: keys.NextReleaseKeyFingerprint(), TLS: tlsCfg, Log: log, PinFile: *pinFile, MayGoBack: mayGoBack,
 		NetType: androidNetType(droid), Emulator: emulator, Awake: androidAwake(droid, getenv, log),
-		PackageVersion: packageVersion(prof.Platform, packageVersionFile), LogCounters: probeCounters,
+		PackageVersion: packageVersion(prof.Platform, packageVersionFile), LogCounters: probeCounters, NameServers: servers,
 		ContainerEngine: containerEngine, ContainerRootless: containerRootless,
 		Stuck: func(restart bool) {
 			if restart {

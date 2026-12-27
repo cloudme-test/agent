@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.cloud.me/test-agent/nameservers"
 	"go.cloud.me/test-agent/netguard"
 	"go.cloud.me/test-agent/probe/core"
 	"go.cloud.me/test-agent/probe/tlsx"
@@ -63,6 +64,7 @@ func resolve(ctx context.Context, env Env, host, pin string) (netip.Addr, *boots
 		return a, nil, core.InPhase(core.PhaseDNS, err)
 	}
 	b := &bootstrap{r: env.Resolver, guard: env.Guard}
+	ctx, b.look = nameservers.Watch(ctx)
 	a, err := netguard.Resolve(ctx, env.Guard, b, host, env.Family)
 	return a, b, core.InPhase(core.PhaseDNS, err)
 }
@@ -81,6 +83,7 @@ type session struct {
 	start, connStart, connDone, tlsStart, tlsDone time.Time
 	stage                                         core.Phase
 	tls                                           *proto.EncDNSTLS
+	boot                                          *bootstrap // the lookup of the resolver's name; nil: there was none
 	verifyErr                                     error
 	// h2only is DoH with http_version 2: a session that did not negotiate h2
 	// is refused (the transport would carry on over HTTP/1.1), noH2 records
@@ -272,6 +275,7 @@ func (s *session) fill(res *proto.EncDNSResult, dnsDone, firstAnswer, end time.T
 		ColdMs:       span(s.connStart, firstAnswer),
 		TotalMs:      span(s.start, end),
 	}
+	s.boot.settle(&res.Timing)
 	res.TLS = s.tls
 }
 

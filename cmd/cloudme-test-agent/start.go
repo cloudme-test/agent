@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"syscall"
 	"time"
@@ -89,7 +90,7 @@ func badSettings(ctx context.Context, prof platform.Profile, self upgrade.Binary
 	st := old
 	st.Version, st.Platform, st.Phase, st.LastError = self.Version, string(prof.Platform), agent.PhaseConfigError, why.Error()
 	st.Connected, st.GatewayID, st.RunningTasks = false, "", 0
-	if err != nil || st != old {
+	if err != nil || !reflect.DeepEqual(st, old) {
 		st.UpdatedUnixMs = time.Now().UnixMilli()
 		if err := agent.WriteStatus(path, st); err != nil {
 			log.Warn("cannot write status", "err", err)

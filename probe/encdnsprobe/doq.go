@@ -54,10 +54,11 @@ func DoQ(ctx context.Context, env Env, p proto.DoTParams) (*proto.EncDNSResult, 
 	ip, boot, err := resolve(ctx, env, p.Host, "")
 	if err != nil {
 		if boot.failed(res, err) { // the bootstrap's class, as DoT
-			return bootstrapFailed(res, s.start), err
+			return bootstrapFailed(res, s.start, boot), err
 		}
 		return nil, err
 	}
+	s.boot = boot
 	dnsDone := s.start
 	if boot != nil {
 		dnsDone = time.Now()

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -174,7 +175,7 @@ func TestASecondCopyWaits(t *testing.T) {
 	before := waitStatus(t, d, "need_token", func(st agent.Status) bool { return st.Phase == "need_token" })
 	second := startAgent(t, d, []string{"CMT_LOG_LEVEL=nonsense"}) // it would show in the status at once
 	time.Sleep(time.Second)
-	if st, err := agent.ReadStatus(filepath.Join(d.run, agent.StatusFile)); err != nil || st != before {
+	if st, err := agent.ReadStatus(filepath.Join(d.run, agent.StatusFile)); err != nil || !same(st, before) {
 		t.Fatalf("status %+v (%v), was %+v", st, err, before)
 	}
 	if err := first.cmd.Process.Signal(syscall.SIGKILL); err != nil {
@@ -186,6 +187,13 @@ func TestASecondCopyWaits(t *testing.T) {
 	if out, code := status(t, "linux", d.run); code != exitNotConn || !strings.Contains(out, `"phase": "config_error"`) || !strings.Contains(out, "CMT_LOG_LEVEL") {
 		t.Fatalf("a wrong setting: exit %d, %s", code, out)
 	}
+}
+
+// same compares two statuses but for what the running agent itself goes on writing: the
+// counts of its name servers.
+func same(a, b agent.Status) bool {
+	a.NameServers, b.NameServers, a.UpdatedUnixMs, b.UpdatedUnixMs = nil, nil, 0, 0
+	return reflect.DeepEqual(a, b)
 }
 
 // It does not wait for good.
@@ -205,7 +213,7 @@ func TestASecondCopyGivesUp(t *testing.T) {
 	if !strings.Contains(out.String(), "another copy runs already") || !strings.Contains(out.String(), "not starting") {
 		t.Errorf("says %s", out.String())
 	}
-	if st, err := agent.ReadStatus(filepath.Join(d.run, agent.StatusFile)); err != nil || st != before {
+	if st, err := agent.ReadStatus(filepath.Join(d.run, agent.StatusFile)); err != nil || !same(st, before) {
 		t.Errorf("status %+v (%v), was %+v", st, err, before)
 	}
 }

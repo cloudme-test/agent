@@ -79,7 +79,7 @@ type Options struct {
 	Caps []proto.Capability
 	// LocalNets overrides netguard.SystemLocalNets.
 	LocalNets func() (netguard.LocalNets, error)
-	// Resolver overrides systemLookups, which is net.DefaultResolver (on macOS
+	// Resolver overrides SystemLookups, which is net.DefaultResolver (on macOS
 	// with a second look at "no such host"). With the default resolver
 	// (StrictErrors off) a failed AAAA lookup is dropped when the A lookup
 	// answers, so the rule that a name with any blocked answer is refused
@@ -92,6 +92,8 @@ type Options struct {
 	RootCAs *x509.CertPool
 	// SystemDNS overrides dnsprobe.SystemResolver.
 	SystemDNS func() (netip.AddrPort, error)
+	// SystemServers is dnsprobe's Env.SystemServers.
+	SystemServers func() (all, ask []netip.AddrPort)
 	// Tests only — never set by the runtime:
 	WrapGuardForTest func(netguard.Checker) netguard.Checker
 	StreamInterval   time.Duration // spacing of TCPing/stream probes (default 1 s)
@@ -118,7 +120,7 @@ var _ Runner = (*Executor)(nil)
 // New returns an Executor.
 func New(o Options) *Executor {
 	if o.Resolver == nil {
-		o.Resolver = systemLookups()
+		o.Resolver = SystemLookups()
 	}
 	o.Resolver = netguard.PublicNames(o.Resolver)
 	return &Executor{o: o, local: netguard.NewLocalCache(o.LocalNets, 0)}
@@ -457,7 +459,7 @@ func (e *Executor) dispatch(ctx context.Context, task proto.Task, cfg proto.Node
 	fam := e.family(task.IPVersion)
 	pe := pingprobe.Env{Guard: guard, Resolver: e.o.Resolver, Family: fam, Interval: e.o.StreamInterval}
 	te := traceprobe.Env{Guard: guard, Resolver: e.o.Resolver, Family: fam, RoundInterval: e.o.RoundInterval}
-	de := dnsprobe.Env{Guard: guard, Family: fam, SystemDNS: e.o.SystemDNS, Port: e.o.DNSPortForTest}
+	de := dnsprobe.Env{Guard: guard, Family: fam, SystemDNS: e.o.SystemDNS, SystemServers: e.o.SystemServers, Port: e.o.DNSPortForTest}
 	sample := func(s proto.Sample) { progress(s) }
 	he := httpprobe.Env{Guard: guard, Resolver: e.o.Resolver, Family: fam, UserAgent: cfg.UserAgent, RootCAs: e.o.RootCAs}
 	switch v := p.(type) {

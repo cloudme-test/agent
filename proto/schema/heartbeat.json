@@ -2,6 +2,66 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://go.cloud.me/test-agent/proto/heartbeat",
   "$defs": {
+    "DNSServer": {
+      "properties": {
+        "n": {
+          "type": "integer"
+        },
+        "net": {
+          "type": "string",
+          "enum": [
+            "loopback",
+            "private",
+            "public"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "lossy",
+            "silent"
+          ]
+        },
+        "asked": {
+          "type": "integer"
+        },
+        "lost": {
+          "type": "integer"
+        },
+        "ms": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "n",
+        "net",
+        "state",
+        "asked",
+        "lost"
+      ]
+    },
+    "DNSState": {
+      "properties": {
+        "v": {
+          "type": "integer"
+        },
+        "servers": {
+          "items": {
+            "$ref": "#/$defs/DNSServer"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "v",
+        "servers"
+      ]
+    },
     "Perf": {
       "properties": {
         "v": {
@@ -76,6 +136,9 @@
     },
     "perf": {
       "$ref": "#/$defs/Perf"
+    },
+    "dns": {
+      "$ref": "#/$defs/DNSState"
     }
   },
   "additionalProperties": false,

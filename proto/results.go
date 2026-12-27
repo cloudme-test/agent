@@ -15,6 +15,8 @@ import "fmt"
 // agents. The agent sends its own times in ConnectMs and TotalMs; the center
 // reports the kernel's connect where it has one
 // (server/internal/results.Report).
+//
+// DNSWaitMs and DNSClock (agents 2.4.0 and later) are explained at DNSClockAnswer.
 type HTTPTiming struct {
 	DNSMs        float64 `json:"dns_ms"`
 	ConnectMs    float64 `json:"connect_ms"`
@@ -23,7 +25,34 @@ type HTTPTiming struct {
 	DownloadMs   float64 `json:"download_ms"`
 	TotalMs      float64 `json:"total_ms"`
 	TCPRTTMicros int64   `json:"tcp_rtt_us,omitempty"`
+	DNSWaitMs    float64 `json:"dns_wait_ms,omitempty"`
+	DNSClock     string  `json:"dns_clock,omitempty" jsonschema:"enum=answer,enum=unsure,enum=earlier"`
 }
+
+// Values of dns_clock (agents 2.4.0 and later), on every timing with a dns_ms:
+// what dns_ms is when it is not simply the time from the question to the answer.
+//
+// A node's own name servers may be silent, or lose a question. The node asks
+// again then, and the time it waited before says nothing of the target. Where it
+// can be told apart it is DNSWaitMs, and in neither dns_ms nor total_ms: the test
+// took total_ms + dns_wait_ms.
+//
+//   - Omitted: the first question was answered, or there was nothing to look up;
+//     no dns_wait_ms either. Older agents omit it always.
+//   - DNSClockAnswer: dns_ms is the time of the question that was answered, and
+//     dns_wait_ms, always above 0, what the node waited before. When only the
+//     answer to an earlier question was lost, the server had the name ready by then:
+//     dns_ms is the least a first lookup would have taken.
+//   - DNSClockUnsure: a question was asked again, and nobody can say whether the
+//     server was slow or the first question lost; or the operating system looked the
+//     name up and took a second or longer. dns_ms may hold such waiting; no dns_wait_ms.
+//   - DNSClockEarlier: no lookup, dns_ms is 0: an earlier request of the same test
+//     (a redirect to the same host name) had the address already.
+const (
+	DNSClockAnswer  = "answer"
+	DNSClockUnsure  = "unsure"
+	DNSClockEarlier = "earlier"
+)
 
 // HTTPHop is one redirect response before the final response.
 type HTTPHop struct {
@@ -220,6 +249,13 @@ type DNSResult struct {
 	// only: the result's TimeMs is the trace's total elapsed time.
 	RxClock   string `json:"rx_clock,omitempty"`
 	Synthetic bool   `json:"synthetic,omitempty"`
+	// Of a test with the node's own resolver (agents 2.4.0 and later).
+	// SystemServer is the position, in the node's list, of the server that answered,
+	// when it was not the first: the ones before it did not answer. DNSWaitMs is how
+	// long the node had waited before it asked the question that was answered; it is
+	// not in TimeMs.
+	SystemServer int     `json:"system_server,omitempty"`
+	DNSWaitMs    float64 `json:"dns_wait_ms,omitempty"`
 }
 
 // TraceHop is one TTL of a traceroute; it is also the progress payload of KindTrace.
@@ -315,6 +351,8 @@ type EncDNSTiming struct {
 	FirstQueryMs float64 `json:"first_query_ms"`
 	ColdMs       float64 `json:"cold_ms"`
 	TotalMs      float64 `json:"total_ms"`
+	DNSWaitMs    float64 `json:"dns_wait_ms,omitempty"` // see DNSClockAnswer
+	DNSClock     string  `json:"dns_clock,omitempty" jsonschema:"enum=answer,enum=unsure"`
 }
 
 // EncDNSQuery is one of the task's queries, in the order sent.
