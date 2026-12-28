@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"math/rand/v2"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -52,6 +53,12 @@ type Options struct {
 const (
 	maxMessage = 512
 	recentMax  = 4096
+	// againAfter is how long after it was sent a result without a confirmation is sent
+	// again on the same session, a little more for each node (Manager.repeat). The
+	// time doubles with every try, up to againMost. A gateway that could not take a
+	// result does not say so.
+	againAfter = 5 * time.Second
+	againMost  = time.Minute
 	// resultGrace is how long after its deadline the center still accepts a
 	// result. An unconfirmed result is dropped after that.
 	resultGrace = 10 * time.Minute
@@ -548,18 +555,22 @@ func (g *emitGate) close() {
 }
 
 // await runs the task and returns its result. A runner must return soon after
-// ctx is done. One that does not is left behind after Options.OverdueGrace: the
-// task ends as its context says, without data, and its place is free again. What
+// ctx is done, or the time of the test's own is over (ownLimit). One that does not
+// is left behind after Options.OverdueGrace: the task ends as its context says, or
+// as a timeout, without data, and its place is free again. What
 // the runner still does goes nowhere (emitGate, and nobody reads its result).
 // Only so many are left behind (behindPerPlace); beyond that a task keeps its
 // place until its runner returns.
 func (m *Manager) await(ctx context.Context, t proto.Task, cfg proto.NodeConfig, gate *emitGate) proto.Result {
 	done := make(chan proto.Result, 1)
 	go func() { done <- m.execute(ctx, t, cfg, gate) }()
+	own := time.NewTimer(ownLimit(t))
+	defer own.Stop()
 	select {
 	case r := <-done:
 		return r
 	case <-ctx.Done():
+	case <-own.C:
 	}
 	grace := time.NewTimer(m.o.OverdueGrace)
 	defer grace.Stop()
@@ -588,7 +599,22 @@ func (m *Manager) await(ctx context.Context, t proto.Task, cfg proto.NodeConfig,
 		m.mu.Unlock()
 		m.o.Log.Info("a probe that was left behind has returned", "task", t.TaskID, "kind", t.Kind, "left_behind", n)
 	}()
-	return proto.Result{Message: "the test did not end in time"}
+	r := proto.Result{Message: "the test did not end in time"}
+	if ctx.Err() == nil { // else the context says how it ended
+		r.Status, r.Code = proto.StatusTimeout, proto.CodeTimeout
+	}
+	return r
+}
+
+// ownLimit is how long the probe of t may take by its parameters, which is what the
+// runner stops it after. The task's deadline is later: it leaves time for the way of
+// the task and of its result.
+func ownLimit(t proto.Task) time.Duration {
+	p, err := proto.ParamsFor(t.Kind, "", t.Params)
+	if err != nil {
+		return maxDeadlineAhead // the runner refused it, or will
+	}
+	return proto.TaskTimeout(p)
 }
 
 // execute calls Runner.Run; a panic in it becomes failed/internal.
@@ -686,12 +712,31 @@ func (m *Manager) deliver(r proto.Result, deadlineUnixMs int64) {
 		_ = s.Send(proto.TypeResult, json.RawMessage(payload)) // best effort, cannot be resent
 		return
 	}
+	m.repeat(r.TaskID, againAfter)
 	if s == nil {
 		return
 	}
 	if p, ok := m.o.Buffer.Claim(r.TaskID, gen); ok {
 		_ = s.Send(proto.TypeResult, json.RawMessage(p))
 	}
+}
+
+// repeat looks after the time d, and then ever less often, whether the result of taskID
+// has been confirmed, and sends it once more if not. It ends with the confirmation, or
+// when the result has expired. A new session sends what is unconfirmed by itself
+// (FlushBuffered).
+func (m *Manager) repeat(taskID string, d time.Duration) {
+	time.AfterFunc(d+rand.N(d/2), func() {
+		s, gen := m.current()
+		p, waits := m.o.Buffer.Again(taskID, gen, d)
+		if !waits {
+			return
+		}
+		if p != nil && s != nil {
+			_ = s.Send(proto.TypeResult, json.RawMessage(p))
+		}
+		m.repeat(taskID, min(2*d, againMost))
+	})
 }
 
 // Ack handles result_ack: the gateway stored the result durably or refused it

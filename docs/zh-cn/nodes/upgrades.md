@@ -32,6 +32,28 @@
 其余的都随升级自动更新。
 <!-- macos: end -->
 
+## OpenWrt 21.02：哪些改进要更新软件包才有 {#openwrt-package}
+
+升级换的是节点正在运行的程序，换不了安装时用的 OpenWrt 软件包，而启动脚本在软件包里。所以在 OpenWrt 21.02 上，[连续运行很久的路由器](./install#openwrt-install)需要 2.4.1 或更高版本的软件包。查看已安装的软件包版本：
+
+```sh
+opkg list-installed | grep cloudme-test
+```
+
+更新时重新运行安装脚本，不需要令牌。路由器连续运行超过 24 天的，先重启路由器；不重启的话，只要节点还在运行，安装脚本就不做任何改动，并会说明原因。
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh
+```
+
+装了 LuCI 设置页的，加上 `--luci` 运行，会同时更新这个页面：
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --luci
+```
+
+节点的身份和设置都保留，只会离线几秒钟。如果 opkg 提示配置文件 `/etc/config/cloudme-test` 不一样，这不是错误，你的设置不会变。
+
 ## 版本有问题时 {#rollback}
 
 某个版本有问题时，我们只能让 7 天内装上它的节点回滚到之前的版本；超过 7 天的不再回滚，而是发布修复后的新版本，节点照常自动升级。

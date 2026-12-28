@@ -52,6 +52,28 @@ without a token. The node and its settings stay.
 Everything else comes with the upgrade.
 <!-- macos: end -->
 
+## OpenWrt 21.02: what comes only with the package {#openwrt-package}
+
+An upgrade replaces the program the node runs, but not the OpenWrt package it was installed with, and the start script is part of that package. On OpenWrt 21.02 a [router that has been running for a long time](./install#openwrt-install) therefore needs the package of version 2.4.1 or later. To see which package is installed:
+
+```sh
+opkg list-installed | grep cloudme-test
+```
+
+To update it, run the installer again, without a token. If the router has been running for more than 24 days, restart it first; as long as the node runs, the installer otherwise changes nothing and says so.
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh
+```
+
+If you have installed the LuCI settings page, run it with `--luci`, which updates that page as well:
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --luci
+```
+
+The node keeps its identity and settings and is away for a few seconds. If opkg reports that the configuration file `/etc/config/cloudme-test` is different, that is no error: your settings stay as they are.
+
 ## When a version has a problem {#rollback}
 
 If a version has a problem, we can roll back only the nodes that installed it less than 7 days ago; for the others we

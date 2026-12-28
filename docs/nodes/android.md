@@ -56,3 +56,4 @@ The Android node is in the stable channel from v2.0.0 on. Before that it was in 
 
 - When all of the carrier's DNS servers fail, the node's own lookups use public DNS servers for 2 minutes. On a network
   that blocks public DNS servers, reconnecting can then take up to 2 minutes longer, and longer while the phone sleeps.
+- An Android system update can remove root. The node then stays offline until the phone is rooted again; after that it starts by itself. If the phone was wiped for it, the node's identity is gone: first remove the old node under "My nodes" in My account, then install the node again with a new token.

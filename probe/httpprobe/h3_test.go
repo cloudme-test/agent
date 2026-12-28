@@ -118,6 +118,27 @@ func TestHTTP3LargeBody(t *testing.T) {
 	}
 }
 
+// Over HTTP/3 too a body that stops ends the test after the wait for more of it. The QUIC
+// handshake keeps the library's own limits.
+func TestHTTP3BodyThatStops(t *testing.T) {
+	ca := testcert.NewCA(t)
+	port := h3Server(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "data: 1\n\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	p := params(fmt.Sprintf("https://site.test:%d/", port))
+	p.HTTPVersion = "3"
+	w := core.Waits{Connect: long, Answer: long, Handshake: long, Body: 500 * time.Millisecond}
+	env := testEnv(t, newResolver(map[string][]string{"site.test": {"127.0.0.1"}}), ca.Pool)
+	res, took, st, code, why, _ := paced(t, t.Context(), env, p, w)
+	wantReason(t, "a body that stops", st, code, why, proto.StatusTimeout, proto.CodeTimeout, proto.ReasonHTTPTimeout)
+	within(t, "a body that stops", took, 500*time.Millisecond, 5*time.Second)
+	if res == nil || res.Status != 200 || res.BodyBytes != 9 {
+		t.Errorf("%+v", res)
+	}
+}
+
 // TestHTTP3RedirectChain: hops over HTTP/3 are closed one by one and each is
 // resolved and checked again; the final body arrives.
 func TestHTTP3RedirectChain(t *testing.T) {

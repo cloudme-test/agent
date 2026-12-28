@@ -52,6 +52,28 @@ sin token. El nodo y sus ajustes se conservan.
 Todo lo demás llega con la actualización.
 <!-- macos: end -->
 
+## OpenWrt 21.02: qué llega solo con el paquete {#openwrt-package}
+
+Una actualización sustituye el programa que ejecuta el nodo, pero no el paquete de OpenWrt con el que se instaló, y el script de inicio forma parte de ese paquete. Por eso, en OpenWrt 21.02, un [router que lleva mucho tiempo sin reiniciarse](./install#openwrt-install) necesita el paquete de la versión 2.4.1 o posterior. Para ver qué paquete está instalado:
+
+```sh
+opkg list-installed | grep cloudme-test
+```
+
+Para actualizarlo, vuelve a ejecutar el instalador, sin token. Si el router lleva más de 24 días sin reiniciarse, reinícialo primero; de lo contrario, mientras el nodo esté en ejecución, el instalador no cambia nada y lo indica.
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh
+```
+
+Si has instalado la página de configuración de LuCI, ejecútalo con `--luci`, que también actualiza esa página:
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --luci
+```
+
+El nodo conserva su identidad y sus ajustes y solo está sin conexión unos segundos. Si opkg avisa de que el archivo de configuración `/etc/config/cloudme-test` es diferente, no es un error: tus ajustes no cambian.
+
 ## Si una versión tiene un problema {#rollback}
 
 Si una versión presenta un problema, solo podemos revertir la actualización en los nodos que la instalaron hace menos de 7 días. Para los

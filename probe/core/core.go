@@ -177,6 +177,26 @@ func OnFirstWrite(c net.Conn, written func()) net.Conn {
 	return &firstWriteConn{Conn: c, written: written}
 }
 
+// OnFirstRead returns c with answered called once, after the first Read that got bytes
+// from the peer.
+func OnFirstRead(c net.Conn, answered func()) net.Conn {
+	return &firstReadConn{Conn: c, answered: answered}
+}
+
+type firstReadConn struct {
+	net.Conn
+	once     sync.Once
+	answered func()
+}
+
+func (c *firstReadConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if n > 0 {
+		c.once.Do(c.answered)
+	}
+	return n, err
+}
+
 // MaxAttempts is how often a probe makes one HTTP request at most. A server may
 // refuse a request without having looked at it (HTTP/2: GOAWAY, REFUSED_STREAM;
 // a connection it has just closed), and the standard transport then makes it

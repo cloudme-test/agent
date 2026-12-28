@@ -62,3 +62,4 @@ El nodo de Android está en el canal estable desde la versión v2.0.0. Antes est
 
 - Si fallan todos los servidores DNS del operador, las consultas DNS del propio nodo usan resolvedores públicos durante 2 minutos. Si la red
   bloquea esos resolvedores, el nodo puede tardar hasta 2 minutos más en volver a conectarse, y aún más mientras el teléfono está en reposo.
+- Una actualización del sistema Android puede eliminar el acceso root. En ese caso, el nodo permanece sin conexión hasta que el teléfono vuelva a tener root; después se inicia por sí solo. Si para ello se borraron los datos del teléfono, también se perdió la identidad del nodo: elimina primero el nodo anterior en «Mis nodos», dentro de Mi cuenta, y después vuelve a instalar el nodo con un token nuevo.

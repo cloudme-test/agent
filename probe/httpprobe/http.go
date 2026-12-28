@@ -204,6 +204,17 @@ type hop struct {
 	noH2     bool              // http_version 2 over TLS, but the server did not negotiate h2
 	wire     wire              // what went out of a Call's request
 	look     *nameservers.Look // of the host's lookup; nil: there was none
+	pace     *core.Pace        // ends the exchange at a step that takes too long
+	ctx      context.Context   // of the exchange: it ends with the task, or by pace
+	end      context.CancelCauseFunc
+}
+
+// gaveUp is the failure of the exchange when a step of it took too long, else nil.
+func (h *hop) gaveUp() *core.Failure {
+	if h.ctx == nil {
+		return nil
+	}
+	return core.GaveUp(h.ctx)
 }
 
 // errNoH2 ends a task with http_version "2" whose server does not speak
@@ -368,6 +379,13 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 		h.m.set(&h.m.dnsDone)
 	}
 
+	h.ctx, h.end = context.WithCancelCause(ctx)
+	ctx, h.pace = h.ctx, core.NewPace(h.end)
+	defer func() {
+		if h.resp == nil { // else it ends with the body (over)
+			h.over()
+		}
+	}()
 	tlsCfg := &tls.Config{
 		ServerName:       host,
 		CurvePreferences: tlsx.Groups(),
@@ -464,9 +482,14 @@ func (p *prober) do(ctx context.Context, method string, u *url.URL, pinned netip
 func (p *prober) dial(ctx, task context.Context, h *hop) (net.Conn, error) {
 	h.m.enter(core.PhaseConnect)
 	h.m.set(&h.m.connStart)
-	c, err := netguard.Dialer(p.env.Guard).DialContext(ctx, "tcp", netip.AddrPortFrom(h.ip, uint16(h.port)).String())
+	inTime, stop := context.WithTimeout(ctx, p.waits.Connect)
+	defer stop()
+	c, err := netguard.Dialer(p.env.Guard).DialContext(inTime, "tcp", netip.AddrPortFrom(h.ip, uint16(h.port)).String())
 	h.m.set(&h.m.connDone)
 	if err != nil {
+		if core.Expired(inTime) && !core.Expired(ctx) {
+			return nil, core.TimedOut(proto.ReasonConnectTimeout, "no connection", p.waits.Connect)
+		}
 		return nil, err
 	}
 	h.m.connected(c)
@@ -476,11 +499,29 @@ func (p *prober) dial(ctx, task context.Context, h *hop) (net.Conn, error) {
 	// The connect phase lasts until the first bytes are written: the
 	// ClientHello (the transport starts the handshake next) or the
 	// request (core.OnFirstWrite).
-	next := core.PhaseHTTP
-	if h.url.Scheme == "https" {
-		next = core.PhaseTLS
+	c = core.EndWith(task, c)
+	if h.url.Scheme != "https" {
+		return core.OnFirstWrite(c, func() { h.m.advance(core.PhaseConnect, core.PhaseHTTP) }), nil
 	}
-	return core.OnFirstWrite(core.EndWith(task, c), func() { h.m.advance(core.PhaseConnect, next) }), nil
+	// The handshake has its time from the ClientHello on, and the server less of it for
+	// its first byte. One goroutine writes the one and reads the other.
+	var hello time.Time
+	c = core.OnFirstRead(c, func() {
+		if !hello.IsZero() {
+			h.pace.Wait(p.waits.Handshake-time.Since(hello), core.TimedOut(proto.ReasonTLSTimeout, "TLS handshake not finished", p.waits.Handshake))
+		}
+	})
+	return core.OnFirstWrite(c, func() {
+		h.m.advance(core.PhaseConnect, core.PhaseTLS)
+		hello = time.Now()
+		h.pace.Wait(p.waits.Answer, core.TimedOut(proto.ReasonTLSTimeout, "no answer to the ClientHello", p.waits.Answer))
+	}), nil
+}
+
+// over ends what is left of the exchange, once its body has been closed.
+func (h *hop) over() {
+	h.pace.Done()
+	h.end(nil)
 }
 
 // trace marks the phases the transport reports.
@@ -490,6 +531,7 @@ func (h *hop) trace() *httptrace.ClientTrace {
 			h.m.set(&h.m.tlsStart) // the TLS phase starts with the ClientHello written (dial)
 		},
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+			h.pace.Done()
 			h.m.set(&h.m.tlsDone)
 			if err == nil {
 				h.m.enter(core.PhaseHTTP)
@@ -520,6 +562,9 @@ func (p *prober) wrapErr(h *hop, err error) error {
 		// server that does not negotiate h2, so the same result.
 		return core.Fail(proto.StatusFailed, proto.CodeHTTPFailed, fmt.Errorf("%w: %w", errNoH2, err)).WithoutReason()
 	}
+	if f := h.gaveUp(); f != nil {
+		return core.InPhase(h.m.phase(), f)
+	}
 	if ph := h.m.phase(); ph != core.PhaseConnect {
 		return core.InPhase(ph, err)
 	}
@@ -531,6 +576,7 @@ func (p *prober) wrapErr(h *hop, err error) error {
 type prober struct {
 	env    Env
 	params proto.HTTPParams
+	waits  core.Waits            // how long a step may take
 	call   variant               // nil: the http kind
 	last   *hop                  // the exchange that ran last
 	known  map[string]netip.Addr // the addresses of the names this test has looked up (nameKey)
@@ -617,6 +663,9 @@ func Run(ctx context.Context, env Env, p proto.HTTPParams) (*proto.HTTPResult, e
 
 func (pr *prober) run(ctx context.Context) (*proto.HTTPResult, error) {
 	p := pr.params
+	if pr.waits == (core.Waits{}) { // tests set shorter ones
+		pr.waits = core.WaitsOf(ctx)
+	}
 	cur, err := url.Parse(p.URL)
 	if err != nil {
 		return nil, core.Fail(proto.StatusFailed, proto.CodeInvalidParams, err)
@@ -674,6 +723,7 @@ func (pr *prober) run(ctx context.Context) (*proto.HTTPResult, error) {
 		loc := resp.Header.Get("Location")
 		if isRedirect(resp.StatusCode) && loc != "" && n < p.MaxRedirects && (pr.call == nil || pr.call.follows(cur, loc)) {
 			resp.Body.Close()
+			h.over()
 			h.m.set(&h.m.bodyEnd)
 			h.m.settle(h.look)
 			res.Hops = append(res.Hops, proto.HTTPHop{URL: cur.String(), Status: resp.StatusCode, RemoteIP: h.ip.String(), Timing: h.m.timing()})
@@ -713,17 +763,18 @@ func (pr *prober) run(ctx context.Context) (*proto.HTTPResult, error) {
 		if pr.call != nil {
 			resp.Body = pr.call.keep(resp.Body)
 		}
-		return finish(res, h, cur, method, p.Keywords)
+		return pr.finish(res, h, cur, method)
 	}
 }
 
 // finish reads the final body (at most proto.MaxBodyBytes) and fills res.
 // The body ends when it is fully read or when the cap is reached, whichever
-// comes first; reading the one extra byte that tells "truncated" is not
-// part of the download. TotalMs is the last hop only; earlier hops have their
-// own timing in Hops.
-func finish(res *proto.HTTPResult, h *hop, u *url.URL, method string, keywords []string) (*proto.HTTPResult, error) {
+// comes first; finding out whether it goes on after that is not part of the
+// download. TotalMs is the last hop only; earlier hops have their own timing in
+// Hops.
+func (pr *prober) finish(res *proto.HTTPResult, h *hop, u *url.URL, method string) (*proto.HTTPResult, error) {
 	resp := h.resp
+	defer h.over()
 	defer resp.Body.Close()
 	res.URL = u.String()
 	res.Status = resp.StatusCode
@@ -733,7 +784,12 @@ func finish(res *proto.HTTPResult, h *hop, u *url.URL, method string, keywords [
 	var b bodyStats
 	var err error
 	if method != http.MethodHead {
-		b, err = readBody(resp.Body, keywords, func() { h.m.set(&h.m.bodyEnd) })
+		body := pacedBody{r: resp.Body, pace: h.pace, wait: pr.waits.Body,
+			late: core.TimedOut(proto.ReasonHTTPTimeout, "no more of the body", pr.waits.Body)}
+		b, err = readBody(body, pr.params.Keywords, func() bool {
+			h.m.set(&h.m.bodyEnd)
+			return body.goesOn()
+		})
 	}
 	h.m.set(&h.m.bodyEnd) // no-op when the cap already set it
 	h.m.settle(h.look)
@@ -751,9 +807,40 @@ func finish(res *proto.HTTPResult, h *hop, u *url.URL, method string, keywords [
 		res.MatchedKeywords = b.matched
 	}
 	if err != nil {
+		if f := h.gaveUp(); f != nil {
+			return res, core.InPhase(core.PhaseHTTP, f)
+		}
 		return res, core.Fail(proto.StatusFailed, proto.CodeHTTPFailed, core.InPhase(core.PhaseHTTP, fmt.Errorf("read body: %w", err)))
 	}
 	return res, nil
+}
+
+// pacedBody is a body whose next bytes are waited for only so long.
+type pacedBody struct {
+	r    io.Reader
+	pace *core.Pace
+	wait time.Duration
+	late *core.Failure
+}
+
+func (b pacedBody) Read(p []byte) (int, error) {
+	b.pace.Wait(b.wait, b.late)
+	defer b.pace.Done()
+	return b.r.Read(p)
+}
+
+// lastLook is how long the probe waits, when it has read as much of a body as it
+// reads, for the end of the body or for more of it.
+const lastLook = 250 * time.Millisecond
+
+// goesOn reports whether there is more of a body than the probe has read. One that does
+// not end within a moment, a stream say, has not been read to its end.
+func (b pacedBody) goesOn() bool {
+	b.pace.Wait(lastLook, b.late)
+	defer b.pace.Done()
+	var one [1]byte
+	_, err := io.ReadFull(b.r, one[:])
+	return err != io.EOF
 }
 
 // bodyStats is computed while streaming the body; memory stays bounded by
@@ -767,19 +854,15 @@ type bodyStats struct {
 }
 
 // readBody streams the body. atCap is called once when MaxBodyBytes have
-// been read, before the extra one-byte read that detects truncation.
-func readBody(r io.Reader, keywords []string, atCap func()) (bodyStats, error) {
+// been read, and says whether the body goes on.
+func readBody(r io.Reader, keywords []string, atCap func() bool) (bodyStats, error) {
 	b := bodyStats{sha: sha256.New()}
 	km := newKeywordMatcher(keywords)
 	buf := make([]byte, 32<<10)
 	for {
 		left := int64(proto.MaxBodyBytes) - b.n
 		if left == 0 {
-			atCap()
-			var one [1]byte
-			if k, _ := io.ReadFull(r, one[:]); k == 1 {
-				b.truncated = true
-			}
+			b.truncated = atCap()
 			break
 		}
 		k, err := r.Read(buf[:min(int64(len(buf)), left)])

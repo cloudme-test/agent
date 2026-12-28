@@ -52,6 +52,28 @@ O nó e suas configurações são mantidos.
 Todo o resto chega com a atualização.
 <!-- macos: end -->
 
+## OpenWrt 21.02: o que só chega com o pacote {#openwrt-package}
+
+Uma atualização substitui o programa que o nó executa, mas não o pacote do OpenWrt com o qual ele foi instalado, e o script de inicialização faz parte desse pacote. Por isso, no OpenWrt 21.02, um [roteador que está há muito tempo sem reiniciar](./install#openwrt-install) precisa do pacote da versão 2.4.1 ou posterior. Para ver qual pacote está instalado:
+
+```sh
+opkg list-installed | grep cloudme-test
+```
+
+Para atualizá-lo, execute o instalador de novo, sem token. Se o roteador estiver há mais de 24 dias sem reiniciar, reinicie-o primeiro; caso contrário, enquanto o nó estiver em execução, o instalador não altera nada e informa isso.
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh
+```
+
+Se você instalou a página de configurações do LuCI, execute-o com `--luci`, que também atualiza essa página:
+
+```sh
+wget -qO- https://www.cloud.me/dl/openwrt/install.sh | sh -s -- --luci
+```
+
+O nó mantém a identidade e as configurações e fica offline por apenas alguns segundos. Se o opkg avisar que o arquivo de configuração `/etc/config/cloudme-test` é diferente, isso não é um erro: suas configurações não mudam.
+
 ## Quando uma versão tem um problema {#rollback}
 
 Se uma versão apresentar um problema, só podemos reverter a atualização nos nós que instalaram essa versão há menos de 7 dias. Para os demais,

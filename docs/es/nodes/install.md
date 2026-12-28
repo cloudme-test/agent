@@ -510,6 +510,8 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
 
 Solo en OpenWrt 21.02: si el router lleva más de 24 días sin reiniciarse, reinícialo antes de instalar el nodo, de actualizar tú mismo su paquete (con opkg o en LuCI) o de cambiar su configuración; de lo contrario, esta versión no puede iniciarlo. OpenWrt 22.03 y las versiones posteriores no se ven afectadas.
 
+Con la versión v2.4.1 o posterior del paquete del nodo, aplicar una configuración nueva en LuCI o con `reload` ya no detiene un nodo en ejecución en un router así; la configuración nueva surte efecto cuando se reinicia el router. Las actualizaciones automáticas del nodo no actualizan el paquete; [así se hace](./upgrades#openwrt-package).
+
 Ejecútalo en el router por SSH, como root:
 
 ```sh

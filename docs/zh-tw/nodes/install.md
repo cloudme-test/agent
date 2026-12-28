@@ -488,6 +488,8 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
 
 僅限 OpenWrt 21.02：路由器連續執行超過 24 天的，先重新啟動路由器，再安裝節點、自己更新節點的套件（用 opkg 或在 LuCI 裡）或修改節點的設定；不重新啟動的話，這個版本的系統無法啟動節點程式。OpenWrt 22.03 及更高版本不受影響。
 
+節點的套件是 v2.4.1 或更高版本時，在這樣的路由器上用 LuCI 或 `reload` 套用新設定，不會再讓節點停止執行；新設定要等路由器重新啟動後才生效。節點自動升級時不會更新套件，要自己更新，見[更新方法](./upgrades#openwrt-package)。
+
 用 SSH 登入路由器，以 root 執行：
 
 ```sh

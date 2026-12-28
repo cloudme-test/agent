@@ -81,6 +81,35 @@ func TestAProbeThatDoesNotReturnGivesItsPlaceBack(t *testing.T) {
 	}
 }
 
+// The time of a test is what its parameters say. A probe that goes on after that gives
+// its place back a moment later, long before the task's deadline.
+func TestAPlaceIsFreeWhenTheTestsOwnTimeIsOver(t *testing.T) {
+	e, release := overdueEnv(t, 1)
+	defer close(release)
+	hangs := e.fake.Fn
+	e.fake.Fn = func(ctx context.Context, tk proto.Task, emit tasks.Emit) proto.Result {
+		if tk.TaskID == "k1" {
+			<-release
+		}
+		return hangs(ctx, tk, emit)
+	}
+	tk := task("k1", proto.KindHTTP, `{"url":"https://example.com/","timeout_ms":100}`)
+	tk.DeadlineUnixMs = time.Now().Add(time.Minute).UnixMilli()
+	begin := time.Now()
+	e.m.Handle(tk)
+	if r := resultOf(t, e.snd, "k1"); r.Status != proto.StatusTimeout || r.Code != proto.CodeTimeout || r.Message == "" || len(r.Data) != 0 {
+		t.Errorf("%+v", r)
+	}
+	if d := time.Since(begin); d < 150*time.Millisecond || d > 4*time.Second {
+		t.Errorf("after %v, want 100 ms and the 50 ms of grace", d)
+	}
+	idle(t, e.m)
+	e.m.Handle(task("k2", proto.KindDNS, `{"name":"example.com"}`))
+	if r := resultOf(t, e.snd, "k2"); r.Status != proto.StatusOK {
+		t.Errorf("the next task: %+v", r)
+	}
+}
+
 // Only so many are left behind: then a task keeps its place until its probe
 // returns.
 func TestProbesLeftBehindAreBounded(t *testing.T) {

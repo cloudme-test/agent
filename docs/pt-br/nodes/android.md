@@ -64,3 +64,4 @@ O nó Android está no canal estável desde a versão v2.0.0. Antes disso, ele f
 
 - Se todos os servidores DNS da operadora falharem, as consultas DNS do próprio nó passam a usar resolvedores públicos por 2 minutos.
   Se a rede bloquear esses resolvedores, a reconexão pode levar até 2 minutos a mais. Com o celular em suspensão, pode demorar ainda mais.
+- Uma atualização do sistema Android pode remover o acesso root. Nesse caso, o nó permanece offline até que o celular volte a ter acesso root; depois disso, ele é iniciado automaticamente. Se os dados do celular tiverem sido apagados para isso, a identidade do nó também se perdeu: primeiro remova o nó antigo em "Meus nós", em Minha conta, e depois instale o nó novamente com um novo token.

@@ -101,8 +101,9 @@ func FuzzKeptBody(f *testing.F) {
 		}
 		c := &Call{Keep: keep}
 		r := io.ReadCloser(io.NopCloser(&pieces{left: body, size: int(size)*97 + 1}))
-		got, err := readBody(c.keep(r), []string{"title"}, func() {})
-		plain, err2 := readBody(bytes.NewReader(body), []string{"title"}, func() {})
+		kept, whole := c.keep(r), bytes.NewReader(body)
+		got, err := readBody(kept, []string{"title"}, func() bool { return oneMore(kept) })
+		plain, err2 := readBody(whole, []string{"title"}, func() bool { return oneMore(whole) })
 		if err != nil || err2 != nil || got.n != plain.n || got.truncated != plain.truncated || !bytes.Equal(got.sha.Sum(nil), plain.sha.Sum(nil)) ||
 			len(got.matched) != len(plain.matched) {
 			t.Fatalf("%d bytes: %+v, %v; %+v, %v", len(body), got.n, err, plain.n, err2)
@@ -111,6 +112,11 @@ func FuzzKeptBody(f *testing.F) {
 			t.Fatalf("kept %d bytes of %d, want the first %d", len(c.body), len(body), len(want))
 		}
 	})
+}
+
+func oneMore(r io.Reader) bool {
+	n, _ := io.ReadFull(r, make([]byte, 1))
+	return n == 1
 }
 
 // pieces is a reader that gives size bytes at a time.

@@ -26,6 +26,7 @@ type entry struct {
 	payload []byte
 	expires time.Time // zero = never expires
 	sentGen uint64    // 0 = never sent; session generations start at 1
+	sentAt  time.Time // when it was sent last
 }
 
 // Buffer is a byte-capped FIFO of unconfirmed results. It is safe for
@@ -139,7 +140,26 @@ func (b *Buffer) Claim(taskID string, gen uint64) ([]byte, bool) {
 	if !ok || e.sentGen >= gen {
 		return nil, false
 	}
-	e.sentGen = gen
+	e.sentGen, e.sentAt = gen, b.now()
+	return e.payload, true
+}
+
+// Again returns the result of taskID to be sent once more in session generation gen,
+// where it was sent at least quiet ago without an answer; nil when it is not its turn.
+// waits reports whether the result is still unconfirmed at all.
+func (b *Buffer) Again(taskID string, gen uint64, quiet time.Duration) (payload []byte, waits bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.purge()
+	e, ok := b.byID[taskID]
+	if !ok {
+		return nil, false
+	}
+	now := b.now()
+	if e.sentGen != gen || now.Sub(e.sentAt) < quiet {
+		return nil, true
+	}
+	e.sentAt = now
 	return e.payload, true
 }
 
