@@ -67,6 +67,7 @@ if [ -s "$t/outside" ]; then cat "$t/outside"; bad "openwrt-install.sh runs code
 # ---- the copy under test: paths into the pretend root, stubs first on PATH
 sed -e "s#^PATH=.*#PATH=$t/bin:/usr/bin:/bin#" -e "s#^PROC_DIR=.*#PROC_DIR=$R/proc#" \
     -e "s#/etc/#$R/etc/#g" -e "s#/tmp/cloudme-test#$R/tmp/cloudme-test#g" -e "s#/var/opkg-lists#$R/var/opkg-lists#g" -e "s#/var/run/cloudme-test-jail#$R/var/run/cloudme-test-jail#g" \
+    -e "s#/sbin/ujail#$R/sbin/ujail#g" -e "s#/proc/uptime#$t/uptime#" \
     "$src" > "$t/install.sh"
 for want in "^PATH=$t/bin:" "^CONF_DIR=$R/etc/cloudme-test\$" "^RUN_DIR=$R/tmp/cloudme-test\$" "^INIT=$R/etc/init.d/cloudme-test\$" \
             "^UCI_FILE=$R/etc/config/cloudme-test\$" "^OPKG_LISTS=$R/var/opkg-lists\$" "^CA_FILE=$R/etc/cloudme-test-extra-ca.pem\$"; do
@@ -77,6 +78,7 @@ done
 sed 's/command -v setsid /command -v cmt-test-no-setsid /' "$t/install.sh" > "$t/install-nosetsid.sh"
 grep -q 'command -v cmt-test-no-setsid ' "$t/install-nosetsid.sh" || { echo "FAIL the installer no longer looks for setsid"; exit 1; }
 # The installer reads the process table from PROC_DIR: point it at the pretend /proc.
+grep -q " $t/uptime " "$t/install.sh" || bad "the installer does not read /proc/uptime"
 grep -q "^PROC_DIR=$R/proc\$" "$t/install.sh" || bad "the installer has no PROC_DIR line to point at the pretend /proc"
 
 mkdir -p "$t/bin"
@@ -1188,6 +1190,32 @@ newcase mipsel_24kc 20000
 printf 'daemon.err cloudme-test-agent[1]: jail: failed to load dependencies\ndaemon.err cloudme-test-agent[2]: jail: failed to load dependencies\n' > "$C/syslog"
 WAIT=10 run --token T; rc_is 0 "old jail errors"; out_has "has not connected yet" "old jail errors"
 no_event "init disable" "old jail errors"
+
+# ---- 14b. the ujail of OpenWrt 21.02 on a router that has been up for 24.9 to 49.7 days does not
+#           start the agent before the router is restarted: a new installation says so instead of
+#           waiting; a node that runs is left alone, and nothing is changed
+router() { # UJAIL UPTIME: the router's ujail (old: without -e) and how long it has been up
+  mkdir -p "$R/sbin"
+  if [ "$1" = old ]; then echo ELF > "$R/sbin/ujail"; else echo "ELF import environment variable" > "$R/sbin/ujail"; fi
+  chmod +x "$R/sbin/ujail"; echo "$2 90.00" > "$t/uptime"
+}
+newcase mipsel_24kc 20000; router old 2156040.63
+start=$(date +%s)
+WAIT=40 run --token T; rc_is 0 "old ujail"
+[ $(($(date +%s) - start)) -le 15 ] || bad "old ujail: the installer waited $(($(date +%s) - start)) s for an agent that can not start"
+event "opkg install cloudme-test-agent" "old ujail"; event "init enable" "old ujail"; event "init start" "old ujail"
+out_has "Now restart the router, and the node starts: the router has been running" "old ujail"; out_has "the install token works for 24 hours" "old ujail"
+out_lacks "waiting for the agent to connect" "old ujail"; has "$db" "cloudme-test.main.token=T" "old ujail: the token is left for the start"
+newcase mipsel_24kc 20000; router old 2156040.63; fake_agent 377 30
+run --set log_level=debug; rc_is 1 "old ujail, a node that runs"; out_has "restart the router (or update OpenWrt), then run this installer again" "old ujail, a node that runs"
+[ ! -s "$C/events.log" ] || bad "old ujail, a node that runs: the installer ran tools: $(ev | tr '\n' '|')"
+[ ! -e "$db" ] || bad "old ujail, a node that runs: the settings were written"
+reap_fakes
+for c in "old 100.00" "old 2147483.00" "old 4294968.00" "new 2156040.63"; do
+  newcase mipsel_24kc 20000; read -r kind up <<< "$c"; router "$kind" "$up"; echo "$CONNECTED" > "$C/agent-status"
+  run --token T; rc_is 0 "$c"; out_has "connected as node" "$c"; out_lacks "restart the router" "$c"
+done
+rm -f "$t/uptime"
 
 # ---- 15. a download cut right after the word main of the last line runs nothing (with a
 #          bare `main "$@"` as the last line it ran main without arguments: an --uninstall

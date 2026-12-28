@@ -103,6 +103,26 @@ ujail_drops_env() {
 	! grep -q 'import environment variable' "$UJAIL" 2>/dev/null
 }
 
+# ujail_waits: the ujail of this router, started now, would not start its program but wait. The one
+# of OpenWrt 21.02 does while the router has been up for 24.9 to 49.7 days, and in the same half of
+# every further 49.7 days: libubox computes with the uptime in signed 32-bit milliseconds. It was
+# repaired there in 2021-11, when ujail also learned to pass the environment on (22.03 has both). A
+# restart of the router ends it; without one the program starts when that time is over.
+# (The same text here, in the installer and in the LuCI plugin: make openwrt-installer-check.)
+ujail_waits() {
+	[ -x /sbin/ujail ] && ! grep -q 'import environment variable' /sbin/ujail 2>/dev/null &&
+		awk '{ exit !($1 * 1000 % 4294967296 >= 2147483648) }' /proc/uptime 2>/dev/null
+}
+
+# say TEXT: to the log, and to the terminal of whoever runs this script.
+say() {
+	logger -t cloudme-test "$1"
+	echo "cloudme-test: $1" >&2
+}
+
+# WAITS is what the owner reads then.
+WAITS="this router has been running for more than 24 days, after which OpenWrt 21.02 does not start the agent: restart the router, or update OpenWrt"
+
 # write_settings puts SETTINGS_TEXT into SETTINGS unless it is there already: a new file of
 # root's, group of the agent's user, mode 0640, renamed into place. Only into a RUNDIR that is a
 # directory of root's that nobody else can write (it is /tmp/run behind the /var link; /tmp is
@@ -191,6 +211,7 @@ dir_ok() {
 entries_ok() {
 	local l
 	l=$(ls -ln -- "$1" 2>/dev/null) || return 1
+	[ -n "$l" ] || return 0 # nothing in it: the ls of a router's BusyBox has no line "total"
 	printf '%s\n' "$l" | awk -v a="$AGENT_UID" '
 		NR == 1 && $1 == "total" && NF == 2 { next }
 		substr($1, 1, 1) == "l" { next }
@@ -343,6 +364,7 @@ start_service() {
 		logger -t cloudme-test "cannot write $SETTINGS: the agent starts without the install token"
 	fi
 
+	if ujail_waits; then say "$WAITS"; fi
 	procd_open_instance agent
 	procd_set_param command "$prog" run --platform openwrt --log-file "$RUN/agent.log"
 	# After a confirmed upgrade the agent records the version in this file, and
@@ -381,6 +403,26 @@ start_service() {
 		esac
 	fi
 	procd_close_instance
+}
+
+# agent_runs: a process of the agent is there. procd also calls an instance running whose ujail
+# only waits.
+agent_runs() {
+	grep -qs '^Name:[[:space:]]*cloudme-test-ag' /proc/[0-9]*/status
+}
+
+# reload_service: new settings (LuCI, uci, reload) start the agent again. While ujail would not do
+# that (ujail_waits) an agent that runs goes on with the settings it has until the router is
+# restarted; only one that is switched off is stopped.
+reload_service() {
+	local enabled
+	config_load cloudme-test
+	config_get_bool enabled main enabled 1
+	if [ "$enabled" = 1 ] && ujail_waits && agent_runs; then
+		say "$WAITS. The agent goes on with its old settings until then"
+		return 0
+	fi
+	start
 }
 
 # stop_service: the file with the settings or the install token (SETTINGS) is only there

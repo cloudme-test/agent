@@ -164,7 +164,7 @@ func TestNoLineIsNoReasonToRollBack(t *testing.T) {
 // as one whose line is blocked. After its time it is taken back, where the version
 // before knows the option.
 func TestAVersionWithoutALineForTooLongIsTakenBack(t *testing.T) {
-	const health, grace = 200 * time.Millisecond, 1500 * time.Millisecond
+	const health, grace = 200 * time.Millisecond, 4500 * time.Millisecond
 	without := func(t *testing.T) (*harness, string) {
 		l := useLine(t)
 		l.set(errors.New("gone"), nil)

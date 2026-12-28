@@ -64,7 +64,12 @@ offer() { # <node> <version> <platform>
 }
 "$vmctl" put "$vm" "$work/ca.pem" test-ca.pem
 # The command as published, with the center and CA of this test.
-inst() { r "curl -fsSL --cacert test-ca.pem $url/dl/macos/install.sh | sudo sh -s -- $* --base-url $url --extra-ca test-ca.pem" </dev/null 2>&1; }
+inst() { # prints what it said, and its exit status when that is not 0
+  local rc=0
+  r "curl -fsSL --cacert test-ca.pem $url/dl/macos/install.sh | sudo sh -s -- $* --base-url $url --extra-ca test-ca.pem; s=\$?; [ \$s = 0 ] || echo \"install.sh: exit status \$s\"; exit \$s" </dev/null 2>&1 || rc=$?
+  [ "$rc" = 0 ] || echo "ssh: exit status $rc"
+  return "$rc"
+}
 uninst() { r "curl -fsSL --cacert test-ca.pem $url/dl/macos/install.sh | sudo sh -s -- --uninstall" </dev/null 2>&1; }
 agent_pid() { r "pgrep -U $acc -f 'cloudme-test-agent.* run '" || true; }
 identity() { r "sudo shasum -a 256 $state/identity.json" | cut -d' ' -f1; }

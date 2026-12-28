@@ -66,7 +66,8 @@ if [ -f /etc/config/cloudme-test ] && [ ! -L /etc/config/cloudme-test ]; then ch
 if ubus -t 2 call service list >/dev/null 2>&1; then
 	token=$(uci -q get cloudme-test.main.token)
 	if [ -n "$token" ] || [ -s /etc/cloudme-test/identity.json ]; then
-		/etc/init.d/cloudme-test restart 2>/dev/null
+		# What the script itself has to say (the router must be restarted first), nothing of rc.common's.
+		/etc/init.d/cloudme-test restart 2>&1 | grep '^cloudme-test: '
 	fi
 fi
 exit 0

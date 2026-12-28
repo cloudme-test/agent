@@ -105,7 +105,8 @@ DL=""
 # printf, not echo: the sh of macOS expands backslashes in what echo prints.
 say() { printf 'cloudme-test: %s\n' "$*"; }
 warn() { say "$@" >&2; }
-die() { warn "$@"; exit 1; }
+SAID=0
+die() { SAID=1; warn "$@"; exit 1; }
 bad_usage() {
 	warn "$@"
 	echo "usage: install.sh [--token T | --token-file FILE] [--real-line | --no-real-line] [--base-url URL] [--extra-ca FILE] [--uninstall]" >&2
@@ -136,10 +137,13 @@ put_back() {
 	PUT_BACK=1
 }
 cleanup() {
+	rc=$?
 	PUT_BACK=0
 	if [ -n "$stage" ] && put_back "$stage"; then rm -rf -- "$stage"; fi
 	if [ -n "$tmp" ]; then rm -rf -- "$tmp"; fi
 	rm -f -- "$AGENT.new" "$PLIST.new"
+	# No command that fails may end the run without a word.
+	if [ "$rc" != 0 ] && [ "$SAID" = 0 ]; then warn "the installer ended early (exit status $rc). Run it again: it repairs what is missing and keeps the node" || true; fi
 	if [ "$PUT_BACK" = 1 ]; then warn "the repair of $STATE_DIR was interrupted; the node's identity is kept. Run this installer again" || true; fi
 	return 0
 }

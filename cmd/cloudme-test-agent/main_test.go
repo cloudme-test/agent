@@ -595,6 +595,33 @@ func TestEndToEndUpgradeAndRollback(t *testing.T) {
 	}
 }
 
+// A stop that comes in the first milliseconds is not lost: a service that is stopped right after
+// its start would run on, and its process manager would have to kill it.
+func TestAStopRightAfterTheStart(t *testing.T) {
+	needBuild(t)
+	for try := range 60 {
+		cmd := exec.Command(binV1, newDirs(t).args()...)
+		cmd.Env = append(os.Environ(), "CMT_LAUNCHED=", "CMT_CENTER=https://127.0.0.1:1", "CMT_FALLBACK_URL=wss://127.0.0.1:1/v1/ws")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		after := time.Duration(try) * 250 * time.Microsecond // the lock is taken 1 to 15 ms after the start
+		time.Sleep(after)
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+			_ = cmd.Process.Kill()
+			<-done
+			t.Fatalf("try %d: told to stop %v after its start, it runs on", try, after)
+		}
+	}
+}
+
 // signedUpgradeFor publishes the v1.1.0 test binary on c and returns the signed
 // stable upgrade that offers it.
 func signedUpgradeFor(t *testing.T, c *fakegw.Center) proto.Upgrade {

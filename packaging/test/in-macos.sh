@@ -350,6 +350,10 @@ cut_off INT 130
 { [ -d "$state" ] && [ "$(mode "$state")" = "root:root 700" ] && [ "$(cksum <"$state/identity.json")" = "$id_before" ]; } || fail "Ctrl-C during the repair: the node's identity is lost"
 [ "$(find "$pre" -maxdepth 1 -name '.install.*' | wc -l)" = 0 ] || fail "Ctrl-C during the repair: a staging directory is left"
 grep -q "was interrupted; the node's identity is kept. Run this installer again" "$work/out" || fail "Ctrl-C during the repair: $(cat "$work/out")"
+# A command that fails without a word: the installer says that it ended early, and how.
+echo "exit 3" >"$F/moved-old"; rc=0; CURL_CA_BUNDLE="$main_ca" sh "$inst" --base-url "$main_url" >"$work/out" 2>&1 || rc=$?; rm -f "$F/moved-old.ran"
+{ [ "$rc" = 3 ] && grep -q "ended early (exit status 3)" "$work/out"; } || fail "a silent failure: exit $rc: $(cat "$work/out")"
+[ "$(cksum <"$state/identity.json")" = "$id_before" ] || fail "a silent failure: the node's identity is lost"
 cut_off KILL 137
 { [ ! -e "$state" ] && [ -f "$(echo "$pre"/.install.*/old-state/identity.json)" ]; } || fail "the test did not cut the repair off: $(ls -la "$pre")"
 # Then with no agent running, which could write its files anew: what the installer itself keeps.

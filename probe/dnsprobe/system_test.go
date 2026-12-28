@@ -39,12 +39,14 @@ func TestQueryOwnServers(t *testing.T) {
 			}
 		}
 	}
-	slow := func() dns.HandlerFunc { // answers all it was asked after 260 ms, at once
+	slow := func() dns.HandlerFunc { // answers all it was asked after 260 ms, the last asking first
 		var once sync.Once
 		var start time.Time
+		var n atomic.Int32
 		return func(w dns.ResponseWriter, q *dns.Msg) {
 			once.Do(func() { start = time.Now() })
-			time.Sleep(time.Until(start.Add(260 * time.Millisecond)))
+			i := n.Add(1)
+			time.Sleep(time.Until(start.Add(270*time.Millisecond - time.Duration(i)*5*time.Millisecond)))
 			fail(w, q)
 		}
 	}

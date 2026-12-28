@@ -47,6 +47,9 @@ const (
 	// to it or to a directory above it: nothing is installed. It is the node's
 	// own setup, not the release, so it has a word of its own.
 	reasonUnsafeBinDir = "unsafe_bin_dir"
+	// The agent could not be started again now (Options.NotNow): the node keeps
+	// running what it runs until the router is restarted. The node's own setup too.
+	reasonRouterRestart = "router_restart"
 
 	// Outcome rolled_back: the upgrade was installed and then undone.
 	reasonRequested     = "requested"      // a rollback frame
@@ -129,8 +132,28 @@ type Options struct {
 	// binary at path; an error keeps this one running. The owner may have chosen
 	// something the older one does not know.
 	MayGoBack func(path string) error
+	// NotNow, when set, says why the agent, once ended, would not be started again
+	// now; nil: it would. Until then nothing is done that ends it: no upgrade is
+	// installed and none is taken back.
+	NotNow func() error
 	// Save is SaveState; tests replace it.
 	Save func(dir string, st State) error
+}
+
+// NotNowError is an upgrade or a rollback that waits (Options.NotNow).
+type NotNowError struct{ Why error }
+
+func (e *NotNowError) Error() string { return "upgrade: not now: " + e.Why.Error() }
+func (e *NotNowError) Unwrap() error { return e.Why }
+
+// notNow asks Options.NotNow.
+func (u *Upgrader) notNow() error {
+	if u.o.NotNow != nil {
+		if err := u.o.NotNow(); err != nil {
+			return &NotNowError{err}
+		}
+	}
+	return nil
 }
 
 // Upgrader installs, confirms and rolls back upgrades. Safe for concurrent use.
@@ -306,7 +329,7 @@ func (u *Upgrader) CatchUp() (restart bool, err error) {
 	if err := u.saveState(st); err != nil {
 		return false, err
 	}
-	return u.held(st), nil
+	return u.held(st) && u.notNow() == nil, nil // else the new version runs from the next start on
 }
 
 // pruneLocked is Prune for the Upgrader (u.mu held): it spares the files of an
@@ -516,6 +539,10 @@ func (u *Upgrader) Expire() (bool, error) {
 	if st.Pending == nil || st.Current == nil || !sameVersion(st.Pending.Version, u.o.Self.Version) {
 		return false, nil
 	}
+	if err := u.notNow(); err != nil {
+		u.o.Log.Warn("the new version did not reach the center in time, but stays", "version", u.o.Self.Version, "err", err)
+		return false, nil
+	}
 	if st.Previous != nil {
 		if err := u.mayGoBack(*st.Previous); err != nil {
 			return false, nil
@@ -570,6 +597,9 @@ func (u *Upgrader) apply(ctx context.Context, up proto.Upgrade, fromCenter bool)
 		return false, err
 	}
 	if up.Rollback {
+		if err := u.notNow(); err != nil {
+			return u.refuse(up, reasonRouterRestart, err)
+		}
 		return u.goBack(ctx, up)
 	}
 
@@ -581,6 +611,9 @@ func (u *Upgrader) apply(ctx context.Context, up proto.Upgrade, fromCenter bool)
 	}
 	if newer <= 0 {
 		return false, nil
+	}
+	if err := u.notNow(); err != nil {
+		return u.refuse(up, reasonRouterRestart, err)
 	}
 	// The launcher would refuse to start a binary from a bin directory that
 	// another local user could write to, and the binary could be swapped between

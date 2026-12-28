@@ -503,6 +503,8 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
 
 ### インストール {#openwrt-install}
 
+OpenWrt 21.02のみ：ルーターの連続稼働が24日を超えている場合は、ノードをインストールする前、ノードのパッケージを自分で（opkgやLuCIで）更新する前、またはノードの設定を変更する前に、ルーターを再起動してください。そのままでは、このバージョンのOpenWrtはノードを起動できません。OpenWrt 22.03以降は影響を受けません。
+
 SSHでルーターに接続し、rootで実行します。
 
 ```sh

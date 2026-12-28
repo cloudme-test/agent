@@ -170,6 +170,8 @@ type Config struct {
 	ExitsEvery time.Duration
 	// MayGoBack is upgrade.Options.MayGoBack.
 	MayGoBack func(path string) error
+	// NotNow is upgrade.Options.NotNow.
+	NotNow func() error
 	// ParkRoundBudget is the park budget of one round over the gateways; 0 is
 	// session.ParkRoundBudget. Only tests set it.
 	ParkRoundBudget time.Duration
@@ -540,7 +542,7 @@ func newAgent(c Config) *agent {
 		Arch: c.Arch, Key: c.ReleaseKey, KeyNext: c.ReleaseKeyNext, StateDir: c.Profile.StateDir,
 		Channel: a.channel(), HTTP: upHTTP, Checker: a.guard,
 		AllowedOrigin: c.Settings.CenterURL, PinFile: c.PinFile,
-		Resolver: c.UpgradeResolver, Now: c.Now, Log: c.Log, Save: c.SaveUpgrade, MayGoBack: c.MayGoBack})
+		Resolver: c.UpgradeResolver, Now: c.Now, Log: c.Log, Save: c.SaveUpgrade, MayGoBack: c.MayGoBack, NotNow: c.NotNow})
 	a.st = Status{Version: c.Self.Version, Platform: string(c.Profile.Platform), Phase: "starting"}
 	if a.c.MeasurePerf == nil {
 		a.c.MeasurePerf = func(ctx context.Context) (proto.Perf, error) {
@@ -969,7 +971,11 @@ func (a *agent) connectLoop(ctx context.Context) {
 			msg := fmt.Sprintf("agent %s is older than the minimum version %s and no upgrade could be installed",
 				a.c.Self.Version, floor)
 			a.log.Warn(msg+"; waiting", "wait", a.c.LongWait)
-			a.setStatus(func(s *Status) { s.LastError = msg })
+			a.setStatus(func(s *Status) {
+				if s.LastError = msg; a.blockNote != "" { // why none could be
+					s.LastError += ": " + a.blockNote
+				}
+			})
 			a.phase("waiting")
 			release()
 			if awake.Sleep(ctx, a.c.Awake, a.c.LongWait) != nil {
@@ -1398,7 +1404,14 @@ func (a *agent) setBlockNote(msg string) {
 // reconnects, until an upgrade attempt gets past the guard (see applyUpgrade).
 // The usual cause on a router is a fake-ip DNS (OpenClash answers from
 // 198.18.0.0/15, a reserved range) in front of the center's name.
+//
+// An upgrade that waits for a restart of the router (Config.NotNow) is explained the same way,
+// until one is downloaded.
 func blockedDownloadMessage(err error) string {
+	var wait *upgrade.NotNowError
+	if errors.As(err, &wait) {
+		return "the upgrade waits: " + wait.Why.Error()
+	}
 	var blocked *netguard.BlockedError
 	if !errors.As(err, &blocked) {
 		return ""
@@ -1525,6 +1538,14 @@ func (a *agent) healthWatch(ctx context.Context) {
 			a.log.Warn("the gateways turn this node away for now; the new version gets more time", "windows_left", left-1)
 		} else {
 			a.log.Warn("no attempt to connect has ended meanwhile; the new version gets more time", "windows_left", left-1)
+		}
+	}
+	if a.c.NotNow != nil && a.c.NotNow() != nil {
+		a.log.Warn("the new version did not reach the center in time, but stays: the agent would not be started again now")
+		for !a.welcomed.Load() && a.c.NotNow() != nil { // judged when that is over
+			if !a.sleep(a.c.SaveRetry) || a.confirmed.Load() {
+				return
+			}
 		}
 	}
 	for try := 1; ; try++ {

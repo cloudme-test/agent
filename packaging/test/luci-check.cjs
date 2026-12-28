@@ -241,6 +241,7 @@ async function run(lang, connected) {
 const tr = (lang, s) => { const l = lang.toLowerCase(); return (l !== 'en' && I18N[l] && I18N[l][s]) || s; };
 const STARTING = 'Starting: the agent is being downloaded or started.';
 const STATES = ['The status is not available.', STARTING, 'The agent is not running.'];
+const ROUTER = 'OpenWrt 21.02 cannot start the node again on a router that has been running for more than 24 days. Restart the router, or update OpenWrt; new settings and updates of the node wait for that.';
 async function runAnswer(lang, answer, want) {
   const where = `[page language ${lang}, plugin answer ${JSON.stringify(answer)}]`;
   sinks.length = 0; options.length = 0; polls.length = 0;
@@ -255,6 +256,9 @@ async function runAnswer(lang, answer, want) {
     if (!shown.includes(tr(lang, want))) problems.push(`${where} the page does not say: ${tr(lang, want)}`);
     for (const other of STATES)
       if (other !== want && shown.includes(tr(lang, other))) problems.push(`${where} the page says: ${tr(lang, other)}`);
+    // the plugin says that the router has to be restarted: so does the page, beside the status
+    const router = !!answer && answer.restart_router === true;
+    if (shown.includes(tr(lang, ROUTER)) !== router) problems.push(`${where} restart the router: said ${!router}, want ${router}`);
   } catch (e) {
     problems.push(`${where} the view threw: ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e}`);
   }
@@ -346,6 +350,9 @@ function goLimit(go, key) {
     await runAnswer(lang, { not_running: true }, 'The agent is not running.');
     await runAnswer(lang, { raw: '' }, 'The agent is not running.');
     await runAnswer(lang, { raw: '{}' }, 'The agent is not running.');
+    await runAnswer(lang, { restart_router: true, starting: true }, STARTING);
+    await runAnswer(lang, { restart_router: true, raw: '{"version":"v1","connected":true}' }, 'Connected');
+    await runAnswer(lang, { restart_router: 'true', not_running: true }, 'The agent is not running.');
   }
   await runSave();
   for (const d of declared)

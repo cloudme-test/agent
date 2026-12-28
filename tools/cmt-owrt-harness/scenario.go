@@ -350,6 +350,14 @@ func (s *scenario) steps() []step {
 			{"final uninstall", s.uninstall},
 		}
 	}
+	if s.o.oldUptime {
+		return []step{
+			{"network", s.stepNetwork},
+			{"flash install", func() error { _, err := s.install("tokF", "flash", "nOwrtF1"); return err }},
+			{"old uptime", s.stepOldUptime},
+			{"uninstall", s.uninstall},
+		}
+	}
 	if s.o.measureClock {
 		return []step{
 			{"network", s.stepNetwork},

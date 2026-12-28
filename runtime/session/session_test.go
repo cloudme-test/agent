@@ -1098,6 +1098,7 @@ func TestChallengeMustComeFromTheDialedGateway(t *testing.T) {
 			go func() { res, err := session.Run(ctx, cfg); done <- runEnd{res, err} }()
 			if c.signs {
 				eventually(t, "the auth", func() bool { return auths.Load() == 1 })
+				eventually(t, "the welcome", func() bool { return cfg.Handler.(*rec).snapshot(func(r *rec) bool { return r.s != nil }) })
 				cancel()
 				if e := waitEnd(t, done); !e.res.Welcomed {
 					t.Fatalf("Run = %+v, %v", e.res, e.err)

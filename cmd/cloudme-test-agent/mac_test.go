@@ -57,8 +57,18 @@ func startMacService(t *testing.T, env ...string) *macService {
 				return
 			}
 			s.pid <- cmd.Process.Pid
-			stop := context.AfterFunc(ctx, func() { _ = cmd.Process.Signal(syscall.SIGTERM) })
+			ended := make(chan struct{})
+			stop := context.AfterFunc(ctx, func() {
+				_ = cmd.Process.Signal(syscall.SIGTERM)
+				select {
+				case <-ended:
+				case <-time.After(20 * time.Second): // this test fails, and the others go on
+					t.Error("told to stop 20 s ago, the program runs on")
+					_ = cmd.Process.Kill()
+				}
+			})
 			_ = cmd.Wait()
+			close(ended)
 			stop()
 			s.exits <- cmd.ProcessState.ExitCode()
 			time.Sleep(100 * time.Millisecond)

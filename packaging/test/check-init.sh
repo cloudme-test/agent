@@ -18,17 +18,18 @@ bad() { echo "FAIL $*"; fail=1; }
 
 # Two copies of the script: flash (no downloader) and RAM (a stub downloader).
 sed -e "s#^FETCH=.*#FETCH=$t/no-fetch.sh#" -e "s#^UJAIL=.*#UJAIL=$t/ujail#" -e "s#^SETTINGS=.*#SETTINGS=$t/jail.conf#" -e "s#^RUNDIR=.*#RUNDIR=$t#" \
-  -e "s#^VERSION_FILE=.*#VERSION_FILE=$t/package-version#" "$init" > "$t/init-flash"
+  -e "s#^VERSION_FILE=.*#VERSION_FILE=$t/package-version#" -e "s#/sbin/ujail#$t/ujail#g" -e "s#/proc/uptime#$t/uptime#" "$init" > "$t/init-flash"
 sed -e "s#^FETCH=.*#FETCH=$t/fetch-stub#" -e "s#^UJAIL=.*#UJAIL=$t/ujail#" -e "s#^SETTINGS=.*#SETTINGS=$t/jail.conf#" -e "s#^RUNDIR=.*#RUNDIR=$t#" \
-  -e "s#^VERSION_FILE=.*#VERSION_FILE=$t/package-version#" "$init" > "$t/init-tmp"
+  -e "s#^VERSION_FILE=.*#VERSION_FILE=$t/package-version#" -e "s#/sbin/ujail#$t/ujail#g" -e "s#/proc/uptime#$t/uptime#" "$init" > "$t/init-tmp"
 # ujail: one with -e (procd from 2021-11 on hands the jailed program its environment) unless a
 # case removes it or puts an old one (OpenWrt 21.02) in its place
 new_ujail() { printf 'ELF\n  -e <var>\timport environment variable\n' > "$t/ujail"; chmod +x "$t/ujail"; }
 old_ujail() { printf 'ELF\n  -E\t\tfail if jail cannot be setup\n' > "$t/ujail"; chmod +x "$t/ujail"; }
 new_ujail
+echo "100.00 90.00" > "$t/uptime"   # the router was started just now, unless a case says otherwise
 for f in init-flash init-tmp; do
   if ! grep -q "^FETCH=$t/" "$t/$f" || ! grep -q "^UJAIL=$t/ujail\$" "$t/$f" || ! grep -q "^SETTINGS=$t/jail.conf\$" "$t/$f" || ! grep -q "^RUNDIR=$t\$" "$t/$f" \
-    || ! grep -q "^VERSION_FILE=$t/package-version\$" "$t/$f"; then
+    || ! grep -q "^VERSION_FILE=$t/package-version\$" "$t/$f" || ! grep -q " $t/uptime " "$t/$f"; then
     echo "FAIL the init script no longer has the lines this check redirects"; exit 1
   fi
 done
@@ -75,6 +76,10 @@ owner_of() { echo 0; }   # as if root had just made /tmp/cloudme-test
 if [ -f "$CASE/state-bad" ]; then state_ok() { return 1; }; fi
 if [ -f "$CASE/conf-bad" ]; then conf_ok() { return 1; }; fi
 if [ -f "$CASE/stop" ]; then stop_service $(cat "$CASE/stop"); echo $? > "$P/stop.rc"; exit 0; fi
+# a reload: start is rc.common's; whether the agent runs, the case says
+start() { echo start >> "$P/reload.calls"; }
+agent_runs() { [ -f "$CASE/runs.agent" ]; }
+if [ -f "$CASE/reload" ]; then reload_service; exit 0; fi
 start_service
 echo $? > "$P/rc"
 service_triggers
@@ -85,7 +90,7 @@ run() {
   mkdir -p "$2/p"
   [ -f "$2/date" ] || echo "+0200" > "$2/date"
   [ -f "$2/fetch.exit" ] || echo 0 > "$2/fetch.exit"
-  CASE="$2" P="$2/p" INIT="$t/init-$1" sh "$t/harness.sh" || bad "$2: the harness failed"
+  CASE="$2" P="$2/p" INIT="$t/init-$1" sh "$t/harness.sh" 2> "$2/p/terminal" || bad "$2: the harness failed"
 }
 newcase() { rm -rf "${t:?}/$1"; mkdir -p "$t/$1"; }
 has() { grep -qxF -- "$2" "$1" 2>/dev/null || bad "$1 lacks the line '$2'"; }
@@ -319,6 +324,8 @@ mv() {
 }
 # ls -ln fails (when LSFAIL is set): a listing that could not be made counts as not right
 if [ -n "$LSFAIL" ]; then ls() { if [ "$1" = -ln ]; then return 2; fi; command ls "$@"; }; fi
+# ls as the BusyBox of the OpenWrt releases has it (when ROUTERLS is set): no line "total", nothing for an empty directory
+if [ -n "$ROUTERLS" ]; then ls() { o=$(command ls "$@") || return; printf '%s\n' "$o" | sed '/^total [0-9]*$/d'; }; fi
 . "$INIT"
 AGENT_UID=4242
 RUN=$D
@@ -327,7 +334,7 @@ CONF=$C
 EOF
 prep() { # [FN]: prep_run (default) or state_ok, on $t/tmp/cloudme-test and $t/etc/cloudme-test; prints the exit status
   local rc=0
-  FN="${1:-prep_run}" RACE="${RACE:-}" MVRACE="${MVRACE:-}" LSFAIL="${LSFAIL:-}" LOG="$t/prep.log" VICTIM="$t/victim" D="$t/tmp/cloudme-test" \
+  FN="${1:-prep_run}" RACE="${RACE:-}" MVRACE="${MVRACE:-}" LSFAIL="${LSFAIL:-}" ROUTERLS="${ROUTERLS:-}" LOG="$t/prep.log" VICTIM="$t/victim" D="$t/tmp/cloudme-test" \
     C="$t/etc/cloudme-test" INIT="$t/init-flash" sh "$t/prep.sh" || rc=$?
   echo "$rc"
 }
@@ -404,8 +411,9 @@ for c in "dir 777" "dir-uid 1234" "file 775" "file 757" "file-uid 1234" "sub 777
   moved "bin/ ($c)"
   victim_untouched "bin/ ($c)"
 done
-for c in "755 0" "700 4242" "755 4242" "nobin" "binlink-inside"; do
+for ROUTERLS in "" 1; do for c in "755 0" "700 4242" "755 4242" "nobin" "binlink-inside" "bin-empty"; do
   case "$c" in
+    bin-empty) prepcase; mkdir -m 755 "$D" "$D/bin"; echo '{}' > "$D/status.json"; chown 4242 "$D" "$D/bin" "$D/status.json" ;; # a node that never updated itself
     nobin) prepcase; mkdir -m 755 "$D"; chown 4242 "$D" ;;
     binlink-inside) squat 755 4242; ln -s /etc/passwd "$D/bin/l" ;;
     *) squat "${c% *}" "${c#* }" ;;
@@ -413,12 +421,13 @@ for c in "755 0" "700 4242" "755 4242" "nobin" "binlink-inside"; do
   before="$(tree "$D")"
   : > "$t/prep.log"
   is "kept ($c)" "$(prep)" 0
-  { [ -z "$(setaside)" ] && [ "$(tree "$D")" = "$before" ]; } || bad "a directory that is right ($c) was not kept as it is"
+  { [ -z "$(setaside)" ] && [ "$(tree "$D")" = "$before" ]; } || bad "a directory that is right ($c, ls of a router: ${ROUTERLS:-no}) was not kept as it is"
   case "$c" in
     "755 0") lines "$t/prep.log" "chown h=1 $D" ;;   # root's: handed to the agent
     *) [ ! -s "$t/prep.log" ] || bad "a directory of the agent's ($c) was chowned again: $(cat "$t/prep.log")" ;;
   esac
-done
+done; done
+ROUTERLS=""
 # the agent swaps the directory for a link right before root renames it: the link is what
 # moves, nothing is followed
 squat 777 4242; MVRACE=1 prep >/dev/null
@@ -478,6 +487,32 @@ newcase c10; touch "$t/c10/state-bad"; run flash "$t/c10"; p="$t/c10/p"
 [ ! -e "$p/agent.open" ] || bad "an agent instance although the state directory is not right"
 lines "$p/rc" 1
 grep -q "not starting" "$p/log" || bad "no log line about the state directory"
+
+# 12: the ujail of OpenWrt 21.02 on a router that has been up for 24.9 to 49.7 days (and so on): the
+# service is started as ever (ujail starts the agent when that time is over), and the log says what
+# to do. A reload leaves an agent that runs alone then, unless it is switched off.
+waits="does not start the agent: restart the router, or update OpenWrt"
+for c in "old 100.00 no" "old 2147483.00 no" "old 2147484.00 yes" "old 2156040.63 yes" "old 4294967.00 yes" "old 4294968.00 no" \
+         "old 6442450.00 no" "old 6442451.00 yes" "new 2156040.63 no"; do
+  read -r kind up want <<< "$c"
+  "${kind}_ujail"; echo "$up 90.00" > "$t/uptime"
+  for v in flash tmp; do
+    newcase c12; run "$v" "$t/c12"; p="$t/c12/p"
+    { [ -e "$p/agent.open" ] && [ "$(cat "$p/rc")" = 0 ]; } || bad "$v, $kind ujail, up for $up s: no agent instance"
+    said=no; if grep -qF "$waits" "$p/log" 2>/dev/null; then said=yes; fi
+    [ "$said" = "$want" ] || bad "$v, $kind ujail, up for $up s: the log says to restart the router: $said, want $want"
+    said=no; if grep -q "^cloudme-test: .*$waits" "$p/terminal"; then said=yes; fi
+    [ "$said" = "$want" ] || bad "$v, $kind ujail, up for $up s: the terminal says to restart the router: $said, want $want"
+  done
+  for r in "1 agent" "1 nothing" "0 agent"; do
+    read -r enabled runs <<< "$r"
+    newcase c12r; touch "$t/c12r/reload" "$t/c12r/runs.$runs"; echo "$enabled" > "$t/c12r/uci.enabled"; run flash "$t/c12r"; p="$t/c12r/p"
+    calls=start; if [ "$want $r" = "yes 1 agent" ]; then calls=""; fi
+    [ "$(cat "$p/reload.calls" 2>/dev/null || true)" = "$calls" ] || bad "reload (enabled $enabled, $runs runs), $kind ujail, up for $up s: '$(cat "$p/reload.calls" 2>/dev/null || true)', want '$calls'"
+    if [ -z "$calls" ]; then grep -q "old settings until then" "$p/log" || bad "a reload that waits is not in the log"; fi
+  done
+done
+new_ujail; echo "100.00 90.00" > "$t/uptime"
 
 [ "$fail" = 0 ] && echo "check-init: OK"
 exit "$fail"

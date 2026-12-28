@@ -508,6 +508,8 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
 
 ### Instalar {#openwrt-install}
 
+Somente no OpenWrt 21.02: se o roteador estiver há mais de 24 dias sem reiniciar, reinicie-o antes de instalar o nó, de atualizar o pacote dele por conta própria (com opkg ou no LuCI) ou de alterar as configurações dele; caso contrário, essa versão não consegue iniciá-lo. O OpenWrt 22.03 e as versões posteriores não são afetados.
+
 Execute no roteador por SSH, como root:
 
 ```sh

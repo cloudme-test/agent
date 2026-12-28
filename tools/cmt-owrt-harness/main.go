@@ -34,6 +34,7 @@ type options struct {
 	execDir                                             string
 	measureClock                                        bool
 	jailCheck                                           bool
+	oldUptime                                           bool
 	healthSec                                           int
 }
 
@@ -58,6 +59,7 @@ func main() {
 		"boot, bring the network up and run the commands; any command that exits non-zero fails the run. No packages, no dist needed")
 	flag.BoolVar(&o.measureClock, "measure-clock-wait", false, "install without a clock wait override, print how long the service took to connect (clock wait: N s), then uninstall")
 	flag.BoolVar(&o.jailCheck, "jail-check", false, "only install both variants with the installer and check that procd's ujail runs the agent (and one task), then uninstall")
+	flag.BoolVar(&o.oldUptime, "old-uptime", false, "install, then move the guest's uptime past 24.86 and 49.71 days: what the agent, the init script and the installer do while the ujail of 21.02 waits, and that newer releases go on (ARM targets; a run by hand)")
 	flag.IntVar(&o.healthSec, "health-sec", 0, "upgrade_health_sec the guest runs with (default: the target's, 30 s unless it needs more)")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -99,6 +101,9 @@ func run(ctx context.Context, o options) error {
 	}
 	if o.execDir != "" {
 		return runExec(ctx, o, tg)
+	}
+	if o.oldUptime && !virtRe.MatchString(o.target) {
+		return fmt.Errorf("-old-uptime runs on the ARM targets, not on %s", o.target)
 	}
 	format := feedFormat(o.series)
 	feed := filepath.Join(o.dist, "dl", "openwrt", format, string(tg.Arch))
@@ -159,7 +164,7 @@ func run(ctx context.Context, o options) error {
 	if o.probe == "" {
 		kind := "scenario"
 		switch {
-		case o.jailCheck:
+		case o.jailCheck, o.oldUptime: // the same packages
 			kind = "jail"
 		case o.measureClock:
 			kind = "clock"
@@ -212,17 +217,21 @@ func run(ctx context.Context, o options) error {
 	defer fsrv.Close()
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
 
-	vm, err := startVM(tg, img, o.work, log)
+	var more []string
+	if o.oldUptime {
+		more = qmpArgs(o.work)
+	}
+	vm, err := startVM(tg, img, o.work, log, more...)
 	if err != nil {
 		return err
 	}
-	defer vm.Stop()
-	go func() { // SIGINT or SIGTERM: the console closes and the running step fails
-		<-ctx.Done()
-		vm.Kill()
-	}()
 	s := &scenario{o: o, tg: tg, vm: vm, c: c, k: k, filesURL: "http://" + net.JoinHostPort(hostAddr, port), format: format, feedUp: o.feedUp,
 		feedFirst: filepath.Join(o.dist, "dl", "openwrt")}
+	defer func() { s.vm.Stop() }()
+	go func() { // SIGINT or SIGTERM: the console closes and the running step fails
+		<-ctx.Done()
+		s.vm.Kill()
+	}()
 	if feeds != nil {
 		s.feedsURL = s.filesURL + "/owrt"
 	}

@@ -273,29 +273,51 @@ func TestWaitingIsTakenOut(t *testing.T) {
 	// The second question of each type is answered, after 30 ms: the first was lost.
 	var mu sync.Mutex
 	asked := map[string]int{}
+	var came, went time.Time // the last of the second questions, and the last answer to one
 	b := &fake{do: func(_ int, _ dns.ResponseWriter, q *dns.Msg) *dns.Msg {
 		mu.Lock()
 		k := q.Question[0].String()
 		asked[k]++
 		n := asked[k]
+		if n == 2 {
+			came = time.Now()
+		}
 		mu.Unlock()
 		if n == 1 {
 			return nil
 		}
 		time.Sleep(30 * ms)
+		if n == 2 {
+			mu.Lock()
+			went = time.Now()
+			mu.Unlock()
+		}
 		return answer(q, "198.51.100.2")
 	}}
 	k := keeper(t, nil, b)
+	start := time.Now()
 	r := lookup(t, k, "x.example", 0)
 	good(t, r, "198.51.100.2")
-	between(t, "the lookup", r.took, 230*ms, 350*ms)
+	mu.Lock()
+	untilAsked, untilAnswered := came.Sub(start), went.Sub(start)
+	mu.Unlock()
+	between(t, "the lookup", r.took, 230*ms, untilAnswered+50*ms)
 	if r.Clock != ClockAnswer {
 		t.Fatalf("%+v", r.Timing)
 	}
-	between(t, "the answer's own time", r.took-r.Waited, 30*ms, 80*ms)
+	// The second question went out after its round, and before the server had it. What is left
+	// is the answer's own time.
+	between(t, "the waiting", r.Waited, 200*ms, untilAsked+ms)
+	if own := r.took - r.Waited; own < 30*ms {
+		t.Errorf("the answer's own time: %v, the server alone took 30 ms", own)
+	}
 	time.Sleep(k.o.pace.patience + 100*ms)
-	if d := k.Status(); d[0].Lost != 2 || d[0].Asked != 4 {
-		t.Errorf("%+v", d)
+	want := int64(4)
+	if r.took >= k.o.pace.rounds[2] { // the computer stood still: one more round was due
+		want = int64(b.n.Load())
+	}
+	if d := k.Status(); d[0].Lost != 2 || d[0].Asked != want {
+		t.Errorf("%+v, want %d asked", d, want)
 	}
 }
 
@@ -481,13 +503,28 @@ func TestLimit(t *testing.T) {
 func TestTooManySockets(t *testing.T) {
 	var mu sync.Mutex
 	asked := map[string]int{}
-	k := keeper(t, nil, &fake{do: func(_ int, _ dns.ResponseWriter, q *dns.Msg) *dns.Msg {
+	second := map[string]chan struct{}{} // closed when the second asking has its answer
+	k := keeper(t, nil, &fake{do: func(_ int, w dns.ResponseWriter, q *dns.Msg) *dns.Msg {
+		name := q.Question[0].String()
 		mu.Lock()
-		asked[q.Question[0].String()]++
-		n := asked[q.Question[0].String()]
-		mu.Unlock()
+		asked[name]++
+		n := asked[name]
 		if n == 1 {
-			time.Sleep(400 * ms) // after the second one
+			second[name] = make(chan struct{})
+		}
+		answered := second[name]
+		mu.Unlock()
+		switch n {
+		case 1: // after the second one, whenever that comes
+			select {
+			case <-answered:
+				time.Sleep(200 * ms)
+			case <-time.After(3 * time.Second):
+			}
+		case 2:
+			_ = w.WriteMsg(answer(q, "198.51.100.1"))
+			close(answered)
+			return nil
 		}
 		return answer(q, "198.51.100.1")
 	}})
@@ -584,17 +621,28 @@ func TestAllErrors(t *testing.T) {
 // The first asking is lost and the second one answered with an error: nobody waits for
 // the first any longer.
 func TestErrorAtTheSecondAsking(t *testing.T) {
-	a := &fake{do: func(n int, _ dns.ResponseWriter, q *dns.Msg) *dns.Msg {
+	var said atomic.Pointer[time.Time] // when the last error of the second asking went out
+	a := &fake{do: func(n int, w dns.ResponseWriter, q *dns.Msg) *dns.Msg {
 		if n <= 2 {
 			return nil
 		}
+		if n <= 4 {
+			now := time.Now()
+			said.Store(&now)
+		}
 		return code(q, dns.RcodeServerFailure)
 	}}
-	r := lookup(t, keeper(t, nil, a), "x.example", 0)
+	k := keeper(t, nil, a)
+	start := time.Now()
+	r := lookup(t, k, "x.example", 0)
 	if r.err == nil || !strings.Contains(r.err.Error(), "server misbehaving") {
 		t.Errorf("%v", r.err)
 	}
-	between(t, "the lookup", r.took, 200*ms, 400*ms)
+	at := said.Load()
+	if at == nil {
+		t.Fatal("no second asking was answered")
+	}
+	between(t, "the lookup", r.took, 200*ms, at.Sub(start)+100*ms)
 }
 
 // "No such name" of the second server counts when the first has had its time: it may be

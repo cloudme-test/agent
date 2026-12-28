@@ -503,6 +503,8 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
 
 ### 설치 {#openwrt-install}
 
+OpenWrt 21.02만 해당됩니다. 라우터가 재시작 없이 24일 넘게 가동되었다면 노드를 설치하거나, 노드 패키지를 직접(opkg 또는 LuCI로) 업데이트하거나, 노드 설정을 변경하기 전에 라우터를 재시작하세요. 그러지 않으면 이 버전에서는 노드를 시작할 수 없습니다. OpenWrt 22.03 이상은 영향을 받지 않습니다.
+
 SSH로 라우터에 접속해 root로 실행하세요.
 
 ```sh

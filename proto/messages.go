@@ -331,7 +331,9 @@ const (
 // size_mismatch, download_failed, version_mismatch, bad_origin, no_arch,
 // no_release_key, channel_mismatch, unsafe_bin_dir (the bin directory cannot be
 // created or is writable by another local user; older agents report
-// download_failed), release_key_conflict and release_key_revoked (agents of
+// download_failed), router_restart (nothing is installed or rolled back while the
+// agent would not be started again: OpenWrt 21.02 on a router that has been up
+// for weeks), release_key_conflict and release_key_revoked (agents of
 // v1.5 and later, UpgradeReasonReleaseKeyConflict and
 // UpgradeReasonReleaseKeyRevoked); for rolled_back no_welcome, crash_loop,
 // health_timeout, requested. A newer agent may send a word this list does not

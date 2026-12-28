@@ -20,8 +20,8 @@ RUN="$t/tmp/cloudme-test"
 ST="$RUN/status.json"
 mkdir -p "$t/bin" "$RUN"
 sed -e "s#^STATUS=.*#STATUS=$ST#" -e "s#^AGENT_USER=.*#AGENT_USER=nobody#" -e "s#^JSHN=.*#JSHN=$t/jshn.sh#" \
-  -e "s#^INIT=.*#INIT=$t/init-stub#" "$src" > "$t/plugin"
-for want in "^STATUS=$ST\$" "^AGENT_USER=nobody\$" "^JSHN=$t/jshn.sh\$" "^INIT=$t/init-stub\$"; do
+  -e "s#^INIT=.*#INIT=$t/init-stub#" -e "s#/sbin/ujail#$t/ujail#g" -e "s#/proc/uptime#$t/uptime#" "$src" > "$t/plugin"
+for want in "^STATUS=$ST\$" "^AGENT_USER=nobody\$" "^JSHN=$t/jshn.sh\$" "^INIT=$t/init-stub\$" " $t/uptime "; do
   grep -q "$want" "$t/plugin" || { echo "FAIL the plugin no longer has a line that matches $want"; exit 1; }
 done
 
@@ -325,6 +325,20 @@ reset
 case "$(call set 'not json')" in *'"error"'*) ;; *) bad "set accepted input that is not JSON" ;; esac
 [ ! -e "$t/uci.batch" ] || bad "uci ran for input that is not JSON"
 is "an unknown method" "$(call bogus | jq -r .error)" "unknown method"
+
+# the ujail of OpenWrt 21.02 on a router that has been up for 24.9 to 49.7 days: the page says that
+# the router has to be restarted, whatever else it says; with any other ujail or uptime it does not
+echo ELF > "$t/ujail"; chmod +x "$t/ujail"
+for c in "2156040.63 true" "100.00 null"; do
+  read -r up want <<< "$c"; echo "$up 90.00" > "$t/uptime"
+  reset; services agent true
+  is "old ujail, up for $up s" "$(call status | jq -c '[.starting, .restart_router]')" "[true,$want]"
+  printf '{"version":"v1"}' > "$ST"; chown nobody "$ST"
+  is "old ujail, up for $up s, a status" "$(call status | jq -c '[.raw, .restart_router]')" "[\"{\\\"version\\\":\\\"v1\\\"}\",$want]"
+done
+echo "import environment variable" > "$t/ujail"; echo "2156040.63 90.00" > "$t/uptime"
+is "a newer ujail" "$(call status | jq -c '.restart_router')" null
+rm -f "$t/ujail" "$t/uptime"
 
 [ "$fail" = 0 ] && echo "check-luci-rpc: OK"
 exit "$fail"

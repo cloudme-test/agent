@@ -28,6 +28,8 @@ var I18N = {
 		'The agent is not running.': '节点程序未运行。',
 		'Starting: the agent is being downloaded or started.': '启动中：正在下载或启动节点程序。',
 		'The status is not available.': '状态无法读取。',
+		'OpenWrt 21.02 cannot start the node again on a router that has been running for more than 24 days. Restart the router, or update OpenWrt; new settings and updates of the node wait for that.':
+			'路由器连续运行超过 24 天后，OpenWrt 21.02 无法重新启动节点程序。请重启路由器或升级 OpenWrt；在那之前，新设置和节点更新不会生效。',
 		'The settings could not be saved: %s': '设置未能保存：%s',
 		'Enabled': '启用',
 		'Install token': '安装令牌',
@@ -75,6 +77,8 @@ var I18N = {
 		'The agent is not running.': '節點程式未執行。',
 		'Starting: the agent is being downloaded or started.': '啟動中：正在下載或啟動節點程式。',
 		'The status is not available.': '狀態無法讀取。',
+		'OpenWrt 21.02 cannot start the node again on a router that has been running for more than 24 days. Restart the router, or update OpenWrt; new settings and updates of the node wait for that.':
+			'路由器連續執行超過 24 天後，OpenWrt 21.02 無法重新啟動節點程式。請重新啟動路由器或升級 OpenWrt；在那之前，新設定和節點更新不會生效。',
 		'The settings could not be saved: %s': '設定未能儲存：%s',
 		'Enabled': '啟用',
 		'Install token': '安裝權杖',
@@ -157,6 +161,15 @@ function hoursProblem(v) {
 	return 0;
 }
 
+// The box above the settings: the status, below a warning while the router has to be restarted.
+function statusBox(res) {
+	var box = [E('h3', {}, T('Status'))];
+	if (res && res.restart_router)
+		box.push(E('p', { 'class': 'alert-message warning' }, T('OpenWrt 21.02 cannot start the node again on a router that has been running for more than 24 days. Restart the router, or update OpenWrt; new settings and updates of the node wait for that.')));
+	box.push(statusTable(res));
+	return box;
+}
+
 // res is what readStatus resolves to. A status file that is not a JSON object (cut off at
 // 64 KiB, or garbage) is not available; a JSON object without a version is no agent's.
 // Starting can last a while: the RAM variant downloads the program first.
@@ -214,19 +227,27 @@ var FIELDS = [ 'enabled', 'token', 'max_concurrency', 'traffic_day_mb', 'traffic
 // or the RAM variant still downloads it), to { not_running: true } when there is no status
 // file and nothing of the service runs (an older plugin answers { raw: '' } then, which is
 // '{}': no version, not running), or to { unusable: true } when it is not a regular file or
-// could not be read, procd did not answer, or the plugin did not answer.
+// could not be read, procd did not answer, or the plugin did not answer. restart_router: true
+// is with it while the plugin says so.
 function readStatus() {
 	return L.resolveDefault(callStatus(), null).then(function(res) {
-		if (!res || res.unusable)
-			return { unusable: true };
-		if (res.starting === true)
-			return { starting: true };
-		if (res.not_running === true)
-			return { not_running: true };
-		if (typeof res.raw !== 'string')
-			return { unusable: true };
-		return { raw: res.raw || '{}' };
+		var answer = statusOf(res);
+		if (res && res.restart_router === true)
+			answer.restart_router = true;
+		return answer;
 	});
+}
+
+function statusOf(res) {
+	if (!res || res.unusable)
+		return { unusable: true };
+	if (res.starting === true)
+		return { starting: true };
+	if (res.not_running === true)
+		return { not_running: true };
+	if (typeof res.raw !== 'string')
+		return { unusable: true };
+	return { raw: res.raw || '{}' };
 }
 
 return view.extend({
@@ -236,7 +257,7 @@ return view.extend({
 
 	render: function(status) {
 		var m, s, o;
-		var box = E('div', { 'class': 'cbi-section' }, [E('h3', {}, T('Status')), statusTable(status)]);
+		var box = E('div', { 'class': 'cbi-section' }, statusBox(status));
 
 		// The title, the status and the settings are separate nodes: saving re-renders
 		// the form (and only the form), which must not remove the status.
@@ -302,7 +323,7 @@ return view.extend({
 
 		poll.add(function() {
 			return readStatus().then(function(r) {
-				dom.content(box, [E('h3', {}, T('Status')), statusTable(r)]);
+				dom.content(box, statusBox(r));
 			});
 		}, 5);
 

@@ -312,6 +312,16 @@ agent_pids() {
 	'
 }
 
+# ujail_waits: the ujail of this router, started now, would not start its program but wait. The one
+# of OpenWrt 21.02 does while the router has been up for 24.9 to 49.7 days, and in the same half of
+# every further 49.7 days: libubox computes with the uptime in signed 32-bit milliseconds. It was
+# repaired there in 2021-11, when ujail also learned to pass the environment on (22.03 has both). A
+# restart of the router ends it; without one the program starts when that time is over.
+ujail_waits() {
+	[ -x /sbin/ujail ] && ! grep -q 'import environment variable' /sbin/ujail 2>/dev/null &&
+		awk '{ exit !($1 * 1000 % 4294967296 >= 2147483648) }' /proc/uptime 2>/dev/null
+}
+
 # wait_no_agent SECONDS succeeds as soon as the agent's user has no process left, and fails
 # when it still has one after that many seconds.
 wait_no_agent() {
@@ -1091,6 +1101,10 @@ wait_connected() {
 install_agent() {
 	DA=$(distrib_arch)
 	ARCH=$(agent_arch "$DA") || die "unsupported router architecture $DA$(unsupported_why "$DA")"
+	lookup_agent_uid
+	if ujail_waits && [ -n "$(agent_pids)" ]; then
+		die "this router has been running for more than 24 days, after which OpenWrt 21.02 does not start the node again; restart the router (or update OpenWrt), then run this installer again. The node runs on and nothing was changed"
+	fi
 	tmp=$(mktemp -d)
 	add_feed
 	choose_mode
@@ -1103,6 +1117,13 @@ install_agent() {
 	fi
 	write_config
 	start_agent
+	if ujail_waits; then
+		echo "cloudme-test: installed ($pkg). Now restart the router, and the node starts: the router has been running for more than 24 days, after which OpenWrt 21.02 does not start the node. An update of OpenWrt cures this for good."
+		if [ -n "$(uci -q get cloudme-test.main.token)" ]; then
+			echo "cloudme-test: do it soon: the install token works for 24 hours from when you created it."
+		fi
+		return 0
+	fi
 	echo "cloudme-test: installed ($pkg), waiting for the agent to connect..."
 	wait_connected
 }

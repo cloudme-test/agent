@@ -12,7 +12,8 @@
 # The answer is a JSON object: status { "raw": TEXT }, { "starting": true } (an empty status
 # file, or none while procd runs the service), { "not_running": true } (none, and nothing of
 # the service runs) or { "unusable": true } (see read_status); set { "ok": true } or
-# { "error": TEXT }.
+# { "error": TEXT }. status also has "restart_router": true while the router has to be restarted
+# (ujail_waits).
 set -f
 STATUS=/tmp/cloudme-test/status.json
 STATUS_MAX=65536
@@ -164,6 +165,16 @@ service_running() {
 	jsonfilter -s "$sr" -e "@[\"$SERVICE\"].instances[*].running" 2>/dev/null | grep -qx true
 }
 
+# ujail_waits: the ujail of this router, started now, would not start its program but wait. The one
+# of OpenWrt 21.02 does while the router has been up for 24.9 to 49.7 days, and in the same half of
+# every further 49.7 days: libubox computes with the uptime in signed 32-bit milliseconds. It was
+# repaired there in 2021-11, when ujail also learned to pass the environment on (22.03 has both). A
+# restart of the router ends it; without one the program starts when that time is over.
+ujail_waits() {
+	[ -x /sbin/ujail ] && ! grep -q 'import environment variable' /sbin/ujail 2>/dev/null &&
+		awk '{ exit !($1 * 1000 % 4294967296 >= 2147483648) }' /proc/uptime 2>/dev/null
+}
+
 # read_status: without a status file procd is asked (service_running): an instance that runs
 # is { "starting": true } (the agent has not written its status yet, or is still being
 # downloaded), none is { "not_running": true }, no answer { "unusable": true }. An empty file,
@@ -172,9 +183,11 @@ service_running() {
 # an empty file from one that dd could not open. A file that is not a regular one, a link, one
 # the agent's user can not read, a read given up, and what has nothing but NUL bytes and line
 # breaks are { "unusable": true }. Whatever else was read is { "raw": TEXT }: the page parses
-# it.
+# it. "restart_router": true is added while the agent, once stopped, would not be started again
+# (ujail_waits).
 read_status() {
 	json_init
+	if ujail_waits; then json_add_boolean restart_router 1; fi
 	if [ ! -e "$STATUS" ] && [ ! -L "$STATUS" ]; then
 		sr_rc=0
 		service_running || sr_rc=$?

@@ -275,12 +275,20 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 		return exitError
 	}
 	// Held from here until the process ends, whatever program it is then.
+	asked := make(chan os.Signal, 1)
+	signal.Notify(asked, syscall.SIGINT, syscall.SIGTERM)
 	waitCtx, stopWaiting := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	lock, err := single.Hold(waitCtx, prof.RunDir, otherCopyWait, func(pid int) {
 		boot.Warn("another copy runs already; waiting for it to end", "process", pid, "for", otherCopyWait)
 	})
 	stopped := waitCtx.Err() != nil
 	stopWaiting() // a signal ends the process again, until the launcher is done
+	signal.Stop(asked)
+	select {
+	case <-asked: // it came just before that, and waitCtx was not told in time
+		stopped = true
+	default:
+	}
 	switch {
 	case stopped:
 		return exitOK
@@ -368,6 +376,7 @@ func cmdRun(args []string, getenv func(string) string, stderr io.Writer) int {
 	err = agent.Run(ctx, agent.Config{Profile: prof, Settings: s, Setup: setup, Recheck: recheck,
 		Self: self, Arch: arch, ReleaseKey: releaseKey, UpgradeChecker: upgradeChecker(getenv, prof.SettingsDir, log),
 		ReleaseKeyNext: keys.NextReleaseKeyFingerprint(), TLS: tlsCfg, Log: log, PinFile: *pinFile, MayGoBack: mayGoBack,
+		NotNow:  func() error { return ujailWaits(prof.Platform, os.Getpid(), getenv, uptime("/proc/uptime")) },
 		NetType: androidNetType(droid), Emulator: emulator, Awake: androidAwake(droid, getenv, log),
 		PackageVersion: packageVersion(prof.Platform, packageVersionFile), LogCounters: probeCounters, NameServers: servers,
 		ContainerEngine: containerEngine, ContainerRootless: containerRootless,

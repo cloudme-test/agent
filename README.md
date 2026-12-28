@@ -267,7 +267,7 @@ Then set the token and start the agent:
 ```sh
 uci set cloudme-test.main.token=<token>
 uci commit cloudme-test
-/etc/init.d/cloudme-test restart
+/etc/init.d/cloudme-test reload
 ```
 
 Once the node shows up in the member center, remove the token again:

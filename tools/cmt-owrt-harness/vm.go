@@ -15,6 +15,7 @@ type VM struct {
 	Con  *Console
 	done chan struct{}
 	rd   *os.File // read end of the console pipe
+	log  io.Writer
 }
 
 func copyFile(src, dst string) error {
@@ -37,7 +38,7 @@ func copyFile(src, dst string) error {
 // startVM boots img. A disk image goes into the run's work directory first (unpacked when it
 // is the .gz OpenWrt publishes), so every run starts clean and the shared cache only ever holds
 // the checked downloads.
-func startVM(tg Target, img, work string, log io.Writer) (*VM, error) {
+func startVM(tg Target, img, work string, log io.Writer, more ...string) (*VM, error) {
 	if tg.Disk {
 		disk := filepath.Join(work, "disk.img")
 		cp := copyFile
@@ -49,7 +50,12 @@ func startVM(tg Target, img, work string, log io.Writer) (*VM, error) {
 		}
 		img = disk
 	}
-	return launch(exec.Command(tg.QEMU, tg.Args(img)...), log)
+	return launch(exec.Command(tg.QEMU, append(tg.Args(img), more...)...), log)
+}
+
+// again starts the same guest once more, with more arguments.
+func (v *VM) again(more ...string) (*VM, error) {
+	return launch(exec.Command(v.cmd.Path, append(v.cmd.Args[1:len(v.cmd.Args):len(v.cmd.Args)], more...)...), v.log)
 }
 
 // launch starts cmd with its standard input and output as the serial console.
@@ -74,7 +80,7 @@ func launch(cmd *exec.Cmd, log io.Writer) (*VM, error) {
 		return nil, err
 	}
 	wr.Close() // the child has its own copy; the reader sees the end when the child is gone
-	v := &VM{cmd: cmd, Con: NewConsole(rd, stdin, log), done: make(chan struct{}), rd: rd}
+	v := &VM{cmd: cmd, Con: NewConsole(rd, stdin, log), done: make(chan struct{}), rd: rd, log: log}
 	go func() { _ = cmd.Wait(); close(v.done) }()
 	return v, nil
 }

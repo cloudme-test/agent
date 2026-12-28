@@ -291,7 +291,7 @@ components:
           description: "Writing methods only: the value of the header X-CloudMe-Test, the same in the request of every node, by which the test is found in the server's logs. It is not the test's ID and opens nothing"
           type: string
         url:
-          description: The whole address of the request, the values of its query as ***. Only with one test read by itself, and only while settings_kept; targets has scheme, host and port
+          description: The whole address of the request, the values of its query and path parameters (;name=value) as ***. Only with one test read by itself, and only while settings_kept; targets has scheme, host and port
           type: string
         write:
           description: "A writing method: every node sent the request at most once"
@@ -1289,7 +1289,7 @@ components:
           description: Your name for the channel
           type: string
         no_mail:
-          description: "true: nothing arrives at the address of this email channel at present. Give the channel another address. Absent: nothing of the kind is known"
+          description: "true: nothing arrives at the address of this email channel at present. Give the channel another address. Absent: nothing is held back for this reason"
           type: boolean
         type:
           description: email, webhook, telegram, wecom, dingtalk or feishu
@@ -1329,7 +1329,7 @@ components:
           maxLength: 128
           type: string
         url:
-          description: "webhook, wecom, dingtalk, feishu: the webhook address. A webhook gets each notification as a signed JSON POST whose monitor.target is the monitor's target with each query value and the fragment reading *** (since v1.5; parameter names are kept), as in the text of every notification; the monitor itself keeps the full target"
+          description: "webhook, wecom, dingtalk, feishu: the webhook address. A webhook gets each notification as a signed JSON POST whose monitor.target is the monitor's target with the values of query and path parameters (;name=value) and the fragment reading *** (since v1.5, path parameters since 2026-12-26; parameter names are kept), as in the text of every notification; the monitor itself keeps the full target"
           maxLength: 2048
           type: string
       type: object
@@ -2672,7 +2672,7 @@ components:
           description: "Full recursion mode: every node asked a one-time name, so no answer came from a cache"
           type: boolean
         target:
-          description: The resolver as TestSummary.targets shows it (a DoH URL's query values read ***)
+          description: The resolver as TestSummary.targets shows it (the values of a DoH URL's query and path parameters and its fragment read ***)
           type: string
         verdicts:
           additionalProperties:
@@ -2836,7 +2836,7 @@ components:
           format: int64
           type: integer
         target:
-          description: The target of the task that timed out (as NodeResult.target, query values read ***), so a page can place it before the final read (since v1.3; a batch test has several)
+          description: "The target of the task that timed out (as NodeResult.target: the values of query and path parameters and the fragment read ***), so a page can place it before the final read (since v1.3; a batch test has several)"
           type: string
         task_id:
           description: The task, as task_id of its result
@@ -4393,7 +4393,7 @@ components:
           type: integer
         result:
           additionalProperties: {}
-          description: "Agent result; its shape per task kind is defined by the JSON Schemas of the agent protocol (result-<kind>.json). The center reports some times differently and adds fields of its own (v1.3), which are not in those schemas: tcping: stats holds the reported RTTs (each probe's kernel TCP round trip, tcp_rtt_us, where the agent sent one, else the agent's time), agent_stats the agent's own stats, and rx_clock (set by the center) where the reported RTTs come from (kernel, mixed or user); http, in timing and in each hop's timing: connect_ms is the kernel's round trip with connect_clock kernel, total_ms is shortened by the same difference, and agent_connect_ms and agent_total_ms keep the agent's own times. Results of agents before 1.3.0 are as they sent them. HTTP results (v1.5): url, every hops[].url and the URLs of the Location and Content-Location headers read like targets (each query value and the fragment ***; a URL that is one of the test's targets reads as that target does), and the value of every Set-Cookie header reads *** (the cookie's name and attributes are kept). Link and Refresh are not read field by field: a value with a ? or # shows nothing from its first ? or # on (it reads ?*** or #***; with several links, the later ones and any title after it are hidden too), a value without either is shown as it is. A result that would be longer than 32 KB (continuous kinds: 128 KB) is shortened before it is stored (v2.1): shortened is true, long texts, those of the headers first, are cut and end in …, and long lists are cut; numbers, times, addresses and verdicts stay"
+          description: "Agent result; its shape per task kind is defined by the JSON Schemas of the agent protocol (result-<kind>.json). The center reports some times differently and adds fields of its own (v1.3), which are not in those schemas: tcping: stats holds the reported RTTs (each probe's kernel TCP round trip, tcp_rtt_us, where the agent sent one, else the agent's time), agent_stats the agent's own stats, and rx_clock (set by the center) where the reported RTTs come from (kernel, mixed or user); http, in timing and in each hop's timing: connect_ms is the kernel's round trip with connect_clock kernel, total_ms is shortened by the same difference, and agent_connect_ms and agent_total_ms keep the agent's own times. Every timing with a dns_ms (nodes 2.4.0 and later): dns_clock says what the lookup time is worth, and is absent when there is nothing to say: answer is the time of the question that was answered; unsure may contain waiting for the node's own name server; earlier means that the address was known from an earlier request of the same test, so there was no lookup and dns_ms is 0. dns_wait_ms, only with answer, is how long the node had waited for its own name servers before that question, and is in neither dns_ms nor total_ms. A dns test with the node's own resolver has dns_wait_ms beside time_ms, which does not contain it, and system_server, the position of the node's name server that answered when it was not the first. Results of agents before 1.3.0 are as they sent them. HTTP results (since v1.5, path parameters since 2026-12-26): url, every hops[].url and the URLs of the Location and Content-Location headers read like targets (the values of query and path parameters and the fragment ***; a URL that is one of the test's targets reads as that target does), and the value of every Set-Cookie header reads *** (the cookie's name and attributes are kept). Link and Refresh are not read field by field: a value with a ?, a # or, in the path of a URL, a ; shows nothing from the first of them on (it reads ?***, #*** or ;***; with several links, the later ones and any title after it are hidden too), a value without any of them is shown as it is. A result that would be longer than 32 KB (continuous kinds: 128 KB) is shortened before it is stored (v2.1): shortened is true, long texts, those of the headers first, are cut and end in …, and long lists are cut; numbers, times, addresses and verdicts stay"
           type: object
         status:
           description: "ok; failed; timeout; cancelled: stopped before it ended; rejected: the node did not take it (not charged)"
@@ -4405,7 +4405,7 @@ components:
             - rejected
           type: string
         target:
-          description: The task's target as TestSummary.targets shows it (query values and the fragment read ***)
+          description: The task's target as TestSummary.targets shows it (the values of query and path parameters and the fragment read ***)
           type: string
         task_id:
           description: ID of this result within the test; a later result with the same ID replaces it
@@ -4414,7 +4414,7 @@ components:
           $ref: "#/components/schemas/TLSNodeDetail"
           description: "TLS inspections (tls) only: the chain, stapled OCSP response, signed certificate timestamps and HSTS header of the node's session, as the center parsed them (result itself carries none of them raw)"
         values_hidden:
-          description: "HTTP results (v1.5): the center hid something of result, which reads ***: a query value or fragment of url, of a hops[].url or of a Location or Content-Location header, a Link or Refresh header from its first ? or #, a Set-Cookie value, or a response header that carries a credential (its name is or ends in Authorization, Token, Secret, Password, API-Key or Session-ID). Cookies and credentials are hidden before a result is stored. Absent: nothing of result was hidden (the target may still be, as TestSummary.targets says)"
+          description: "HTTP results (since v1.5, path parameters since 2026-12-26): the center hid something of result, which reads ***: the value of a query or path parameter or the fragment of url, of a hops[].url or of a Location or Content-Location header, what a Link or Refresh header has from its first ? or # on, or from the first ; in the path of a URL, a Set-Cookie value, or a response header that carries a credential (its name is or ends in Authorization, Token, Secret, Password, API-Key or Session-ID). Cookies and credentials are hidden before a result is stored. Absent: nothing of result was hidden (the target may still be, as TestSummary.targets says)"
           type: boolean
         verdict:
           description: "Hijack tests (ok, hijacked, polluted, content_mismatch), encrypted DNS tests (ok, blocked, intercepted, filtered, inconsistent; absent when nothing could be concluded, for example an answer that could not be checked) dns tests in full recursion mode (ok, filtered, inconsistent against our authoritative server's answer; a plain DNS answer may also be rewritten on the way; absent for an empty answer, a failure or an answer withheld as local). Resolver comparisons (dnscompare): an encrypted DNS resolver's cell as for encrypted DNS tests; a plain DNS resolver's cell ok or inconsistent only (its answer checked against the baseline)"
@@ -4531,7 +4531,7 @@ components:
       additionalProperties: false
       properties:
         code:
-          description: "regions_unavailable: some matching nodes were not used because their region is temporarily unavailable; the test ran on the others. mail_ports_blocked (v1.3.1): a TLS inspection left out the matching nodes whose hosting provider blocks outbound connections to its port (mail ports, NodeList.blocked_ports). query_hidden (v1.5): a target, or a resolver comparison's resolver, has query values or a fragment, which this test's views show as *** (the test itself ran with them)"
+          description: "regions_unavailable: some matching nodes were not used because their region is temporarily unavailable; the test ran on the others. mail_ports_blocked (v1.3.1): a TLS inspection left out the matching nodes whose hosting provider blocks outbound connections to its port (mail ports, NodeList.blocked_ports). query_hidden (since v1.5, path parameters since 2026-12-26): a target, or a resolver comparison's resolver, has values of query or path parameters (;name=value) or a fragment, which this test's views show as *** (the test itself ran with them)"
           enum:
             - regions_unavailable
             - mail_ports_blocked
@@ -5972,7 +5972,7 @@ components:
           description: Pass as cursor to get the next page; absent on the last page
           type: string
         target_window_from:
-          description: "Set when a target search without from searched only the tests created since then (the last 90 days): a substring or prefix search, and since v1.5 an exact search with a ? or #; give from to search further back"
+          description: "Set when a target search without from searched only the tests created since then (the last 90 days): a substring or prefix search, and an exact search with a ? or # (since v1.5) or a ; (since 2026-12-26) in it; give from to search further back"
           format: date-time
           type: string
         tests:
@@ -6112,15 +6112,15 @@ components:
           type: boolean
         request_params:
           additionalProperties: {}
-          description: "The request's params as they were sent, for a rerun with the same settings; a parameter that was left out is not here (its default applies). What is in it depends on the caller. For whom mine is true: every parameter, where what may be secret reads *** and has to be entered again (the values of headers, query values and fragments of URLs, the TLS name of a private resolver, a keyword that looks like a credential, any parameter this version does not know). For everybody else, and in exports: only plain settings, that is method, http_version, type, transport, protocol, starttls, port, count, interval_ms, size_bytes, timeout_ms, duration_sec, max_redirects, max_hops, queries, rounds, trace, do, cd, nsid, padding and recursion, and of a resolver comparison the resolvers that are system or a public preset (list-encdns-resolvers); others are left out without a mark, so the list may be incomplete. Absent when there is nothing to show"
+          description: "The request's params as they were sent, for a rerun with the same settings; a parameter that was left out is not here (its default applies). What is in it depends on the caller. For whom mine is true: every parameter, where what may be secret reads *** and has to be entered again (the values of headers, the values of query and path parameters and the fragments of URLs, the TLS name of a private resolver, a keyword that looks like a credential, any parameter this version does not know). For everybody else, and in exports: only plain settings, that is method, http_version, type, transport, protocol, starttls, port, count, interval_ms, size_bytes, timeout_ms, duration_sec, max_redirects, max_hops, queries, rounds, trace, do, cd, nsid, padding and recursion, and of a resolver comparison the resolvers that are system or a public preset (list-encdns-resolvers); others are left out without a mark, so the list may be incomplete. Absent when there is nothing to show"
           type: object
         request_targets:
-          description: "IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query and fragment are left out, so a rerun does not carry the original's query. A target whose URL is the one its bare host name gives (https://host) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets"
+          description: "IPv6 readiness checks (ipv6check) only: the request's targets in order, for a rerun (targets lists the names checked, the www names added free among them). A URL keeps its scheme, port and path, its host in lower case; its user info, query, path parameters (;name=value) and fragment are left out, so a rerun does not carry them. A target whose URL is the one its bare host name gives (https://host) is that host name. Absent for other kinds and when the stored plan lacks them: a rerun then uses targets"
           items:
             type: string
           type: array
         resolvers:
-          description: "Resolver comparisons (dnscompare) only: params.resolvers as the request gave them (protocol in lower case, server trimmed), in order: NodeResult.resolver and DNSCompareResolverView.resolver index it. A DoH server's query values and fragment read *** as in targets (v1.5)"
+          description: "Resolver comparisons (dnscompare) only: params.resolvers as the request gave them (protocol in lower case, server trimmed), in order: NodeResult.resolver and DNSCompareResolverView.resolver index it. The values of a DoH server's query and path parameters and its fragment read *** as in targets (since v1.5, path parameters since 2026-12-26)"
           items:
             $ref: "#/components/schemas/CompareResolver"
           type: array
@@ -6149,7 +6149,7 @@ components:
             - failed
           type: string
         targets:
-          description: "The request's targets in order, as every view of the test shows them (v1.5): each query value and the fragment read *** (parameter names are kept: ?access_token=***, #***), and targets of this test that would read the same are numbered (***~2, ***~3, … by their position), so two targets never read alike. The owner sees the same; the center keeps the original to run the test (notice query_hidden says something is hidden)"
+          description: "The request's targets in order, as every view of the test shows them (since v1.5, path parameters since 2026-12-26): the values of query and path parameters (;name=value) and the fragment read *** (parameter names are kept: ?access_token=***, ;jsessionid=***, #***), and targets of this test that would read the same are numbered (***~2, ***~3, … by their position), so two targets never read alike. The owner sees the same; the center keeps the original to run the test (notice query_hidden says something is hidden)"
           items:
             type: string
           type: array
@@ -11602,32 +11602,32 @@ paths:
               - api
               - ""
             type: string
-        - description: "Part of a target (see target_match), as the targets read in the list: query values and fragments are *** there (since v1.5), so a search finds parameter names, paths and hosts but never a hidden value"
+        - description: "Part of a target (see target_match), as the targets read in the list: the values of query and path parameters (;name=value) and the fragments are *** there (since v1.5, path parameters since 2026-12-26), so a search finds parameter names, paths and hosts but never a hidden value"
           explode: false
           in: query
           name: target
           schema:
-            description: "Part of a target (see target_match), as the targets read in the list: query values and fragments are *** there (since v1.5), so a search finds parameter names, paths and hosts but never a hidden value"
+            description: "Part of a target (see target_match), as the targets read in the list: the values of query and path parameters (;name=value) and the fragments are *** there (since v1.5, path parameters since 2026-12-26), so a search finds parameter names, paths and hosts but never a hidden value"
             maxLength: 256
             type: string
-        - description: "How target matches the targets as they read (query values and fragments ***): substring (default): anywhere in any target; prefix: the start of the first target, case-insensitive; exact: the whole first target, case-insensitive. Without from, substring and prefix searches cover only the last 90 days (target_window_from says so), and so does an exact search with a ? or #; any other exact search covers the whole history. To search the whole history, pass an early from other than 0001-01-01T00:00:00Z (which counts as no from), such as 0001-01-01T00:00:01Z"
+        - description: "How target matches the targets as they read (the values of query and path parameters and the fragments ***): substring (default): anywhere in any target; prefix: the start of the first target, case-insensitive; exact: the whole first target, case-insensitive. Without from, substring and prefix searches cover only the last 90 days (target_window_from says so), and so does an exact search with one of ? # ; in it. Any other exact search covers the whole history. To search the whole history, pass an early from other than 0001-01-01T00:00:00Z (which counts as no from), such as 0001-01-01T00:00:01Z"
           explode: false
           in: query
           name: target_match
           schema:
-            description: "How target matches the targets as they read (query values and fragments ***): substring (default): anywhere in any target; prefix: the start of the first target, case-insensitive; exact: the whole first target, case-insensitive. Without from, substring and prefix searches cover only the last 90 days (target_window_from says so), and so does an exact search with a ? or #; any other exact search covers the whole history. To search the whole history, pass an early from other than 0001-01-01T00:00:00Z (which counts as no from), such as 0001-01-01T00:00:01Z"
+            description: "How target matches the targets as they read (the values of query and path parameters and the fragments ***): substring (default): anywhere in any target; prefix: the start of the first target, case-insensitive; exact: the whole first target, case-insensitive. Without from, substring and prefix searches cover only the last 90 days (target_window_from says so), and so does an exact search with one of ? # ; in it. Any other exact search covers the whole history. To search the whole history, pass an early from other than 0001-01-01T00:00:00Z (which counts as no from), such as 0001-01-01T00:00:01Z"
             enum:
               - substring
               - prefix
               - exact
               - ""
             type: string
-        - description: "Created at or after (RFC 3339), from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z; outside that 400 invalid_request with details.field query.from (since v1.5). A from after to (or equal to it) is an empty list, not an error. 0001-01-01T00:00:00Z is the same as leaving it out: a substring or prefix search of target (or an exact one with a ? or #) then covers only the last 90 days; for the whole history pass an early non-zero time such as 0001-01-01T00:00:01Z"
+        - description: "Created at or after (RFC 3339), from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z; outside that 400 invalid_request with details.field query.from (since v1.5). A from after to (or equal to it) is an empty list, not an error. 0001-01-01T00:00:00Z is the same as leaving it out: a substring or prefix search of target (or an exact one with one of ? # ; in it) then covers only the last 90 days; for the whole history pass an early non-zero time such as 0001-01-01T00:00:01Z"
           explode: false
           in: query
           name: from
           schema:
-            description: "Created at or after (RFC 3339), from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z; outside that 400 invalid_request with details.field query.from (since v1.5). A from after to (or equal to it) is an empty list, not an error. 0001-01-01T00:00:00Z is the same as leaving it out: a substring or prefix search of target (or an exact one with a ? or #) then covers only the last 90 days; for the whole history pass an early non-zero time such as 0001-01-01T00:00:01Z"
+            description: "Created at or after (RFC 3339), from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z; outside that 400 invalid_request with details.field query.from (since v1.5). A from after to (or equal to it) is an empty list, not an error. 0001-01-01T00:00:00Z is the same as leaving it out: a substring or prefix search of target (or an exact one with one of ? # ; in it) then covers only the last 90 days; for the whole history pass an early non-zero time such as 0001-01-01T00:00:01Z"
             format: date-time
             type: string
         - description: Created before (RFC 3339), from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z; outside that 400 invalid_request with details.field query.to (since v1.5). A to before from (or equal to it) is an empty list, not an error. 0001-01-01T00:00:00Z is the same as leaving it out
@@ -12077,7 +12077,7 @@ paths:
         - `error` carries an Error body and is sent once, before the stream closes, when it cannot start or continue. Branch on its `code` only: not_found, forbidden and unauthorized are final; any other code (rate_limited with details.retry_after_sec, not_implemented, internal) means reconnect with back-off.
         - A comment line (": keep-alive") is sent at least every 15 seconds.
         - Node addresses are removed from live frames as from stored results.
-        - Targets and the URLs of HTTP results read as get-test has them: each query value and the fragment are `***` (since v1.5).
+        - Targets and the URLs of HTTP results read as get-test has them: the values of query and path parameters (;name=value) and the fragment are `***` (since v1.5, path parameters since 2026-12-26).
       operationId: stream-test-events
       parameters:
         - description: ID of the test
@@ -12253,7 +12253,7 @@ paths:
         - tests
   /tests/{id}/export:
     get:
-      description: "Anyone with the test ID may export it, like get-test. CSV (the default) is UTF-8 with a byte order mark, so Excel opens it directly; it is streamed, so a test of any size can be exported, one row per result, node names in `lang`. A text cell that a spreadsheet could take as a formula starts with a quote. The status column is the node's own: ok means that it got an answer, also when that answer is an error (http_status 400 and above, an error in rcode), which the result page counts as a problem. For a website latency_ms and total_ms are the last request's, without the redirects before it; for a traceroute or an MTR that did not reach its target latency_ms is -1. The results are always those of the test's first run; the last column, retry_result, says how a node did when it was last retried (retry-test): ok, error (its answer was an error), failed, timeout, cancelled, rejected or running, on the row of the node's main result; empty when it was not. JSON is the same document as get-test with every result in `results`; a test with more than 20000 results or 100000 route hops answers `export_too_large` (413), export it as CSV instead. Each caller may export 10 times a minute (`rate_limited`); a server that is already streaming several CSV exports also answers `rate_limited` (see `retry_after_sec`). A client must keep reading: a download that stalls for 10 seconds is cut off, and a CSV the server cannot finish after it has started is cut off too (the connection is closed without the end of the body), so check that the download completed. Targets (the CSV's target and resolver columns too) and the URLs of HTTP results read as get-test has them: each query value and the fragment are `***` (since v1.5); the center keeps the originals to run the test. Never indexed (`X-Robots-Tag: noindex`)."
+      description: "Anyone with the test ID may export it, like get-test. CSV (the default) is UTF-8 with a byte order mark, so Excel opens it directly; it is streamed, so a test of any size can be exported, one row per result, node names in `lang`. A text cell that a spreadsheet could take as a formula starts with a quote. The status column is the node's own: ok means that it got an answer, also when that answer is an error (http_status 400 and above, an error in rcode), which the result page counts as a problem. For a website latency_ms and total_ms are the last request's, without the redirects before it; for a traceroute or an MTR that did not reach its target latency_ms is -1. The results are always those of the test's first run; the column retry_result says how a node did when it was last retried (retry-test): ok, error (its answer was an error), failed, timeout, cancelled, rejected or running, on the row of the node's main result; empty when it was not. The last two columns (nodes 2.4.0 and later) are about the lookup: with dns_clock earlier the address was known from an earlier request of the same test, so there was no lookup and dns_ms is empty; with unsure dns_ms may contain waiting for the node's own name server; dns_wait_ms is how long the node waited for its own name servers, which is in none of the other times; empty: the node reported no wait: it did not have to wait, cannot tell (unsure), or is older than 2.4.0. JSON is the same document as get-test with every result in `results`; a test with more than 20000 results or 100000 route hops answers `export_too_large` (413), export it as CSV instead. Each caller may export 10 times a minute (`rate_limited`); a server that is already streaming several CSV exports also answers `rate_limited` (see `retry_after_sec`). A client must keep reading: a download that stalls for 10 seconds is cut off, and a CSV the server cannot finish after it has started is cut off too (the connection is closed without the end of the body), so check that the download completed. Targets (the CSV's target and resolver columns too) and the URLs of HTTP results read as get-test has them: the values of query and path parameters (;name=value) and the fragment are `***` (since v1.5, path parameters since 2026-12-26); the center keeps the originals to run the test. Never indexed (`X-Robots-Tag: noindex`)."
       operationId: export-test
       parameters:
         - description: ID of the test

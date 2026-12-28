@@ -20,7 +20,7 @@ import (
 // The heartbeats of a session tell the state of the name servers at first, after a change
 // and once an hour; the status file has it with the addresses, the heartbeat never.
 func TestNameServersInHeartbeatAndStatus(t *testing.T) {
-	list := []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:53"), netip.MustParseAddrPort("192.168.7.1:53")}
+	list := []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:53"), netip.MustParseAddrPort("192.168.1.1:53")}
 	k := nameservers.New(nameservers.Options{Lookups: func() []netip.AddrPort { return list },
 		Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no network") }})
 	now := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)

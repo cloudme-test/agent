@@ -55,6 +55,8 @@ reset() {
   cat > "$t/etc/init.d/cloudme-test" <<'EOF'
 #!/bin/sh
 echo "$1" >> "$CMT_T/init.calls"
+echo "Command failed: Not found" >&2
+echo "cloudme-test: $1: restart the router" >&2
 EOF
   chmod +x "$t/etc/init.d/cloudme-test"
   cat > "$t/lib/functions.sh" <<'EOF'
@@ -90,6 +92,8 @@ reset; echo "tok-123" > "$t/uci.token"; run postinst >/dev/null
 is "postinst with a token" "$(calls)" "enable restart "
 reset; mkdir -p "$t/etc/cloudme-test"; echo '{"node_id":"n"}' > "$t/etc/cloudme-test/identity.json"; run postinst >/dev/null
 is "postinst with an identity" "$(calls)" "enable restart "
+# what the init script has to say reaches the terminal of whoever installs the package, and nothing else
+is "postinst on the terminal" "$(PATH="$t/bin:$PATH" CMT_T="$t" sh "$t/postinst" 2>&1)" "cloudme-test: restart: restart the router"
 # postinst 3: no procd (a container): nothing is started, the exit status is 0
 reset; echo "tok-123" > "$t/uci.token"; touch "$t/no-procd"
 is "postinst exit status without procd" "$(run postinst)" 0

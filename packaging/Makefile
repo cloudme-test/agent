@@ -237,6 +237,12 @@ openwrt-installer-check:
 	for f in openwrt-tmp/root/usr/libexec/cloudme-test/fetch.sh ../luci/luci-app-cloudme-test/root/usr/libexec/rpcd/luci.cloudme-test; do \
 	  diff <(sed -n '/^read_detached() {$$/,/^}$$/p' openwrt-install.sh) <(sed -n '/^read_detached() {$$/,/^}$$/p' $$f) || exit 1; \
 	done
+	# So is the question whether the router's ujail would wait, in the installer, the plugin and the
+	# init script.
+	test -n "$$(sed -n '/^ujail_waits() {$$/,/^}$$/p' openwrt-install.sh)"
+	for f in openwrt/root/etc/init.d/cloudme-test ../luci/luci-app-cloudme-test/root/usr/libexec/rpcd/luci.cloudme-test; do \
+	  diff <(sed -n '/^ujail_waits() {$$/,/^}$$/p' openwrt-install.sh) <(sed -n '/^ujail_waits() {$$/,/^}$$/p' $$f) || exit 1; \
+	done
 	./test/check-openwrt-install.sh
 	mkdir -p $(DIST)/dl/openwrt && install -m 0755 openwrt-install.sh $(DIST)/dl/openwrt/install.sh
 	echo "openwrt-installer-check: OK"
@@ -311,6 +317,22 @@ test-openwrt-jail: harness openwrt-installer-check
 
 test-openwrt-jail-all: harness openwrt-installer-check
 	./test/openwrt-jail-all.sh $(DIST) $(T1) $(JAIL_JOBS) $(JAIL_SERIES)
+
+# By hand, not in the full check: routers that have been up for weeks. The ujail of OpenWrt 21.02
+# does not start its program while the uptime is between 24.86 and 49.71 days. The guest's uptime
+# is moved there (-old-uptime), and the agent must not end itself for an upgrade, a reload must
+# leave it alone, the installer and the log must say to restart the router, and the agent must start
+# and take the upgrade once that time is over; newer releases must go on as ever. ARM targets.
+# Needs openwrt-feeds. Run it after a change of ujail_waits (init script, installer, LuCI
+# plugin) or of cmd/cloudme-test-agent/ujail.go: make test-openwrt-old-uptime
+UPTIME_COMBOS ?= 21.02/armvirt-64 21.02/armvirt-32 22.03/armvirt-64 24.10/armsr-armv8
+.PHONY: test-openwrt-old-uptime
+test-openwrt-old-uptime: harness openwrt-installer-check
+	mkdir -p /cache/openwrt-images $(DIST)/build
+	bad=""; for c in $(UPTIME_COMBOS); do \
+	  $(DIST)/tools/cmt-owrt-harness -old-uptime -series $${c%/*} -target $${c#*/} -dist $(DIST) -cache /cache/openwrt-images \
+	    -t1 $(T1) -t2 $(T2) -log $(DIST)/build/owrt-uptime-$${c%/*}-$${c#*/}.log || bad="$$bad $$c"; \
+	done; [ -z "$$bad" ] || { echo "test-openwrt-old-uptime: failed:$$bad"; exit 1; }
 
 # Test programs inside every OpenWrt QEMU target (the kernel's receive stamps, whose
 # control message differs by word size and byte order; the stamps of traceroute and MTR,

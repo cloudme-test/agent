@@ -756,3 +756,21 @@ func TestJailCheckSteps(t *testing.T) {
 		t.Errorf("steps %q, want %q", names, want)
 	}
 }
+
+// The clock in a saved guest is found by its section's name and moved; a state that has none, or
+// two, is refused.
+func TestMoveClock(t *testing.T) {
+	head := "\x05timer\x00\x00\x00\x00\x00\x00\x00\x02"
+	state := []byte("ram...cpu_ticks" + head + strings.Repeat("t", 16) + "\x00\x00\x00\x00\x3b\x9a\xca\x00" + "more")
+	if err := moveClock(state, 2*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if want := "ram...cpu_ticks" + head + strings.Repeat("t", 16) + "\x00\x00\x00\x00\xb2\xd0\x5e\x00" + "more"; string(state) != want { // 1 s, then 3 s
+		t.Errorf("moved to %x", state)
+	}
+	for what, s := range map[string]string{"none": "timer", "cut off": head + "12345", "two": string(state) + string(state)} {
+		if err := moveClock([]byte(s), time.Second); err == nil {
+			t.Errorf("%s: no error", what)
+		}
+	}
+}

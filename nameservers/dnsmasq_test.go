@@ -1,3 +1,5 @@
+//go:build dnsmasq
+
 package nameservers
 
 import (
@@ -14,10 +16,12 @@ import (
 // A router's forwarder whose own server loses the first question: dnsmasq asks its
 // server again only for the same question from the same port. From another port it would
 // take it for another client's and wait two seconds (forwards).
+//
+// It needs dnsmasq, which is why it is run by hand: go test -tags dnsmasq -run Dnsmasq ./nameservers
 func TestDnsmasqAsksAgain(t *testing.T) {
 	path, err := exec.LookPath("dnsmasq")
 	if err != nil {
-		t.Skip("no dnsmasq on this computer")
+		t.Fatal("no dnsmasq on this computer")
 	}
 	for addr, most := range map[string]time.Duration{"192.168.1.1:53": 1300 * ms, "192.0.2.1:53": 4 * time.Second} {
 		t.Run(addr, func(t *testing.T) {

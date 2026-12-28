@@ -486,6 +486,8 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
 
 ### 安裝 {#openwrt-install}
 
+僅限 OpenWrt 21.02：路由器連續執行超過 24 天的，先重新啟動路由器，再安裝節點、自己更新節點的套件（用 opkg 或在 LuCI 裡）或修改節點的設定；不重新啟動的話，這個版本的系統無法啟動節點程式。OpenWrt 22.03 及更高版本不受影響。
+
 用 SSH 登入路由器，以 root 執行：
 
 ```sh

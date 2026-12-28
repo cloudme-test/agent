@@ -507,6 +507,8 @@ curl -fsSL https://www.cloud.me/dl/macos/install.sh | sudo sh -s -- --uninstall
 
 ### Install {#openwrt-install}
 
+OpenWrt 21.02 only: if the router has been running for more than 24 days, restart it before you install the node, update its package yourself (with opkg or in LuCI) or change its settings, because this release cannot start the node then. OpenWrt 22.03 and later are not affected.
+
 Run it on the router over SSH, as root:
 
 ```sh
